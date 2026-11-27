@@ -34,6 +34,7 @@ namespace DockPDF.Checks
                     File.Copy(MakeRotated(work), Path.Combine(samples, "Pagine girate.pdf"), true);
                     File.Copy(MakeScan(work), Path.Combine(samples, "Scansione.pdf"), true);
                     File.Copy(MakeHeavy(work), Path.Combine(samples, "Foto pesanti.pdf"), true);
+                    File.Copy(MakeReadable(work), Path.Combine(samples, "Manuale con segnalibri.pdf"), true);
                     Console.WriteLine($"PDF di prova in {samples}");
                     return 0;
                 }

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Avalonia.Controls;
 using Avalonia.Media;
 using Avalonia.Platform;
@@ -110,5 +111,17 @@ namespace DockPDF
         public DateTime? LastUpdateCheck { get; set; }
         public double? Width { get; set; }
         public double? Height { get; set; }
+
+        /// <summary>I PDF aperti di recente, dal più recente (al massimo 30).</summary>
+        public List<string> RecentFiles { get; set; } = new();
+
+        /// <summary>Cartelle fissate sulla home: si elencano i PDF più recenti che contengono.</summary>
+        public List<string> PinnedFolders { get; set; } = new();
+
+        /// <summary>Strumenti fissati sulla home (chiavi di Tools.Key).</summary>
+        public List<string> PinnedTools { get; set; } = new();
+
+        /// <summary>Il pannello degli strumenti a sinistra è aperto.</summary>
+        public bool ToolsPanelOpen { get; set; } = true;
     }
 }

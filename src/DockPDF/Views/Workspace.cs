@@ -51,7 +51,8 @@ namespace DockPDF.Views
             Focusable = true;
             _openResult.Content = T("result.open");
             _revealResult.Content = T("result.reveal");
-            _openResult.Click += (_, _) => { if (_resultPath != null) Try(() => Shell.Open(_resultPath)); };
+            // un PDF si apre in una scheda di DockPDF, il resto (cartelle, immagini) con il programma di Windows
+            _openResult.Click += (_, _) => { if (_resultPath != null) OpenResult(_resultPath); };
             _revealResult.Click += (_, _) => { if (_resultPath != null) Try(() => Shell.Reveal(_resultPath)); };
         }
 
@@ -60,6 +61,14 @@ namespace DockPDF.Views
 
         /// <summary>Aggiunge (o carica) i file indicati, per esempio trascinati o passati dal cerchio.</summary>
         public abstract Task AddFilesAsync(IReadOnlyList<string> files);
+
+        private bool _built;
+
+        private void OpenResult(string path)
+        {
+            if (Pick.IsPdf(path) && File.Exists(path)) Main.OpenFiles(new[] { path });
+            else Try(() => Shell.Open(path));
+        }
 
         /// <summary>Costruisce l'area: <paramref name="body"/> al centro, la barra con <paramref name="actions"/> in basso.</summary>
         protected void Build(Control body, Control summary, params Control[] actions)
@@ -73,11 +82,18 @@ namespace DockPDF.Views
             DockPanel.SetDock(bar, Dock.Bottom);
             Children.Add(bar);
             Children.Add(body);
+            _built = true;
         }
 
         /// <summary>Esito dell'ultima operazione, con i pulsanti per aprire il file o la cartella.</summary>
         protected void ShowResult(string message, string? path = null, bool error = false)
         {
+            // senza la barra in basso (il documento in una scheda) l'esito compare come avviso
+            if (!_built)
+            {
+                Main.ShowToast(message, error, path);
+                return;
+            }
             _result.Text = message;
             _result.Classes.Set("error", error);
             _result.Classes.Set("success", !error);

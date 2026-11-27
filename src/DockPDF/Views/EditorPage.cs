@@ -21,6 +21,7 @@ namespace DockPDF.Views
     public enum EditTool
     {
         Select,
+        Hand,
         EditText,
         Text,
         Highlight,
@@ -285,7 +286,6 @@ namespace DockPDF.Views
             Index = index;
             Geometry = geometry;
             Background = Brushes.White;
-            Margin = new Thickness(0, 0, 0, 16);
             HorizontalAlignment = HorizontalAlignment.Center;
             _layer = new EditLayer(editor, this);
             Children.Add(_image);
@@ -329,7 +329,7 @@ namespace DockPDF.Views
             double zoom = Zoom;
             // Un po' più di definizione sugli schermi ad alta densità, senza esagerare con la memoria.
             double scaling = TopLevel.GetTopLevel(this)?.RenderScaling ?? 1;
-            int width = (int)Math.Clamp(Geometry.ViewWidth * zoom * scaling, 50, 2600);
+            int width = (int)Math.Clamp(Geometry.ViewWidth * zoom * scaling, 50, 4200);
             _renderedZoom = zoom;
             _ = Task.Run(() =>
             {
@@ -379,6 +379,33 @@ namespace DockPDF.Views
         private bool _resizing;
         private EditItem? _original;
         private List<Point>? _ink;
+        private Point? _pan;
+        private int _textFrom = -1;
+        private Point _lastText;
+        private PdfLink? _linkPressed;
+
+        private PdfLink? LinkAt(Point p)
+        {
+            var pp = ToPage(p);
+            foreach (var link in _editor.LinksOf(_page.Index))
+                if (link.Box.Contains(pp.X, pp.Y)) return link;
+            return null;
+        }
+
+        /// <summary>Doppio clic su una parola: si seleziona la parola intera.</summary>
+        private void SelectWord(int index)
+        {
+            var doc = _editor.Document;
+            var text = doc.Text(_page.Index);
+            if (index >= text.Length) return;
+            static bool Word(char c) => char.IsLetterOrDigit(c) || c is '_' or '\'' or '’' or '-';
+            if (!Word(text[index])) return;
+            int start = index, end = index;
+            while (start > 0 && Word(text[start - 1])) start--;
+            while (end < text.Length - 1 && Word(text[end + 1])) end++;
+            _editor.SelectText(_page.Index, start, end);
+            _textFrom = -1;
+        }
 
         public EditLayer(EditorWorkspace editor, EditorPage page)
         {
@@ -396,6 +423,25 @@ namespace DockPDF.Views
         {
             // trasparente ma "pieno": così riceve i clic su tutta la pagina
             dc.DrawRectangle(Brushes.Transparent, null, new Rect(Bounds.Size));
+
+            // risultati della ricerca (quello corrente più acceso) e testo selezionato
+            var matches = _editor.Matches;
+            if (matches.Count > 0)
+            {
+                var all = new SolidColorBrush(Color.FromArgb(90, 255, 200, 0));
+                var current = new SolidColorBrush(Color.FromArgb(150, 255, 120, 0));
+                for (int m = 0; m < matches.Count; m++)
+                {
+                    if (matches[m].Page != _page.Index) continue;
+                    foreach (var box in matches[m].Boxes) dc.DrawRectangle(m == _editor.CurrentMatch ? current : all, null, EditDrawing.Scale(box, Z).Inflate(1));
+                }
+            }
+            if (_editor.Selection is { } selection && selection.Page == _page.Index)
+            {
+                var tint = new SolidColorBrush(Color.FromArgb(80, 30, 111, 224));
+                foreach (var box in selection.Boxes) dc.DrawRectangle(tint, null, EditDrawing.Scale(box, Z));
+            }
+
             var items = _editor.Items;
             // Prima il testo corretto (sta "dentro" la pagina), poi le aggiunte sopra, come nel PDF salvato.
             foreach (bool replacements in new[] { true, false })
@@ -506,6 +552,14 @@ namespace DockPDF.Views
             e.Pointer.Capture(this);
             _start = p;
             _current = p;
+            _textFrom = -1;
+            _linkPressed = null;
+
+            if (_editor.ActiveTool == EditTool.Hand)
+            {
+                _pan = e.GetPosition(_editor.Scroller);
+                return;
+            }
 
             switch (_editor.ActiveTool)
             {
@@ -533,7 +587,12 @@ namespace DockPDF.Views
                     }
                     else
                     {
-                        _start = null;
+                        // un link, oppure l'inizio di una selezione di testo
+                        _linkPressed = LinkAt(p);
+                        _editor.ClearSelection();
+                        _textFrom = _editor.Document.CharAt(_page.Index, ToPage(p), 4);
+                        if (e.ClickCount >= 2 && _textFrom >= 0) SelectWord(_textFrom);
+                        if (_textFrom < 0 && _linkPressed == null) _start = null;
                     }
                     break;
                 }
@@ -575,11 +634,23 @@ namespace DockPDF.Views
         {
             base.OnPointerMoved(e);
             var p = e.GetPosition(this);
+            if (_editor.ActiveTool == EditTool.Hand)
+            {
+                Cursor = new Cursor(StandardCursorType.SizeAll);
+                if (_pan is { } last)
+                {
+                    var now = e.GetPosition(_editor.Scroller);
+                    _editor.PanBy(now.X - last.X, now.Y - last.Y);
+                    _pan = now;
+                }
+                return;
+            }
             if (_start == null)
             {
                 Cursor = _editor.ActiveTool == EditTool.Select
                     ? OnHandle(p) ? new Cursor(StandardCursorType.BottomRightCorner)
-                    : HitItem(p) >= 0 ? new Cursor(StandardCursorType.SizeAll) : Cursor.Default
+                    : HitItem(p) >= 0 ? new Cursor(StandardCursorType.SizeAll)
+                    : LinkAt(p) != null ? new Cursor(StandardCursorType.Hand) : Cursor.Default
                     : _editor.ActiveTool == EditTool.Text || _editor.ActiveTool == EditTool.EditText ? new Cursor(StandardCursorType.Ibeam)
                     : new Cursor(StandardCursorType.Cross);
                 return;
@@ -604,12 +675,41 @@ namespace DockPDF.Views
             {
                 _ink.Add(_current);
             }
+            else if (_textFrom >= 0 && _editor.ActiveTool == EditTool.Select)
+            {
+                Cursor = new Cursor(StandardCursorType.Ibeam);
+                if (Math.Abs(_current.X - _lastText.X) + Math.Abs(_current.Y - _lastText.Y) >= 2)
+                {
+                    _lastText = _current;
+                    int to = _editor.Document.CharAt(_page.Index, ToPage(_current), 12);
+                    if (to >= 0) _editor.SelectText(_page.Index, _textFrom, to);
+                }
+                return;
+            }
             InvalidateVisual();
         }
 
         protected override void OnPointerReleased(PointerReleasedEventArgs e)
         {
             base.OnPointerReleased(e);
+            if (_editor.ActiveTool == EditTool.Hand)
+            {
+                _pan = null;
+                _start = null;
+                e.Pointer.Capture(null);
+                return;
+            }
+            if (_editor.ActiveTool == EditTool.Select && _start is { } down && _dragItem < 0)
+            {
+                _start = null;
+                e.Pointer.Capture(null);
+                var up = e.GetPosition(this);
+                bool click = Math.Abs(up.X - down.X) + Math.Abs(up.Y - down.Y) < 4;
+                if (click && _linkPressed is { } link && _editor.Selection == null) _editor.FollowLink(link);
+                _textFrom = -1;
+                _linkPressed = null;
+                return;
+            }
             if (_start is not { } start)
             {
                 e.Pointer.Capture(null);

@@ -19,6 +19,8 @@
     <!-- Icona dell'exe; si rigenera con scripts/make-dockpdf-icon.ps1 -->
     <ApplicationIcon>Assets\app.ico</ApplicationIcon>
     <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
+    <!-- Stampa con Windows (Platform/Printing.cs) -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
 
   <ItemGroup>

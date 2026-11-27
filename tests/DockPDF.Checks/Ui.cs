@@ -24,6 +24,7 @@ namespace DockPDF.Checks
         {
             Section("Testi", CheckTexts);
             Section("Riga di comando", CheckStartOptions);
+            Section("Lettore (motore)", () => CheckReaderEngine(work));
             Section("Finestre", () => CheckWindows(work));
         }
 
@@ -72,10 +73,12 @@ namespace DockPDF.Checks
                     string suffix = $"{language}-{(dark ? "scuro" : "chiaro")}";
                     var none = StartOptions.None with { Automatic = false };
 
-                    var window = new MainWindow(none) { Width = 1100, Height = 720 };
+                    var window = new MainWindow(none) { Width = 1280, Height = 800 };
                     window.Show();
                     Pump();
                     Save(window, "home-" + suffix);
+
+                    CheckReader(window, work, suffix);
 
                     // Unisci: due PDF, una pagina girata e una spostata
                     window.OpenTool(PdfTool.Merge);
@@ -140,7 +143,7 @@ namespace DockPDF.Checks
             if (Environment.GetEnvironmentVariable("DOCKPDF_COVER") is { Length: > 0 } cover)
             {
                 DockTheme.SetAppearance(Application.Current!, Appearance.Light);
-                var home = new MainWindow(StartOptions.None with { Automatic = false }) { Width = 1200, Height = 760 };
+                var home = new MainWindow(StartOptions.None with { Automatic = false }) { Width = 1280, Height = 800 };
                 home.Show();
                 Pump(20);
                 var frame = home.CaptureRenderedFrame();

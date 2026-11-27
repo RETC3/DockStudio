@@ -122,6 +122,56 @@ namespace DockPDF.Engine
         [DllImport(Lib)] public static extern CULong FPDFSignatureObj_GetSubFilter(IntPtr signature, byte* buffer, CULong length);
         [DllImport(Lib)] public static extern CULong FPDFSignatureObj_GetTime(IntPtr signature, byte* buffer, CULong length);
 
+        // Lettura: ricerca e selezione del testo
+        public const uint FPDF_MATCHCASE = 1;
+        public const uint FPDF_MATCHWHOLEWORD = 2;
+
+        [DllImport(Lib)] public static extern IntPtr FPDFText_FindStart(IntPtr textPage, ushort* findWhat, uint flags, int startIndex);
+        [DllImport(Lib)] public static extern int FPDFText_FindNext(IntPtr handle);
+        [DllImport(Lib)] public static extern int FPDFText_GetSchResultIndex(IntPtr handle);
+        [DllImport(Lib)] public static extern int FPDFText_GetSchCount(IntPtr handle);
+        [DllImport(Lib)] public static extern void FPDFText_FindClose(IntPtr handle);
+        [DllImport(Lib)] public static extern int FPDFText_CountRects(IntPtr textPage, int start, int count);
+        [DllImport(Lib)] public static extern int FPDFText_GetRect(IntPtr textPage, int index, double* left, double* top, double* right, double* bottom);
+        [DllImport(Lib)] public static extern int FPDFText_GetCharIndexAtPos(IntPtr textPage, double x, double y, double xTolerance, double yTolerance);
+        [DllImport(Lib)] public static extern int FPDFText_GetCharBox(IntPtr textPage, int index, double* left, double* right, double* bottom, double* top);
+
+        // Segnalibri, link e azioni
+        public const uint PDFACTION_GOTO = 1;
+        public const uint PDFACTION_URI = 3;
+
+        [StructLayout(LayoutKind.Sequential)]
+        public struct FsRectF
+        {
+            public float Left, Top, Right, Bottom;
+        }
+
+        [DllImport(Lib)] public static extern IntPtr FPDFBookmark_GetFirstChild(IntPtr document, IntPtr bookmark);
+        [DllImport(Lib)] public static extern IntPtr FPDFBookmark_GetNextSibling(IntPtr document, IntPtr bookmark);
+        [DllImport(Lib)] public static extern CULong FPDFBookmark_GetTitle(IntPtr bookmark, void* buffer, CULong length);
+        [DllImport(Lib)] public static extern IntPtr FPDFBookmark_GetDest(IntPtr document, IntPtr bookmark);
+        [DllImport(Lib)] public static extern IntPtr FPDFBookmark_GetAction(IntPtr bookmark);
+        [DllImport(Lib)] public static extern int FPDFDest_GetDestPageIndex(IntPtr document, IntPtr dest);
+        [DllImport(Lib)] public static extern CULong FPDFAction_GetType(IntPtr action);
+        [DllImport(Lib)] public static extern IntPtr FPDFAction_GetDest(IntPtr document, IntPtr action);
+        [DllImport(Lib)] public static extern CULong FPDFAction_GetURIPath(IntPtr document, IntPtr action, void* buffer, CULong length);
+        [DllImport(Lib)] public static extern int FPDFLink_Enumerate(IntPtr page, int* startPos, IntPtr* linkAnnot);
+        [DllImport(Lib)] public static extern int FPDFLink_GetAnnotRect(IntPtr linkAnnot, FsRectF* rect);
+        [DllImport(Lib)] public static extern IntPtr FPDFLink_GetDest(IntPtr document, IntPtr link);
+        [DllImport(Lib)] public static extern IntPtr FPDFLink_GetAction(IntPtr link);
+
+        // Allegati, proprietà, etichette delle pagine
+        [DllImport(Lib)] public static extern int FPDFDoc_GetAttachmentCount(IntPtr document);
+        [DllImport(Lib)] public static extern IntPtr FPDFDoc_GetAttachment(IntPtr document, int index);
+        [DllImport(Lib)] public static extern CULong FPDFAttachment_GetName(IntPtr attachment, ushort* buffer, CULong length);
+        [DllImport(Lib)] public static extern int FPDFAttachment_GetFile(IntPtr attachment, void* buffer, CULong length, CULong* outLength);
+        [DllImport(Lib, CharSet = CharSet.Ansi)] public static extern CULong FPDF_GetMetaText(IntPtr document, [MarshalAs(UnmanagedType.LPStr)] string tag, void* buffer, CULong length);
+        [DllImport(Lib)] public static extern int FPDF_GetFileVersion(IntPtr document, int* version);
+        [DllImport(Lib)] public static extern CULong FPDF_GetPageLabel(IntPtr document, int index, void* buffer, CULong length);
+
+        // Stampa (solo Windows): disegno diretto sul contesto della stampante
+        [DllImport(Lib)] public static extern void FPDF_RenderPage(IntPtr hdc, IntPtr page, int startX, int startY, int sizeX, int sizeY, int rotate, int flags);
+
         /// <summary>
         /// FPDF_FILEWRITE di PDFium più, in coda, il riferimento allo stream di destinazione: PDFium passa
         /// indietro il puntatore alla struttura, da cui si ritrova lo stream.

@@ -7,8 +7,10 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Input;
+using Avalonia.Input.Platform;
 using Avalonia.Layout;
 using Avalonia.Media;
+using Avalonia.Threading;
 using DockPDF.Engine;
 using SkiaSharp;
 using static DockPDF.Text;
@@ -27,8 +29,20 @@ namespace DockPDF.Views
         public Argb Highlight { get; init; } = new(0x80FFE14D);
     }
 
+    /// <summary>Come si adatta lo zoom alla finestra.</summary>
+    public enum FitMode
+    {
+        None,
+        Width,
+        Page,
+    }
+
+    /// <summary>Il testo selezionato con il mouse: pagina e caratteri (inizio compreso, fine compresa).</summary>
+    public sealed record TextSelection(int Page, int Start, int End, IReadOnlyList<PageRect> Boxes);
+
     /// <summary>
-    /// Modifica e firma: le pagine del PDF una sotto l'altra, con gli strumenti per scrivere, correggere il testo,
+    /// Il documento aperto in una scheda: le pagine del PDF da leggere (una sotto l'altra, una alla volta o a due a
+    /// due), con la ricerca, la selezione del testo, i link e gli strumenti per scrivere, correggere il testo,
     /// evidenziare, coprire, disegnare, aggiungere immagini e firme, compilare i moduli e firmare digitalmente.
     /// Le modifiche restano separate (spostabili, annullabili) finché non si salva.
     /// </summary>
@@ -43,36 +57,41 @@ namespace DockPDF.Views
         private static readonly double[] FontSizes = { 8, 9, 10, 11, 12, 14, 16, 18, 20, 24, 28, 32, 40, 48, 64 };
         private static readonly double[] StrokeWidths = { 0.75, 1, 1.5, 2, 3, 4, 6, 8 };
 
+        /// <summary>Zoom 100%: la pagina grande come sulla carta (1 punto = 1/72 di pollice, lo schermo a 96).</summary>
+        public const double ActualSize = 96.0 / 72.0;
+
         private readonly List<EditItem> _items = new();
         private readonly Stack<Snapshot> _undo = new();
         private readonly Dictionary<int, IReadOnlyList<PdfTextBlock>> _blocks = new();
+        private readonly Dictionary<int, IReadOnlyList<PdfLink>> _links = new();
         private readonly Dictionary<string, string> _fieldValues = new(StringComparer.Ordinal);
         private readonly Dictionary<string, string> _fieldOriginal = new(StringComparer.Ordinal);
         private IReadOnlyList<FormField> _fields = Array.Empty<FormField>();
 
-        private readonly StackPanel _pagesPanel = new() { HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 12, 0, 12) };
+        private readonly PageLayoutPanel _pagesPanel = new() { HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(24, 20, 24, 28) };
         private readonly ScrollViewer _scroller = new() { HorizontalScrollBarVisibility = ScrollBarVisibility.Auto };
-        private readonly Dictionary<EditTool, ToggleButton> _toolButtons = new();
         private readonly StackPanel _styleBar = new() { Orientation = Orientation.Horizontal, Spacing = 6 };
+        private readonly Border _styleHost;
         private readonly ComboBox _size = new() { Width = 86 };
         private readonly ComboBox _family = new() { Width = 170 };
         private readonly ToggleButton _bold = new() { Content = "G", FontWeight = FontWeight.Bold, Padding = new Thickness(10, 5) };
         private readonly ToggleButton _italic = new() { Content = "C", FontStyle = FontStyle.Italic, Padding = new Thickness(10, 5) };
-        private readonly TextBlock _zoomLabel = new() { VerticalAlignment = VerticalAlignment.Center, Width = 48, TextAlignment = TextAlignment.Center };
-        private readonly Button _undoButton = new();
-        private readonly Button _save = new() { Classes = { "accent" }, IsEnabled = false };
-        private readonly TextBlock _summary = new() { Classes = { "muted" } };
-        private readonly Border _notice = new() { IsVisible = false, Padding = new Thickness(12, 8), CornerRadius = new CornerRadius(8), Margin = new Thickness(0, 0, 0, 8) };
+        private readonly Border _notice = new() { IsVisible = false, Padding = new Thickness(12, 8), CornerRadius = new CornerRadius(8), Margin = new Thickness(12, 8, 12, 0) };
         private readonly TextBlock _noticeText = new() { TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center };
         private readonly Button _noticeAction = new() { IsVisible = false };
         private readonly Control _emptyHint;
         private readonly Panel _board;
-        private Button _signatureButton = null!;
 
         private OpenedPdf? _file;
         private bool _syncingStyle;
         private TextBox? _inline;
         private int _inlineIndex = -1;
+        private bool _editing;
+        private int _currentPage;
+        private bool _continuous = true;
+        private FitMode _fit = FitMode.Width;
+        private IReadOnlyList<PdfMatch> _matches = Array.Empty<PdfMatch>();
+        private int _currentMatch = -1;
 
         // In attesa di essere messi sulla pagina con un clic
         private byte[]? _pendingImage;
@@ -83,11 +102,11 @@ namespace DockPDF.Views
 
         public EditorWorkspace(MainWindow main, PdfTool tool) : base(main, tool)
         {
-            var tools = BuildToolBar();
-            var style = BuildStyleBar();
-            var bars = Ui.Column(8, tools, style);
-            bars.Margin = new Thickness(0, 0, 0, 8);
-            DockPanel.SetDock(bars, Dock.Top);
+            Margin = new Thickness(0);
+            _styleHost = new Border { Child = BuildStyleBar(), Padding = new Thickness(12, 8), IsVisible = false, BorderThickness = new Thickness(0, 0, 0, 1) };
+            _styleHost.Bind(Border.BackgroundProperty, _styleHost.GetResourceObservable("DockSurface"));
+            _styleHost.Bind(Border.BorderBrushProperty, _styleHost.GetResourceObservable("DockLine"));
+            DockPanel.SetDock(_styleHost, Dock.Top);
 
             _notice.Child = new DockPanel { Children = { _noticeAction, _noticeText } };
             DockPanel.SetDock(_noticeAction, Dock.Right);
@@ -100,47 +119,72 @@ namespace DockPDF.Views
             _emptyHint = DropHint(T(tool == PdfTool.Sign ? "editor.emptySign" : "editor.empty"), open);
             _scroller.Content = _pagesPanel;
             _board = new Panel { Children = { _scroller, _emptyHint } };
-            var board = Ui.Card(_board, new Thickness(0));
-            board.Bind(BackgroundProperty, board.GetResourceObservable("DockBackground"));
-            board.ClipToBounds = true;
+            _board.Bind(Panel.BackgroundProperty, _board.GetResourceObservable("DockBackground"));
+            _board.ClipToBounds = true;
 
-            var body = new DockPanel();
-            body.Children.Add(bars);
-            body.Children.Add(_notice);
-            body.Children.Add(board);
-
-            _save.Content = T("editor.save");
-            _save.Click += async (_, _) => await SaveAsync();
-            Build(body, _summary, _save);
+            Children.Add(_styleHost);
+            Children.Add(_notice);
+            Children.Add(_board);
 
             Pick.AcceptDrops(this, p => Pick.IsPdf(p) || (_file != null && Pick.IsImage(p)), files => _ = DroppedAsync(files));
             KeyDown += OnKeyDown;
-            _scroller.AddHandler(PointerWheelChangedEvent, (_, e) =>
+            _scroller.AddHandler(PointerWheelChangedEvent, OnWheel, Avalonia.Interactivity.RoutingStrategies.Tunnel);
+            _scroller.ScrollChanged += (_, _) => TrackCurrentPage();
+            _scroller.SizeChanged += (_, e) =>
             {
-                if (!e.KeyModifiers.HasFlag(KeyModifiers.Control)) return;
-                SetZoom(Zoom * (e.Delta.Y > 0 ? 1.15 : 1 / 1.15));
-                e.Handled = true;
-            }, Avalonia.Interactivity.RoutingStrategies.Tunnel);
+                if (_file != null && _fit != FitMode.None && Math.Abs(e.NewSize.Width - e.PreviousSize.Width) + Math.Abs(e.NewSize.Height - e.PreviousSize.Height) > 1)
+                    ApplyFit();
+            };
             SetTool(tool == PdfTool.Sign ? EditTool.Signature : EditTool.Select, ask: false);
             UpdateState();
         }
 
-        // ---- Stato condiviso con le pagine --------------------------------------------------------------
+        // ---- Stato condiviso con le pagine e con la scheda ----------------------------------------------
 
         public PdfFile Document => _file?.File ?? throw new InvalidOperationException("Nessun PDF aperto");
+        public bool HasDocument => _file != null;
+        public string? FilePath => _file?.Path;
+        public string? FileName => _file?.Name;
+        public int PageCount => _file?.PageCount ?? 0;
+        internal OpenedPdf? Opened => _file;
         public IReadOnlyList<EditItem> Items => _items;
         public EditTool ActiveTool { get; private set; } = EditTool.Select;
         public EditStyle Style { get; private set; } = new();
         public int? SelectedIndex { get; private set; }
         public int EditingIndex => _inlineIndex;
         public double Zoom { get; private set; } = 1.25;
+
+        /// <summary>Lo zoom come lo mostrano i lettori di PDF: 100% = grandezza reale.</summary>
+        public double ZoomPercent => Zoom / ActualSize * 100;
+
+        public FitMode Fit => _fit;
+        public PageMode Mode => _pagesPanel.Mode;
+        public bool Continuous => _continuous;
+        public bool Cover => _pagesPanel.Cover;
+        public int CurrentPage => _currentPage;
         public PageRect? DigitalBox => _digital?.Box;
         public int DigitalPage => _digital?.Page ?? -1;
+        public TextSelection? Selection { get; private set; }
+        public IReadOnlyList<PdfMatch> Matches => _matches;
+        public int CurrentMatch => _currentMatch;
+        internal ScrollViewer Scroller => _scroller;
+
+        /// <summary>Controlli che galleggiano sopra le pagine (barretta degli strumenti, ricerca), sotto le barre.</summary>
+        internal void AddOverlay(Control control) => _board.Children.Add(control);
 
         internal IEnumerable<EditorPage> Pages => _pagesPanel.Children.OfType<EditorPage>();
         internal IReadOnlyList<FormField> Fields => _fields;
         internal IReadOnlyDictionary<string, string> FieldValues => _fieldValues;
         internal DigitalSignRequest? Digital => _digital;
+
+        /// <summary>Documento aperto, modifiche, salvataggio: la scheda aggiorna titolo e pulsanti.</summary>
+        public event Action? StateChanged;
+
+        /// <summary>La pagina in vista è cambiata.</summary>
+        public event Action? PageChanged;
+
+        /// <summary>Lo strumento scelto o lo zoom sono cambiati.</summary>
+        public event Action? ViewChanged;
 
         public IReadOnlyList<PdfTextBlock> BlocksOf(int page)
         {
@@ -149,60 +193,37 @@ namespace DockPDF.Views
             {
                 try { blocks = _file.File.TextBlocks(page); }
                 catch (Exception) { blocks = Array.Empty<PdfTextBlock>(); }
-                // i blocchi già sostituiti non si propongono di nuovo
                 _blocks[page] = blocks;
             }
+            // i blocchi già sostituiti non si propongono di nuovo
             var replaced = _items.OfType<TextReplacement>().Where(r => r.Page == page).Select(r => r.Block).ToHashSet();
             return blocks.Where(b => !replaced.Contains(b)).ToList();
         }
 
-        // ---- Barre degli strumenti ----------------------------------------------------------------------
-
-        private Control BuildToolBar()
+        public IReadOnlyList<PdfLink> LinksOf(int page)
         {
-            var row = new WrapPanel { Orientation = Orientation.Horizontal };
-            void Add(EditTool tool, string glyph, string key)
+            if (_file == null) return Array.Empty<PdfLink>();
+            if (!_links.TryGetValue(page, out var links))
             {
-                var button = new ToggleButton
-                {
-                    Content = new ContentIcon(glyph, T(key)),
-                    Padding = new Thickness(10, 6),
-                    Margin = new Thickness(0, 0, 6, 6),
-                };
-                ToolTip.SetTip(button, T(key + "Tip"));
-                button.Click += (_, _) => SetTool(tool);
-                _toolButtons[tool] = button;
-                row.Children.Add(button);
+                try { links = _file.File.Links(page); }
+                catch (Exception) { links = Array.Empty<PdfLink>(); }
+                _links[page] = links;
             }
-            Add(EditTool.Select, "M5,3 L5,19 L9.5,14.5 L12.5,21 L15,20 L12,13.5 L18,13.5 Z", "editor.tool.select");
-            Add(EditTool.EditText, "M4,5 H14 M9,5 V19 M15,13 L19,9 L21,11 L17,15 L15,15 Z", "editor.tool.editText");
-            Add(EditTool.Text, "M5,5 H19 M12,5 V19 M9,19 H15", "editor.tool.text");
-            Add(EditTool.Highlight, "M4,20 H20 M7,16 L14,5 L18,8 L11,19 Z", "editor.tool.highlight");
-            Add(EditTool.Whiteout, "M4,8 H20 V17 H4 Z M8,17 V20 M16,17 V20", "editor.tool.whiteout");
-            Add(EditTool.Rectangle, "M4,6 H20 V18 H4 Z", "editor.tool.rectangle");
-            Add(EditTool.Ellipse, "M12,5 A8,7 0 1 1 11.99,5 Z", "editor.tool.ellipse");
-            Add(EditTool.Line, "M5,19 L19,5", "editor.tool.line");
-            Add(EditTool.Arrow, "M5,19 L19,5 M11,5 H19 V13", "editor.tool.arrow");
-            Add(EditTool.Pen, "M4,17 C7,9 10,9 11,13 C12,17 15,16 20,7", "editor.tool.pen");
-            Add(EditTool.Image, "M3,5 H21 V19 H3 Z M3,16 L8,11 L12,15 L15,12 L21,18", "editor.tool.image");
+            return links;
+        }
 
-            // Firma a mano: un menu con le firme salvate
-            _signatureButton = new Button { Content = new ContentIcon("M3,17 C6,8 8,8 8,13 C8,17 11,9 13,12 C14,14 16,13 18,11 M3,21 H21", T("editor.tool.signature") + " ▾"), Padding = new Thickness(10, 6), Margin = new Thickness(0, 0, 6, 6) };
-            ToolTip.SetTip(_signatureButton, T("editor.tool.signatureTip"));
-            _signatureButton.Click += (_, _) => ShowSignatureMenu();
-            row.Children.Add(_signatureButton);
+        // ---- Barra dello stile (mentre si modifica) -------------------------------------------------------
 
-            var digital = new Button { Content = new ContentIcon("M12,3 L19,6 V11 C19,16 16,19 12,21 C8,19 5,16 5,11 V6 Z M9,12 L11,14 L15,10", T("editor.tool.digital")), Padding = new Thickness(10, 6), Margin = new Thickness(0, 0, 6, 6) };
-            ToolTip.SetTip(digital, T("editor.tool.digitalTip"));
-            digital.Click += async (_, _) => await AskDigitalSignatureAsync();
-            row.Children.Add(digital);
-
-            _undoButton.Content = "↶  " + T("editor.undo");
-            _undoButton.Margin = new Thickness(12, 0, 6, 6);
-            _undoButton.Click += (_, _) => Undo();
-            ToolTip.SetTip(_undoButton, T("editor.undoTip"));
-            row.Children.Add(_undoButton);
-            return row;
+        /// <summary>True mentre si modifica: si vede la barra con colore, carattere e spessore.</summary>
+        public bool Editing
+        {
+            get => _editing;
+            set
+            {
+                _editing = value;
+                _styleHost.IsVisible = value && _file != null;
+                if (!value && ActiveTool is not (EditTool.Select or EditTool.Hand)) SetTool(EditTool.Select, ask: false);
+            }
         }
 
         private Control BuildStyleBar()
@@ -236,25 +257,14 @@ namespace DockPDF.Views
             ToolTip.SetTip(_bold, T("editor.bold"));
             ToolTip.SetTip(_italic, T("editor.italic"));
 
-            var zoomOut = Ui.Button("−", () => SetZoom(Zoom / 1.2));
-            var zoomIn = Ui.Button("+", () => SetZoom(Zoom * 1.2));
-            var fit = Ui.Button(T("editor.fitWidth"), FitWidth);
-            ToolTip.SetTip(zoomOut, T("editor.zoomOut"));
-            ToolTip.SetTip(zoomIn, T("editor.zoomIn"));
-
-            var bar = new DockPanel();
-            var zoom = Ui.Row(4, zoomOut, _zoomLabel, zoomIn, fit);
-            DockPanel.SetDock(zoom, Dock.Right);
-            bar.Children.Add(zoom);
             _styleBar.Children.Add(new Border { Width = 8 });
             _styleBar.Children.Add(_size);
             _styleBar.Children.Add(_family);
             _styleBar.Children.Add(_bold);
             _styleBar.Children.Add(_italic);
             foreach (var c in _styleBar.Children) c.VerticalAlignment = VerticalAlignment.Center;
-            bar.Children.Add(_styleBar);
             SyncStyleBar();
-            return bar;
+            return _styleBar;
         }
 
         private bool IsTextTool => ActiveTool is EditTool.Text or EditTool.EditText
@@ -274,7 +284,6 @@ namespace DockPDF.Views
             _family.IsVisible = _bold.IsVisible = _italic.IsVisible = text;
             _bold.IsChecked = Style.Bold;
             _italic.IsChecked = Style.Italic;
-            _zoomLabel.Text = $"{Zoom * 100:0}%";
             _syncingStyle = false;
         }
 
@@ -316,11 +325,12 @@ namespace DockPDF.Views
             if (tool != EditTool.Image) _pendingImage = null;
             if (tool != EditTool.Signature) _pendingSignature = null;
             ActiveTool = tool;
-            foreach (var (t, b) in _toolButtons) b.IsChecked = t == tool;
             if (tool != EditTool.Select) Select(null);
+            ClearSelection();
             SyncStyleBar();
             foreach (var page in Pages) page.InvalidateItems();
-            Main.SetStatus(T("editor.hint." + tool.ToString().ToLowerInvariant()));
+            if (tool is not (EditTool.Select or EditTool.Hand)) Main.SetStatus(T("editor.hint." + tool.ToString().ToLowerInvariant()));
+            ViewChanged?.Invoke();
             if (ask && tool == EditTool.Image) _ = PickImageAsync();
         }
 
@@ -378,7 +388,7 @@ namespace DockPDF.Views
             }
             else if (ActiveTool == EditTool.Signature)
             {
-                ShowSignatureMenu();
+                ShowSignatureMenu(null);
             }
         }
 
@@ -392,7 +402,8 @@ namespace DockPDF.Views
 
         // ---- Firme --------------------------------------------------------------------------------------
 
-        private void ShowSignatureMenu()
+        /// <summary>Il menu delle firme a mano salvate, accanto al controllo indicato (o al centro dell'area).</summary>
+        public void ShowSignatureMenu(Control? anchor)
         {
             var flyout = new MenuFlyout();
             var saved = SignatureStore.Load();
@@ -418,7 +429,7 @@ namespace DockPDF.Views
                 }
                 flyout.Items.Add(forget);
             }
-            flyout.ShowAt(_signatureButton);
+            flyout.ShowAt(anchor ?? _board);
         }
 
         private async Task NewSignatureAsync()
@@ -437,7 +448,7 @@ namespace DockPDF.Views
             Main.SetStatus(T("editor.hint.signaturePlace"));
         }
 
-        private async Task AskDigitalSignatureAsync()
+        public async Task AskDigitalSignatureAsync()
         {
             if (_file == null) { await PickAsync(); if (_file == null) return; }
             var window = new DigitalSignWindow();
@@ -450,6 +461,10 @@ namespace DockPDF.Views
             {
                 SetTool(EditTool.DigitalSignature, ask: false);
                 Main.SetStatus(T("editor.hint.digitalsignature"));
+            }
+            else
+            {
+                Main.SetStatus(T("editor.digitalReady"));
             }
         }
 
@@ -511,11 +526,17 @@ namespace DockPDF.Views
             UpdateState();
         }
 
-        private void PushUndo()
+        /// <summary>Elimina la modifica selezionata (se ce n'è una).</summary>
+        public bool DeleteSelected()
         {
-            _undo.Push(new Snapshot(_items.ToList(), new Dictionary<string, string>(_fieldValues), _digital));
-            _undoButton.IsEnabled = true;
+            if (SelectedIndex is not int i || i >= _items.Count) return false;
+            RemoveAt(i);
+            return true;
         }
+
+        private void PushUndo() => _undo.Push(new Snapshot(_items.ToList(), new Dictionary<string, string>(_fieldValues), _digital));
+
+        public bool CanUndo => _undo.Count > 0;
 
         public void Undo()
         {
@@ -597,6 +618,9 @@ namespace DockPDF.Views
             SyncStyleBar();
         }
 
+        /// <summary>True mentre si scrive nel riquadro di testo sulla pagina.</summary>
+        public bool IsTyping => _inline != null;
+
         private void StyleInline(TextBox box, EditItem item)
         {
             double z = Zoom;
@@ -659,7 +683,6 @@ namespace DockPDF.Views
                 }
                 InvalidatePage(item.Page);
             }
-            _undoButton.IsEnabled = _undo.Count > 0;
             UpdateState();
         }
 
@@ -769,6 +792,347 @@ namespace DockPDF.Views
         private Dictionary<string, string> ChangedFields() =>
             _fieldValues.Where(kv => _fieldOriginal.GetValueOrDefault(kv.Key) != kv.Value).ToDictionary(kv => kv.Key, kv => kv.Value);
 
+        /// <summary>Svuota tutti i campi del modulo (si può annullare).</summary>
+        public void ClearForm()
+        {
+            if (_fields.Count == 0) return;
+            PushUndo();
+            foreach (var f in _fields)
+                _fieldValues[f.Name] = f.Kind switch
+                {
+                    FormFieldKind.CheckBox => "false",
+                    FormFieldKind.Radio => "Off",
+                    _ => "",
+                };
+            foreach (var p in Pages) LayoutFields(p, p.FieldsCanvas);
+            UpdateState();
+        }
+
+        public bool HasForm => _fields.Count > 0;
+
+        // ---- Selezione del testo -------------------------------------------------------------------------
+
+        /// <summary>Seleziona il testo della pagina tra due caratteri (nell'ordine in cui sono stati toccati).</summary>
+        internal void SelectText(int page, int from, int to)
+        {
+            if (_file == null || from < 0 || to < 0) return;
+            int start = Math.Min(from, to), end = Math.Max(from, to);
+            try
+            {
+                var (_, boxes) = _file.File.TextRange(page, start, end - start + 1);
+                Selection = new TextSelection(page, start, end, boxes);
+            }
+            catch (Exception)
+            {
+                Selection = null;
+            }
+            InvalidatePage(page);
+            ViewChanged?.Invoke();
+        }
+
+        /// <summary>Tutto il testo della pagina in vista.</summary>
+        public void SelectAllText()
+        {
+            if (_file == null) return;
+            int count = _file.File.CharCount(_currentPage);
+            if (count > 0) SelectText(_currentPage, 0, count - 1);
+        }
+
+        public void ClearSelection()
+        {
+            if (Selection == null) return;
+            int page = Selection.Page;
+            Selection = null;
+            InvalidatePage(page);
+            ViewChanged?.Invoke();
+        }
+
+        /// <summary>Il testo selezionato (vuoto se non c'è selezione).</summary>
+        public string SelectedText()
+        {
+            if (_file == null || Selection is not { } s) return "";
+            try { return _file.File.TextRange(s.Page, s.Start, s.End - s.Start + 1).Text; }
+            catch (Exception) { return ""; }
+        }
+
+        /// <summary>Copia negli appunti il testo selezionato.</summary>
+        public async Task<bool> CopySelectionAsync()
+        {
+            var text = SelectedText();
+            if (text.Length == 0 || TopLevel.GetTopLevel(this)?.Clipboard is not { } clipboard) return false;
+            await clipboard.SetTextAsync(text);
+            Main.SetStatus(T("reader.copied"));
+            return true;
+        }
+
+        // ---- Ricerca ------------------------------------------------------------------------------------
+
+        /// <summary>Cerca nel documento e va al primo risultato dalla pagina in vista in poi. Restituisce il numero di risultati.</summary>
+        public async Task<int> FindAsync(string text, bool matchCase, bool wholeWords)
+        {
+            if (_file == null || string.IsNullOrWhiteSpace(text))
+            {
+                SetMatches(Array.Empty<PdfMatch>(), -1);
+                return 0;
+            }
+            var file = _file;
+            IReadOnlyList<PdfMatch> matches;
+            try { matches = await Task.Run(() => file.File.Find(text, matchCase, wholeWords)); }
+            catch (ObjectDisposedException) { return 0; }
+            if (file != _file) return 0;
+            int first = matches.Count == 0 ? -1 : Math.Max(0, matches.ToList().FindIndex(m => m.Page >= _currentPage));
+            SetMatches(matches, first);
+            if (first >= 0) ShowMatch(first);
+            return matches.Count;
+        }
+
+        public void NextMatch(int step = 1)
+        {
+            if (_matches.Count == 0) return;
+            int next = ((_currentMatch + step) % _matches.Count + _matches.Count) % _matches.Count;
+            _currentMatch = next;
+            ShowMatch(next);
+            foreach (var p in Pages) p.InvalidateItems();
+            ViewChanged?.Invoke();
+        }
+
+        public void ClearMatches() => SetMatches(Array.Empty<PdfMatch>(), -1);
+
+        private void SetMatches(IReadOnlyList<PdfMatch> matches, int current)
+        {
+            _matches = matches;
+            _currentMatch = current;
+            foreach (var p in Pages) p.InvalidateItems();
+            ViewChanged?.Invoke();
+        }
+
+        private void ShowMatch(int index)
+        {
+            var m = _matches[index];
+            var box = m.Boxes.Count > 0 ? m.Boxes[0] : new PageRect(0, 0, 0, 0);
+            GoToPage(m.Page, box.Y);
+        }
+
+        // ---- Pagine e vista -------------------------------------------------------------------------------
+
+        /// <summary>
+        /// Va alla pagina (da 0). <paramref name="atY"/>: punto della pagina (in punti, dall'alto) da portare in
+        /// vista, per esempio un risultato della ricerca.
+        /// </summary>
+        public void GoToPage(int index, double? atY = null)
+        {
+            if (_file == null || PageCount == 0) return;
+            index = Math.Clamp(index, 0, PageCount - 1);
+            if (!_continuous) ShowRowOf(index);
+            int request = ++_scrollRequest;
+            // con la disposizione già calcolata si scorre subito; altrimenti appena è pronta
+            if (_pagesPanel.Bounds.Height > 0)
+            {
+                UpdateLayout();
+                ScrollToPage(index, atY);
+            }
+            // e di nuovo quando la disposizione è pronta: la ScrollViewer limita lo spostamento all'estensione che
+            // conosce, che si aggiorna dopo
+            Dispatcher.UIThread.Post(() => { if (request == _scrollRequest) ScrollToPage(index, atY); }, DispatcherPriority.Background);
+        }
+
+        private int _scrollRequest;
+
+        private void ScrollToPage(int index, double? atY)
+        {
+                if (index >= _pagesPanel.Children.Count) return;
+                var page = _pagesPanel.Children[index];
+                // coordinate nel contenuto: la ScrollViewer sposta il pannello di quanto è scorsa, il margine resta
+                double top = _pagesPanel.Margin.Top + page.Bounds.Top;
+                double y = atY is double a ? top + a * Zoom - _scroller.Viewport.Height / 3 : top - 12;
+                double x = _scroller.Offset.X;
+                if (atY != null)
+                {
+                    // il risultato in orizzontale: si sposta solo se è fuori vista
+                    double left = page.Bounds.Left + _pagesPanel.Bounds.Left + _scroller.Offset.X;
+                    if (left < x || left + page.Bounds.Width > x + _scroller.Viewport.Width) x = Math.Max(0, left - 12);
+                }
+                _scroller.Offset = new Vector(x, Math.Max(0, y));
+                SetCurrentPage(index);
+        }
+
+        public void NextPage()
+        {
+            if (_pagesPanel.Mode == PageMode.Two)
+            {
+                var (_, last) = _pagesPanel.PagesOfRow(_pagesPanel.RowOf(_currentPage));
+                GoToPage(last + 1);
+            }
+            else
+            {
+                GoToPage(_currentPage + 1);
+            }
+        }
+
+        public void PreviousPage()
+        {
+            if (_pagesPanel.Mode == PageMode.Two)
+            {
+                int row = _pagesPanel.RowOf(_currentPage);
+                if (row > 0) GoToPage(_pagesPanel.PagesOfRow(row - 1).First);
+                else GoToPage(0);
+            }
+            else
+            {
+                GoToPage(_currentPage - 1);
+            }
+        }
+
+        private void SetCurrentPage(int index)
+        {
+            if (index == _currentPage) return;
+            _currentPage = index;
+            PageChanged?.Invoke();
+        }
+
+        /// <summary>La pagina in vista: quella che occupa la parte alta dell'area visibile.</summary>
+        private void TrackCurrentPage()
+        {
+            if (_file == null || !_continuous) return;
+            double line = _scroller.Offset.Y + Math.Min(_scroller.Viewport.Height * 0.35, 240) - _pagesPanel.Margin.Top;
+            int found = _currentPage;
+            for (int i = 0; i < _pagesPanel.Children.Count; i++)
+            {
+                var b = _pagesPanel.Children[i].Bounds;
+                if (b.Height <= 0) continue;
+                if (b.Top <= line) found = i;
+                else break;
+            }
+            // nella vista a due pagine si conta la prima della riga
+            if (_pagesPanel.Mode == PageMode.Two) found = _pagesPanel.PagesOfRow(_pagesPanel.RowOf(found)).First;
+            SetCurrentPage(found);
+        }
+
+        /// <summary>Senza scorrimento continuo si vede solo la riga della pagina indicata.</summary>
+        private void ShowRowOf(int index)
+        {
+            var (first, last) = _pagesPanel.PagesOfRow(_pagesPanel.RowOf(index));
+            for (int i = 0; i < _pagesPanel.Children.Count; i++) _pagesPanel.Children[i].IsVisible = i >= first && i <= last;
+            _pagesPanel.InvalidateMeasure();
+        }
+
+        /// <summary>Una o due pagine per riga, scorrimento continuo o una riga alla volta, copertina da sola.</summary>
+        public void SetLayout(PageMode mode, bool continuous, bool? cover = null)
+        {
+            int page = _currentPage;
+            _pagesPanel.Mode = mode;
+            if (cover is bool c) _pagesPanel.Cover = c;
+            _continuous = continuous;
+            if (continuous)
+                foreach (var child in _pagesPanel.Children) child.IsVisible = true;
+            else
+                ShowRowOf(page);
+            _pagesPanel.InvalidateMeasure();
+            if (_fit != FitMode.None) ApplyFit();
+            GoToPage(page);
+            ViewChanged?.Invoke();
+        }
+
+        public void SetZoom(double zoom, FitMode fit = FitMode.None)
+        {
+            CommitInlineEditor();
+            double oldZoom = Zoom;
+            // si tiene fermo il punto in vista
+            double relative = _scroller.Offset.Y / Math.Max(1, _pagesPanel.Bounds.Height);
+            Zoom = Math.Clamp(zoom, 0.08, 8);
+            _fit = fit;
+            foreach (var p in Pages)
+            {
+                p.ApplyZoom();
+                if (_inline != null && _inlineIndex >= 0 && _inlineIndex < _items.Count) StyleInline(_inline, _items[_inlineIndex]);
+            }
+            int request = _scrollRequest;
+            if (Math.Abs(oldZoom - Zoom) > 0.001)
+                Dispatcher.UIThread.Post(() =>
+                {
+                    if (request != _scrollRequest) return; // nel frattempo si è andati a una pagina
+                    // una pagina alla volta: si resta sulla stessa riga, che si vede già
+                    if (_continuous && _pagesPanel.Bounds.Height > 0) _scroller.Offset = new Vector(_scroller.Offset.X, relative * _pagesPanel.Bounds.Height);
+                }, DispatcherPriority.Background);
+            ViewChanged?.Invoke();
+        }
+
+        /// <summary>Zoom in percentuale (100 = grandezza reale).</summary>
+        public void SetZoomPercent(double percent) => SetZoom(percent / 100 * ActualSize);
+
+        public void ZoomIn() => SetZoom(NextZoom(+1));
+
+        public void ZoomOut() => SetZoom(NextZoom(-1));
+
+        private static readonly double[] ZoomSteps = { 10, 25, 33, 50, 66, 75, 100, 125, 150, 200, 300, 400, 600 };
+
+        private double NextZoom(int direction)
+        {
+            double now = ZoomPercent;
+            double next = direction > 0
+                ? ZoomSteps.FirstOrDefault(s => s > now + 0.5, ZoomSteps[^1])
+                : ZoomSteps.LastOrDefault(s => s < now - 0.5, ZoomSteps[0]);
+            return next / 100 * ActualSize;
+        }
+
+        public void FitWidth() => SetFit(FitMode.Width);
+
+        public void FitPage() => SetFit(FitMode.Page);
+
+        private void SetFit(FitMode mode)
+        {
+            _fit = mode;
+            ApplyFit();
+        }
+
+        private void ApplyFit()
+        {
+            if (_file == null || PageCount == 0) return;
+            var pages = Pages.ToList();
+            int per = _pagesPanel.Mode == PageMode.Two ? 2 : 1;
+            double widest = pages.Select(p => p.Geometry.ViewWidth).DefaultIfEmpty(595).Max() * per;
+            double tallest = pages.Select(p => p.Geometry.ViewHeight).DefaultIfEmpty(842).Max();
+            double gaps = _pagesPanel.Margin.Left + _pagesPanel.Margin.Right + (per - 1) * _pagesPanel.Gap + 20;
+            double availableW = _scroller.Bounds.Width > 100 ? _scroller.Bounds.Width - gaps : 860;
+            double availableH = _scroller.Bounds.Height > 100 ? _scroller.Bounds.Height - _pagesPanel.Margin.Top - _pagesPanel.Margin.Bottom : 640;
+            double zoom = _fit == FitMode.Page ? Math.Min(availableW / widest, availableH / tallest) : availableW / widest;
+            SetZoom(Math.Max(0.08, zoom), _fit);
+        }
+
+        private void OnWheel(object? sender, PointerWheelEventArgs e)
+        {
+            if (e.KeyModifiers.HasFlag(KeyModifiers.Control))
+            {
+                SetZoom(Zoom * (e.Delta.Y > 0 ? 1.12 : 1 / 1.12));
+                e.Handled = true;
+                return;
+            }
+            // una riga alla volta: in fondo (o in cima) alla pagina la rotellina passa alla successiva
+            if (!_continuous && _file != null)
+            {
+                bool atBottom = _scroller.Offset.Y >= _scroller.Extent.Height - _scroller.Viewport.Height - 1;
+                bool atTop = _scroller.Offset.Y <= 0.5;
+                if (e.Delta.Y < 0 && atBottom) { NextPage(); e.Handled = true; }
+                else if (e.Delta.Y > 0 && atTop && _currentPage > 0)
+                {
+                    PreviousPage();
+                    Dispatcher.UIThread.Post(() => _scroller.Offset = new Vector(_scroller.Offset.X, _scroller.Extent.Height), DispatcherPriority.Background);
+                    e.Handled = true;
+                }
+            }
+        }
+
+        /// <summary>Lo strumento mano: trascinando si sposta la vista.</summary>
+        internal void PanBy(double dx, double dy) => _scroller.Offset = new Vector(_scroller.Offset.X - dx, _scroller.Offset.Y - dy);
+
+        /// <summary>Un clic su un link: pagina del documento o indirizzo web (nel browser).</summary>
+        internal void FollowLink(PdfLink link)
+        {
+            if (link.Page >= 0) GoToPage(link.Page);
+            else if (link.Url is { } url && (url.StartsWith("http://", StringComparison.OrdinalIgnoreCase) || url.StartsWith("https://", StringComparison.OrdinalIgnoreCase) || url.StartsWith("mailto:", StringComparison.OrdinalIgnoreCase)))
+                Try(() => Shell.Open(url));
+        }
+
         // ---- File ---------------------------------------------------------------------------------------
 
         private async Task PickAsync()
@@ -779,16 +1143,21 @@ namespace DockPDF.Views
 
         private async Task DroppedAsync(IReadOnlyList<string> files)
         {
-            if (files.FirstOrDefault(Pick.IsPdf) is { } pdf)
+            if (_file == null && files.FirstOrDefault(Pick.IsPdf) is { } pdf)
             {
                 await LoadAsync(pdf);
+                return;
+            }
+            if (_file != null && files.All(Pick.IsPdf))
+            {
+                Main.OpenFiles(files); // altri PDF: nuove schede
                 return;
             }
             if (_file != null && files.FirstOrDefault(Pick.IsImage) is { } image)
             {
                 _pendingImage = ImageBytes(image);
                 ActiveTool = EditTool.Image;
-                foreach (var (t, b) in _toolButtons) b.IsChecked = t == EditTool.Image;
+                ViewChanged?.Invoke();
                 Main.SetStatus(T("editor.hint.image"));
             }
         }
@@ -798,8 +1167,8 @@ namespace DockPDF.Views
             if (files.FirstOrDefault(Pick.IsPdf) is { } pdf) await LoadAsync(pdf);
         }
 
-        /// <summary>Apre un PDF nell'editor (se ci sono modifiche non salvate, chiede prima).</summary>
-        public async Task LoadAsync(string path, bool confirm = true)
+        /// <summary>Apre un PDF (se ci sono modifiche non salvate, chiede prima).</summary>
+        public async Task LoadAsync(string path, bool confirm = true, int page = 0)
         {
             if (confirm && HasChanges)
             {
@@ -814,10 +1183,15 @@ namespace DockPDF.Views
             _items.Clear();
             _undo.Clear();
             _blocks.Clear();
+            _links.Clear();
             _fieldValues.Clear();
             _fieldOriginal.Clear();
             _digital = null;
             SelectedIndex = null;
+            Selection = null;
+            _matches = Array.Empty<PdfMatch>();
+            _currentMatch = -1;
+            _currentPage = 0;
             ClearResult();
 
             try
@@ -833,19 +1207,29 @@ namespace DockPDF.Views
             _pagesPanel.Children.Clear();
             for (int i = 0; i < opened.PageCount; i++)
             {
-                var page = new EditorPage(this, i, opened.File.Geometry(i));
-                _pagesPanel.Children.Add(page);
+                var p = new EditorPage(this, i, opened.File.Geometry(i));
+                _pagesPanel.Children.Add(p);
             }
-            FitWidth();
+            if (!_continuous) ShowRowOf(0);
+            if (_fit == FitMode.None) SetZoom(Zoom);
+            else ApplyFit();
+            _styleHost.IsVisible = _editing;
             int signatures = 0;
             try { signatures = opened.File.Signatures().Count; } catch (Exception) { /* niente */ }
+            HasSignatures = signatures > 0;
             ShowNotice(signatures > 0 ? T("editor.alreadySigned")
                 : _fields.Count > 0 ? F("editor.formNotice", _fields.Count)
                 : null);
+            RecentFiles.Add(opened.Path);
+            if (page > 0) GoToPage(page);
+            PageChanged?.Invoke();
             UpdateState();
         }
 
-        private bool HasChanges => _items.Count > 0 || ChangedFields().Count > 0 || _digital != null;
+        /// <summary>True se il PDF ha già firme digitali: salvare sopra le invaliderebbe.</summary>
+        public bool HasSignatures { get; private set; }
+
+        public bool HasChanges => _items.Count > 0 || ChangedFields().Count > 0 || _digital != null;
 
         private void ShowNotice(string? text, string? action = null, Action? onAction = null)
         {
@@ -858,35 +1242,28 @@ namespace DockPDF.Views
             if (action != null) _noticeAction.Click += NoticeClicked;
         }
 
+        public void HideNotice() => _notice.IsVisible = false;
+
         private Action? _noticeHandler;
 
         private void NoticeClicked(object? sender, Avalonia.Interactivity.RoutedEventArgs e) => _noticeHandler?.Invoke();
-
-        // ---- Zoom ---------------------------------------------------------------------------------------
-
-        public void SetZoom(double zoom)
-        {
-            CommitInlineEditor();
-            Zoom = Math.Clamp(zoom, 0.25, 4);
-            foreach (var page in Pages) page.ApplyZoom();
-            SyncStyleBar();
-        }
-
-        private void FitWidth()
-        {
-            var widest = Pages.Select(p => p.Geometry.ViewWidth).DefaultIfEmpty(595).Max();
-            double available = _scroller.Bounds.Width > 100 ? _scroller.Bounds.Width - 48 : 860;
-            SetZoom(Math.Min(2, available / widest));
-        }
 
         // ---- Tastiera -----------------------------------------------------------------------------------
 
         private void OnKeyDown(object? sender, KeyEventArgs e)
         {
             if (_inline != null) return; // si sta scrivendo
-            if (e.Key == Key.Z && e.KeyModifiers.HasFlag(KeyModifiers.Control)) { Undo(); e.Handled = true; }
-            else if (e.Key is Key.Delete or Key.Back && SelectedIndex is int i && i < _items.Count) { RemoveAt(i); e.Handled = true; }
-            else if (e.Key == Key.Escape) { SetTool(EditTool.Select); e.Handled = true; }
+            if (e.Source is TextBox or ComboBox) return; // un campo del modulo
+            bool ctrl = e.KeyModifiers.HasFlag(KeyModifiers.Control);
+            if (e.Key is Key.Delete or Key.Back && SelectedIndex is int i && i < _items.Count) { RemoveAt(i); e.Handled = true; }
+            else if (e.Key == Key.Escape && (ActiveTool != EditTool.Select || Selection != null || SelectedIndex != null))
+            {
+                SetTool(EditTool.Select);
+                Select(null);
+                e.Handled = true;
+            }
+            else if (e.Key == Key.C && ctrl && Selection != null) { _ = CopySelectionAsync(); e.Handled = true; }
+            else if (e.Key == Key.A && ctrl) { SelectAllText(); e.Handled = true; }
             else if (e.Key is Key.Left or Key.Right or Key.Up or Key.Down && SelectedIndex is int s && s < _items.Count)
             {
                 double step = e.KeyModifiers.HasFlag(KeyModifiers.Shift) ? 10 : 1;
@@ -897,28 +1274,31 @@ namespace DockPDF.Views
                 InvalidatePage(_items[s].Page);
                 e.Handled = true;
             }
+            else if (!_continuous && e.Key is Key.PageDown or Key.Right) { NextPage(); e.Handled = true; }
+            else if (!_continuous && e.Key is Key.PageUp or Key.Left) { PreviousPage(); e.Handled = true; }
+            else if (e.Key == Key.Home && ctrl) { GoToPage(0); e.Handled = true; }
+            else if (e.Key == Key.End && ctrl) { GoToPage(PageCount - 1); e.Handled = true; }
         }
 
         // ---- Stato e salvataggio ------------------------------------------------------------------------
 
         private void UpdateState()
         {
-            bool loaded = _file != null;
-            _emptyHint.IsVisible = !loaded;
-            _undoButton.IsEnabled = _undo.Count > 0;
-            _save.IsEnabled = loaded && HasChanges;
-            _save.Content = T(_digital != null ? "editor.saveSigned" : "editor.save");
-            if (!loaded)
-            {
-                _summary.Text = "";
-                return;
-            }
+            _emptyHint.IsVisible = _file == null;
+            _styleHost.IsVisible = _editing && _file != null;
+            StateChanged?.Invoke();
+        }
+
+        /// <summary>Riassunto per la barra: pagine, modifiche, firma digitale in attesa.</summary>
+        public string Summary()
+        {
+            if (_file == null) return "";
             int changes = _items.Count + ChangedFields().Count;
-            var parts = new List<string> { F("editor.summaryPages", _file!.PageCount) };
+            var parts = new List<string> { F("editor.summaryPages", _file.PageCount) };
             if (changes > 0) parts.Add(F("editor.summaryChanges", changes));
             if (_digital != null)
                 parts.Add(F(_digital.Box == null ? "editor.summaryDigitalInvisible" : "editor.summaryDigital", DigitalSigning.DisplayName(_digital.Certificate)));
-            _summary.Text = string.Join(" · ", parts);
+            return string.Join(" · ", parts);
         }
 
         /// <summary>L'insieme delle modifiche da applicare (anche per i controlli automatici).</summary>
@@ -930,28 +1310,66 @@ namespace DockPDF.Views
             return edits;
         }
 
-        private async Task SaveAsync()
+        /// <summary>
+        /// Salva sul file stesso. Con una firma digitale da applicare, o se il file ne ha già (si
+        /// invaliderebbero), si chiede invece dove salvare la copia.
+        /// </summary>
+        public async Task<bool> SaveAsync()
         {
             CommitInlineEditor();
-            if (_file == null || !HasChanges) return;
-            var name = Path.GetFileNameWithoutExtension(_file.Path);
-            var output = await Pick.SaveFile(this, T("editor.saveTitle"), F(_digital != null ? "editor.signedName" : "editor.editedName", name),
-                Pick.PdfFiles, Path.GetDirectoryName(_file.Path));
-            if (output == null) return;
-            await SaveToAsync(output);
+            if (_file == null) return false;
+            if (!HasChanges)
+            {
+                Main.SetStatus(T("reader.nothingToSave"));
+                return true;
+            }
+            if (_digital != null || HasSignatures) return await SaveAsAsync();
+            return await SaveToAsync(_file.Path);
         }
 
-        /// <summary>Salva in <paramref name="output"/> e riapre il file salvato, così si continua da lì.</summary>
+        /// <summary>Salva una copia con un nome nuovo, che poi resta aperta.</summary>
+        public async Task<bool> SaveAsAsync()
+        {
+            CommitInlineEditor();
+            if (_file == null) return false;
+            var name = Path.GetFileNameWithoutExtension(_file.Path);
+            var suggested = _digital != null ? F("editor.signedName", name) : HasChanges ? F("editor.editedName", name) : name;
+            var output = await Pick.SaveFile(this, T("editor.saveTitle"), suggested, Pick.PdfFiles, Path.GetDirectoryName(_file.Path));
+            if (output == null) return false;
+            if (!HasChanges)
+            {
+                // nessuna modifica: una copia identica del file
+                bool copied = await RunAsync(T("editor.saving"), () => Task.Run(() => File.Copy(_file.Path, output, overwrite: true)));
+                if (copied) await LoadAsync(output, confirm: false, page: _currentPage);
+                return copied;
+            }
+            return await SaveToAsync(output);
+        }
+
+        /// <summary>Salva in <paramref name="output"/> (anche il file stesso) e riapre il file salvato, così si continua da lì.</summary>
         internal async Task<bool> SaveToAsync(string output)
         {
             if (_file == null) return false;
             var file = _file;
             var edits = BuildEdits();
             var digital = _digital;
-            bool ok = await RunAsync(T(digital != null ? "editor.signing" : "editor.saving"),
-                () => Task.Run(() => PdfEditor.Apply(file.Path, file.Password, edits, output, digital)), _save);
+            int page = _currentPage;
+            // si scrive accanto e poi si sostituisce: se qualcosa va storto il file resta com'era
+            string temp = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(output)) ?? ".", "." + Path.GetFileName(output) + "." + Guid.NewGuid().ToString("N")[..8] + ".tmp");
+            bool ok = await RunAsync(T(digital != null ? "editor.signing" : "editor.saving"), () => Task.Run(() =>
+            {
+                try
+                {
+                    PdfEditor.Apply(file.Path, file.Password, edits, temp, digital);
+                    File.Copy(temp, output, overwrite: true);
+                }
+                finally
+                {
+                    try { File.Delete(temp); } catch (IOException) { /* resta un file nascosto */ }
+                }
+            }));
             if (!ok) return false;
-            await LoadAsync(output, confirm: false);
+            await LoadAsync(output, confirm: false, page: page);
             string message = F(digital != null ? "editor.savedSigned" : "editor.saved", Path.GetFileName(output));
             if (digital != null)
             {
@@ -960,6 +1378,13 @@ namespace DockPDF.Views
             }
             ShowResult(message, output);
             return true;
+        }
+
+        /// <summary>Riapre il file com'è sul disco, buttando le modifiche.</summary>
+        public async Task RevertAsync()
+        {
+            if (_file == null) return;
+            await LoadAsync(_file.Path, confirm: true, page: _currentPage);
         }
 
         public override void Dispose()
