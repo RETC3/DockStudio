@@ -1,0 +1,317 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Avalonia;
+using Avalonia.VisualTree;
+using Avalonia.Controls;
+using Avalonia.Layout;
+using Avalonia.Media;
+using DockPost.Engine;
+using DockStudio.Core.Localization;
+using static DockPost.Text;
+using UiTextBlock = Avalonia.Controls.TextBlock;
+
+namespace DockPost.Views
+{
+    /// <summary>Riquadro delle cartelle: Preferiti (viste unificate), un ramo per account, cartelle di ricerca, moduli.</summary>
+    public sealed partial class MainWindow
+    {
+        private sealed record SectionTag(string Key);
+        private sealed record ActionTag(Action Run);
+
+        private Control BuildFolderPane()
+        {
+            _folders.Background = Brushes.Transparent;
+            _folders.SelectionChanged += (_, _) =>
+            {
+                if (_rebuilding) return;
+                switch (_folders.SelectedItem)
+                {
+                    case ListBoxItem { Tag: ListSource source }:
+                        if (source.Key == _source?.Key && string.IsNullOrEmpty(_search.Text)) return;
+                        OpenSource(source);
+                        break;
+                    case ListBoxItem { Tag: SectionTag section }:
+                        ToggleSection(section.Key);
+                        break;
+                    case ListBoxItem { Tag: ActionTag action }:
+                        RebuildFolders();
+                        action.Run();
+                        break;
+                }
+            };
+
+            // un clic sulla cartella già scelta, durante una ricerca, chiude la ricerca e torna alla cartella
+            _folders.Tapped += (_, e) =>
+            {
+                if (_rebuilding || string.IsNullOrEmpty(_search.Text)) return;
+                if (e.Source is Visual v && v.FindAncestorOfType<ListBoxItem>(includeSelf: true) is { Tag: ListSource source }
+                    && source.Key == _source?.Key)
+                    OpenSource(source);
+            };
+
+            // moduli in basso: per ora solo la posta
+            var modules = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(8, 4), Spacing = 4 };
+            var mail = new Button { Content = Icons.Glyph(Icons.Mail, 18, new SolidColorBrush(AppInfo.Accent)), Classes = { "flat" }, Padding = new Thickness(12, 6) };
+            mail.Background = new SolidColorBrush(AppInfo.Accent, 0.14);
+            ToolTip.SetTip(mail, T("module.mail"));
+            modules.Children.Add(mail);
+            var bottom = new Border { Child = modules, BorderThickness = new Thickness(0, 1, 0, 0) };
+            bottom.Bind(Border.BorderBrushProperty, bottom.GetResourceObservable("DockLine"));
+
+            var pane = new DockPanel();
+            DockPanel.SetDock(bottom, Dock.Bottom);
+            pane.Children.Add(bottom);
+            pane.Children.Add(_folders);
+            return pane;
+        }
+
+        private void ToggleSection(string key)
+        {
+            var s = App.Settings;
+            switch (key)
+            {
+                case "favorites": s.FavoritesCollapsed = !s.FavoritesCollapsed; break;
+                case "searches": s.SearchFoldersCollapsed = !s.SearchFoldersCollapsed; break;
+                case "hide": ToggleFolderPane(); return;
+                default:
+                    if (!s.CollapsedAccounts.Remove(key)) s.CollapsedAccounts.Add(key);
+                    break;
+            }
+            App.SettingsStore.Save(s);
+            RebuildFolders();
+        }
+
+        private static string FolderTitle(FolderInfo f) => f.Kind switch
+        {
+            FolderKind.Inbox => T("folder.inbox"),
+            FolderKind.Drafts => T("folder.drafts"),
+            FolderKind.Sent => T("folder.sent"),
+            FolderKind.Archive => T("folder.archive"),
+            FolderKind.Junk => T("folder.junk"),
+            FolderKind.Trash => T("folder.trash"),
+            _ => f.Name,
+        };
+
+        private static string KindTitle(FolderKind kind) => kind switch
+        {
+            FolderKind.Inbox => T("folder.inbox"),
+            FolderKind.Drafts => T("folder.drafts"),
+            FolderKind.Sent => T("folder.sent"),
+            _ => kind.ToString(),
+        };
+
+        internal static string FolderGlyph(FolderKind kind) => kind switch
+        {
+            FolderKind.Inbox => Icons.Inbox,
+            FolderKind.Drafts => Icons.Drafts,
+            FolderKind.Sent => Icons.Sent,
+            FolderKind.Archive => Icons.Archive,
+            FolderKind.Junk => Icons.Junk,
+            FolderKind.Trash => Icons.Delete,
+            _ => Icons.Folder,
+        };
+
+        private static ListBoxItem SectionItem(string text, string key, bool collapsed, Control? extra = null, bool bold = false, IBrush? dot = null)
+        {
+            var row = new DockPanel();
+            if (extra != null) { DockPanel.SetDock(extra, Dock.Right); row.Children.Add(extra); }
+            var chevron = Icons.Glyph(collapsed ? Icons.ChevronRight : Icons.ChevronDown, 9);
+            chevron.Margin = new Thickness(0, 0, 8, 0);
+            DockPanel.SetDock(chevron, Dock.Left);
+            row.Children.Add(chevron);
+            if (dot != null)
+            {
+                var d = new Border { Width = 7, Height = 7, CornerRadius = new CornerRadius(4), Background = dot, Margin = new Thickness(0, 0, 7, 0), VerticalAlignment = VerticalAlignment.Center };
+                DockPanel.SetDock(d, Dock.Left);
+                row.Children.Add(d);
+            }
+            var label = new UiTextBlock { Text = text, TextTrimming = TextTrimming.CharacterEllipsis, FontSize = bold ? 13 : 12, FontWeight = FontWeight.SemiBold };
+            if (!bold) label.Classes.Add("muted");
+            row.Children.Add(label);
+            return new ListBoxItem { Content = row, Tag = new SectionTag(key), Padding = new Thickness(10, bold ? 10 : 8, 10, 4) };
+        }
+
+        private static ListBoxItem SourceItem(ListSource source, string glyph, string text, int count, int depth, bool countTotal = false)
+        {
+            var row = new DockPanel();
+            if (count > 0)
+            {
+                var c = new UiTextBlock
+                {
+                    Text = count.ToString(Languages.Culture), FontWeight = FontWeight.SemiBold, Margin = new Thickness(6, 0, 0, 0),
+                    Foreground = countTotal ? null : new SolidColorBrush(AppInfo.Accent),
+                };
+                DockPanel.SetDock(c, Dock.Right);
+                row.Children.Add(c);
+            }
+            var icon = Icons.Glyph(glyph, 14);
+            icon.Margin = new Thickness(0, 0, 10, 0);
+            DockPanel.SetDock(icon, Dock.Left);
+            row.Children.Add(icon);
+            row.Children.Add(new UiTextBlock
+            {
+                Text = text, TextTrimming = TextTrimming.CharacterEllipsis,
+                FontWeight = count > 0 && !countTotal ? FontWeight.SemiBold : FontWeight.Normal,
+            });
+            return new ListBoxItem { Content = row, Tag = source, Padding = new Thickness(22 + 14 * depth, 6, 10, 6) };
+        }
+
+        /// <summary>Ricostruisce il riquadro (pochi elementi: righe pronte, senza modello di riga).</summary>
+        private void RebuildFolders()
+        {
+            var s = App.Settings;
+            var items = new List<ListBoxItem>();
+            var sources = new List<ListSource>();
+            ListBoxItem? selected = null;
+
+            void Add(ListBoxItem item)
+            {
+                items.Add(item);
+                if (item.Tag is ListSource src)
+                {
+                    sources.Add(src);
+                    if (src.Key == _source?.Key) selected = item;
+                }
+            }
+
+            // Preferiti: le stesse cartelle di tutti gli account insieme
+            var hide = new Button { Content = Icons.Glyph(Icons.ChevronLeft, 10), Classes = { "flat" }, Padding = new Thickness(6, 2) };
+            ToolTip.SetTip(hide, T("view.hideFolders"));
+            hide.Click += (_, _) => ToggleFolderPane();
+            Add(SectionItem(T("folder.favorites"), "favorites", s.FavoritesCollapsed, hide));
+            if (!s.FavoritesCollapsed)
+            {
+                foreach (var kind in new[] { FolderKind.Inbox, FolderKind.Sent, FolderKind.Drafts })
+                {
+                    var ids = _mail.Store.FolderIdsOfKind(kind);
+                    var (total, unread) = _mail.Store.Counts(ids);
+                    var src = new ListSource("fav:" + kind, KindTitle(kind), ids, null, Kind: kind);
+                    Add(SourceItem(src, FolderGlyph(kind), KindTitle(kind), kind == FolderKind.Drafts ? total : unread, 0, kind == FolderKind.Drafts));
+                }
+            }
+
+            foreach (var account in _mail.Accounts.Items)
+            {
+                bool collapsed = s.CollapsedAccounts.Contains(account.Id);
+                Add(SectionItem(account.Email, account.Id, collapsed, bold: true, dot: new SolidColorBrush(AppInfo.Accent)));
+                if (collapsed) continue;
+                var folders = _mail.Store.Folders(account.Id);
+                if (folders.Count == 0)
+                {
+                    items.Add(new ListBoxItem { Content = new UiTextBlock { Text = T("folder.loading"), Classes = { "muted" } }, IsEnabled = false, Padding = new Thickness(36, 4, 10, 4) });
+                    continue;
+                }
+                foreach (var f in folders)
+                {
+                    var src = new ListSource("folder:" + f.Id, FolderTitle(f), new[] { f.Id }, account.Id, Kind: f.Kind);
+                    Add(SourceItem(src, FolderGlyph(f.Kind), FolderTitle(f), f.Kind == FolderKind.Drafts ? f.Total : f.Unread, f.Depth, f.Kind == FolderKind.Drafts));
+                }
+            }
+
+            // Cartelle di ricerca: ricerche salvate, sempre aggiornate
+            Add(SectionItem(T("folder.searchFolders"), "searches", s.SearchFoldersCollapsed));
+            if (!s.SearchFoldersCollapsed)
+            {
+                foreach (var saved in s.SavedSearches)
+                {
+                    var src = new ListSource("search:" + saved.Name, saved.Name, null, null, saved.Query);
+                    var item = SourceItem(src, Icons.SearchFolder, saved.Name, 0, 0);
+                    var menu = new ContextMenu();
+                    var remove = new MenuItem { Header = T("searchFolder.remove") };
+                    remove.Click += (_, _) =>
+                    {
+                        s.SavedSearches.Remove(saved);
+                        App.SettingsStore.Save(s);
+                        if (_source?.Key == src.Key) _source = null;
+                        RefreshAll();
+                    };
+                    menu.Items.Add(remove);
+                    item.ContextMenu = menu;
+                    Add(item);
+                }
+                var addRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, Children = { Icons.Glyph(Icons.Add, 12), new UiTextBlock { Text = T("searchFolder.new") } } };
+                items.Add(new ListBoxItem { Content = addRow, Tag = new ActionTag(async () => await NewSearchFolder()), Padding = new Thickness(22, 6, 10, 6) });
+            }
+
+            // la scelta di prima, se c'è ancora; altrimenti la Posta in arrivo
+            if (selected == null)
+            {
+                var fallback = sources.FirstOrDefault(x => x.Key == "fav:" + FolderKind.Inbox && !s.FavoritesCollapsed)
+                               ?? sources.FirstOrDefault(x => x.Kind == FolderKind.Inbox)
+                               ?? sources.FirstOrDefault();
+                if (fallback != null)
+                {
+                    _source = fallback;
+                    selected = items.FirstOrDefault(i => i.Tag is ListSource ls && ls.Key == fallback.Key);
+                }
+            }
+            else _source = (ListSource)selected.Tag!;
+
+            _rebuilding = true;
+            try
+            {
+                _folders.ItemsSource = items;
+                _folders.SelectedItem = selected;
+            }
+            finally { _rebuilding = false; }
+        }
+
+        /// <summary>Mostra una cartella (o vista unificata): una ricerca in corso si chiude, come in Outlook.</summary>
+        private void OpenSource(ListSource source)
+        {
+            _source = source;
+            if (!string.IsNullOrEmpty(_search.Text))
+            {
+                _search.Text = "";
+                _searchDelay.Stop();
+            }
+            _collapsedGroups.Clear();
+            if (_composer == null) _reading.ShowEmpty();
+            LoadMessages(keepSelection: false);
+        }
+
+        private async System.Threading.Tasks.Task NewSearchFolder()
+        {
+            var window = new SearchFolderWindow(_search.Text ?? "");
+            var result = await window.ShowDialog<SavedSearch?>(this);
+            if (result == null) return;
+            App.Settings.SavedSearches.RemoveAll(x => x.Name == result.Name);
+            App.Settings.SavedSearches.Add(result);
+            App.Settings.SearchFoldersCollapsed = false;
+            App.SettingsStore.Save(App.Settings);
+            _source = new ListSource("search:" + result.Name, result.Name, null, null, result.Query);
+            _search.Text = "";
+            RefreshAll();
+        }
+    }
+
+    /// <summary>Nuova cartella di ricerca: nome e ricerca (con lo stesso linguaggio della casella di ricerca).</summary>
+    public sealed class SearchFolderWindow : DockStudio.UI.Windows.DockWindow
+    {
+        public SearchFolderWindow(string query) : base(AppInfo.Branding)
+        {
+            Title = DockPost.Text.T("searchFolder.new");
+            Icon = AppInfo.Icon;
+            var name = new TextBox();
+            var text = new TextBox { Text = query, PlaceholderText = "da:anna ha:allegato" };
+            var error = Text("", "error");
+            error.IsVisible = false;
+            void Ok()
+            {
+                var n = (name.Text ?? "").Trim();
+                var q = (text.Text ?? "").Trim();
+                if (n.Length == 0 || SearchQuery.Parse(q).IsEmpty) { error.Text = DockPost.Text.T("searchFolder.missing"); error.IsVisible = true; return; }
+                Close(new SavedSearch { Name = n.Length > 60 ? n[..60] : n, Query = q });
+            }
+            SetBody(
+                Text(DockPost.Text.T("searchFolder.new"), "heading"),
+                Text(DockPost.Text.T("searchFolder.intro"), "muted"),
+                Text(DockPost.Text.T("searchFolder.name"), "muted"), name,
+                Text(DockPost.Text.T("searchFolder.query"), "muted"), text,
+                error,
+                Buttons(ButtonFor(DockPost.Text.T("common.cancel"), () => Close(null)), ButtonFor(DockPost.Text.T("searchFolder.create"), Ok, accent: true)));
+            Opened += (_, _) => name.Focus();
+        }
+    }
+}

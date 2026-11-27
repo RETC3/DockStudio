@@ -46,8 +46,12 @@ namespace DockPost.Views
             stack.Children.Add(line);
             stack.Children.Add(_body);
             _scroll = new ScrollViewer { Content = stack, HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled };
-            this.Bind(BackgroundProperty, this.GetResourceObservable("DockSurface"));
-            Child = new Panel { Children = { _placeholder, _scroll } };
+            // "Messaggi su sfondo chiaro": con il tema scuro il messaggio resta su pagina chiara
+            var surface = new Border { Child = new Panel { Children = { _placeholder, _scroll } } };
+            surface.Bind(BackgroundProperty, surface.GetResourceObservable("DockSurface"));
+            surface.Bind(TextElement.ForegroundProperty, surface.GetResourceObservable("DockText"));
+            _scope.Child = surface;
+            Child = _scope;
             ShowEmpty();
         }
 
@@ -76,8 +80,11 @@ namespace DockPost.Views
             _scroll.IsVisible = false;
         }
 
+        private readonly ThemeVariantScope _scope = new();
+
         public void Show(MessageRow row, MessageContent content, bool loadImages)
         {
+            _scope.RequestedThemeVariant = App.Settings.LightMessages ? Avalonia.Styling.ThemeVariant.Light : null;
             _imageCancel?.Cancel();
             _imageCancel = new CancellationTokenSource();
             _row = row;

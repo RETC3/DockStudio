@@ -61,10 +61,14 @@ namespace DockPost.Engine
         bool Answered,
         bool HasAttachments,
         string Preview,
-        bool HasBody)
+        bool HasBody,
+        long Size = 0)
     {
         public string Sender => string.IsNullOrWhiteSpace(FromName) ? FromAddress : FromName;
     }
+
+    /// <summary>Ordine dell'elenco dei messaggi.</summary>
+    public enum MessageSort { Date, Sender, Subject, Size }
 
     /// <summary>
     /// Archivio locale della posta: un database SQLite (cartelle, intestazioni, indice di ricerca) e accanto i
@@ -253,6 +257,38 @@ namespace DockPost.Engine
                     list.Add(new FolderInfo(r.GetInt64(0), r.GetString(1), r.GetString(2), r.GetString(3), (FolderKind)r.GetInt32(4),
                         r.GetInt32(8), r.GetInt32(9), (uint)r.GetInt64(6), (uint)r.GetInt64(7), (char)r.GetInt32(5)));
                 return list;
+            }
+        }
+
+        /// <summary>Le cartelle di un tipo in tutti gli account (Posta in arrivo, Inviata e Bozze dei Preferiti).</summary>
+        public IReadOnlyList<long> FolderIdsOfKind(FolderKind kind)
+        {
+            lock (_gate)
+            {
+                using var c = Open();
+                using var cmd = c.CreateCommand();
+                cmd.CommandText = "SELECT id FROM folders WHERE kind = $k";
+                cmd.Parameters.AddWithValue("$k", (int)kind);
+                using var r = cmd.ExecuteReader();
+                var list = new List<long>();
+                while (r.Read()) list.Add(r.GetInt64(0));
+                return list;
+            }
+        }
+
+        /// <summary>Messaggi e non letti di un insieme di cartelle.</summary>
+        public (int Total, int Unread) Counts(IReadOnlyCollection<long> folders)
+        {
+            if (folders.Count == 0) return (0, 0);
+            lock (_gate)
+            {
+                using var c = Open();
+                using var cmd = c.CreateCommand();
+                var names = folders.Select((f, i) => { cmd.Parameters.AddWithValue("$f" + i, f); return "$f" + i; }).ToList();
+                cmd.CommandText = $"SELECT COUNT(*), COALESCE(SUM(seen = 0), 0) FROM messages WHERE folder IN ({string.Join(",", names)})";
+                using var r = cmd.ExecuteReader();
+                r.Read();
+                return (r.GetInt32(0), r.GetInt32(1));
             }
         }
 
@@ -465,27 +501,43 @@ namespace DockPost.Engine
 
         private const string RowColumns = """
             m.id, m.folder, m.uid, m.message_id, m.subject, m.from_name, m.from_addr, m.to_text, m.cc_text, m.date,
-            m.seen, m.flagged, m.answered, m.attachments, m.preview, m.body
+            m.seen, m.flagged, m.answered, m.attachments, m.preview, m.body, m.size
             """;
 
         private static MessageRow ReadRow(SqliteDataReader r) => new(
             r.GetInt64(0), r.GetInt64(1), (uint)r.GetInt64(2), r.IsDBNull(3) ? null : r.GetString(3), r.GetString(4),
             r.GetString(5), r.GetString(6), r.GetString(7), r.GetString(8),
             DateTimeOffset.FromUnixTimeMilliseconds(r.GetInt64(9)), r.GetInt64(10) != 0, r.GetInt64(11) != 0,
-            r.GetInt64(12) != 0, r.GetInt64(13) != 0, r.GetString(14), !r.IsDBNull(15));
+            r.GetInt64(12) != 0, r.GetInt64(13) != 0, r.GetString(14), !r.IsDBNull(15), r.GetInt64(16));
 
         /// <summary>Messaggi di una cartella (o di tutte, con <paramref name="folder"/> null), dal più recente.</summary>
-        public IReadOnlyList<MessageRow> Messages(long? folder, SearchQuery? query = null, int limit = 5000, string? account = null)
+        public IReadOnlyList<MessageRow> Messages(long? folder, SearchQuery? query = null, int limit = 5000, string? account = null) =>
+            Messages(folder.HasValue ? new[] { folder.Value } : null, query, MessageSort.Date, true, limit, account);
+
+        /// <summary>
+        /// Messaggi di più cartelle insieme (le viste unificate dei Preferiti), di un account o di tutto l'archivio
+        /// (<paramref name="folders"/> e <paramref name="account"/> null), nell'ordine scelto.
+        /// </summary>
+        public IReadOnlyList<MessageRow> Messages(IReadOnlyCollection<long>? folders, SearchQuery? query, MessageSort sort,
+            bool descending, int limit = 5000, string? account = null)
         {
             lock (_gate)
             {
                 using var c = Open();
                 using var cmd = c.CreateCommand();
                 var where = new List<string>();
-                if (folder.HasValue)
+                if (folders != null)
                 {
-                    where.Add("m.folder = $folder");
-                    cmd.Parameters.AddWithValue("$folder", folder.Value);
+                    if (folders.Count == 0) return Array.Empty<MessageRow>();
+                    var names = new List<string>();
+                    int i = 0;
+                    foreach (var f in folders)
+                    {
+                        var name = "$f" + i++;
+                        names.Add(name);
+                        cmd.Parameters.AddWithValue(name, f);
+                    }
+                    where.Add($"m.folder IN ({string.Join(",", names)})");
                 }
                 else if (account != null)
                 {
@@ -493,9 +545,17 @@ namespace DockPost.Engine
                     cmd.Parameters.AddWithValue("$account", account);
                 }
                 query?.AppendSql(where, cmd.Parameters);
+                var dir = descending ? "DESC" : "ASC";
+                var order = sort switch
+                {
+                    MessageSort.Sender => $"lower(CASE WHEN m.from_name <> '' THEN m.from_name ELSE m.from_addr END) {dir}, m.date DESC",
+                    MessageSort.Subject => $"lower(m.subject) {dir}, m.date DESC",
+                    MessageSort.Size => $"m.size {dir}, m.date DESC",
+                    _ => $"m.date {dir}",
+                };
                 cmd.CommandText = $"SELECT {RowColumns} FROM messages m"
                                   + (where.Count > 0 ? " WHERE " + string.Join(" AND ", where) : "")
-                                  + " ORDER BY m.date DESC LIMIT $limit";
+                                  + $" ORDER BY {order} LIMIT $limit";
                 cmd.Parameters.AddWithValue("$limit", limit);
                 using var r = cmd.ExecuteReader();
                 var list = new List<MessageRow>();
@@ -570,6 +630,39 @@ namespace DockPost.Engine
             return path;
         }
 
+        /// <summary>
+        /// Messaggi dell'account ancora senza contenuto scaricato, da prendere in sottofondo per la ricerca nel testo:
+        /// prima la posta in arrivo, poi inviata, archivio e altre cartelle, il cestino per ultimo; niente indesiderata
+        /// né messaggi più grandi di <paramref name="maxSize"/>. Dentro ogni cartella dal più recente.
+        /// </summary>
+        public IReadOnlyList<MessageRow> MissingBodies(string account, int limit, long maxSize)
+        {
+            lock (_gate)
+            {
+                using var c = Open();
+                using var cmd = c.CreateCommand();
+                cmd.CommandText = $"""
+                    SELECT {RowColumns} FROM messages m JOIN folders f ON f.id = m.folder
+                    WHERE f.account = $a AND m.body IS NULL AND m.size <= $max AND f.kind <> $junk
+                    ORDER BY CASE f.kind WHEN $inbox THEN 0 WHEN $sent THEN 1 WHEN $archive THEN 2 WHEN $trash THEN 4 ELSE 3 END,
+                             m.folder, m.date DESC
+                    LIMIT $l
+                    """;
+                cmd.Parameters.AddWithValue("$a", account);
+                cmd.Parameters.AddWithValue("$max", maxSize);
+                cmd.Parameters.AddWithValue("$junk", (int)FolderKind.Junk);
+                cmd.Parameters.AddWithValue("$inbox", (int)FolderKind.Inbox);
+                cmd.Parameters.AddWithValue("$sent", (int)FolderKind.Sent);
+                cmd.Parameters.AddWithValue("$archive", (int)FolderKind.Archive);
+                cmd.Parameters.AddWithValue("$trash", (int)FolderKind.Trash);
+                cmd.Parameters.AddWithValue("$l", limit);
+                using var r = cmd.ExecuteReader();
+                var list = new List<MessageRow>();
+                while (r.Read()) list.Add(ReadRow(r));
+                return list;
+            }
+        }
+
         /// <summary>Cancella i file dei contenuti che nessun messaggio nomina più.</summary>
         public int SweepBodies()
         {
@@ -593,6 +686,45 @@ namespace DockPost.Engine
         }
 
         /// <summary>Indirizzi con cui si è scambiata posta, per suggerire i destinatari mentre si scrive.</summary>
+        /// <summary>Rubrica per i suggerimenti dei destinatari: mittenti (tranne la posta indesiderata) e destinatari della posta inviata.</summary>
+        public AddressBook AddressBook(IEnumerable<string> ownAddresses)
+        {
+            var senders = new List<(string, string, int)>();
+            var sent = new List<string>();
+            lock (_gate)
+            {
+                using var c = Open();
+                using (var cmd = c.CreateCommand())
+                {
+                    cmd.CommandText = """
+                        SELECT m.from_name, m.from_addr, COUNT(*) FROM messages m JOIN folders f ON f.id = m.folder
+                        WHERE f.kind NOT IN ($junk, $sent, $drafts) AND m.from_addr <> ''
+                        GROUP BY lower(m.from_addr)
+                        """;
+                    cmd.Parameters.AddWithValue("$junk", (int)FolderKind.Junk);
+                    cmd.Parameters.AddWithValue("$sent", (int)FolderKind.Sent);
+                    cmd.Parameters.AddWithValue("$drafts", (int)FolderKind.Drafts);
+                    using var r = cmd.ExecuteReader();
+                    while (r.Read()) senders.Add((r.GetString(0), r.GetString(1), r.GetInt32(2)));
+                }
+                using (var cmd = c.CreateCommand())
+                {
+                    cmd.CommandText = """
+                        SELECT m.to_text, m.cc_text FROM messages m JOIN folders f ON f.id = m.folder
+                        WHERE f.kind = $sent
+                        """;
+                    cmd.Parameters.AddWithValue("$sent", (int)FolderKind.Sent);
+                    using var r = cmd.ExecuteReader();
+                    while (r.Read())
+                    {
+                        sent.Add(r.GetString(0));
+                        if (!r.IsDBNull(1) && r.GetString(1).Length > 0) sent.Add(r.GetString(1));
+                    }
+                }
+            }
+            return Engine.AddressBook.Build(senders, sent, ownAddresses);
+        }
+
         public IReadOnlyList<(string Name, string Address)> KnownAddresses(string prefix, int limit = 8)
         {
             lock (_gate)

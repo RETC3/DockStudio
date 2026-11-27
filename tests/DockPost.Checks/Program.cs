@@ -27,6 +27,8 @@ namespace DockPost.Checks
 
         private static int Main(string[] args)
         {
+            // impostazioni della casella di prova (cartella temporanea): i controlli non toccano quelle vere dell'utente
+            App.Start = new StartOptions(true, Automatic: false);
             _images = Path.GetFullPath(args.Length > 0 ? args[0] : Path.Combine(Path.GetTempPath(), "dockpost-checks"));
             Directory.CreateDirectory(_images);
             Section("Testi", CheckTexts);
@@ -38,6 +40,11 @@ namespace DockPost.Checks
             Section("Archivio locale", CheckStore);
             Section("Ricerca", CheckSearch);
             Section("Tipi di cartella", CheckFolderKinds);
+            Section("Editor di testo ricco", CheckEditorDocument);
+            Section("Gruppi per data e avatar", CheckGroups);
+            Section("Stampa e allegati", CheckExport);
+            Section("Suggerimenti dei destinatari", CheckAddressBook);
+            Section("Aggiornamenti di prova", CheckLocalFeed);
             if (OperatingSystem.IsWindows()) Section("Gestore credenziali di Windows", CheckCredentials);
             Section("Finestre", CheckWindows);
             // Copertina del sito (site/public/apps/dockpost/copertina.png): DOCKPOST_COVER=<file png>.
@@ -212,15 +219,27 @@ namespace DockPost.Checks
             Check(reply.Subject == "Re: Preventivo", $"oggetto della risposta: {reply.Subject}");
             Check(reply.To == "Anna Verdi <anna@example.com>" && reply.Cc == "", "risposta al solo mittente");
             Check(reply.InReplyTo == "abc@example.com" && reply.References.Contains("abc@example.com"), "risposta collegata alla conversazione");
-            Check(reply.Body.Contains("> Testo del messaggio.") && reply.Body.Contains("> Seconda riga."), "originale citato");
+            Check(reply.Body == "" && reply.QuotedText!.Contains("> Testo del messaggio.") && reply.QuotedText.Contains("> Seconda riga."), "originale citato sotto il testo");
+            Check(reply.QuotedText.StartsWith("Da: Anna Verdi") && reply.QuotedHtml!.Contains("<b>Inviato:</b>") && reply.QuotedHtml.Contains("Testo del messaggio."),
+                "intestazione Da/Inviato/A/Oggetto e HTML dell'originale");
             var all = Composer.Respond(DraftKind.ReplyAll, content, me);
             Check(all.Cc.Contains("marco@example.com") && all.Cc.Contains("sara@example.com") && !all.Cc.Contains("giulia@example.com"),
                 "rispondi a tutti: gli altri in Cc, senza sé stessi");
-            var forward = Composer.Respond(DraftKind.Forward, content, me, forwardPrefix: "I:");
+            var forward = Composer.Respond(DraftKind.Forward, content, me);
             Check(forward.Subject == "I: Preventivo" && forward.To == "" && forward.CarriedAttachments.Count == 2, "inoltro con gli allegati");
 
             var draft = new Draft { AccountId = "me", To = "anna@example.com; \"Rossi, Marco\" <marco@example.com>", Subject = "Prova", Body = "Ciao <script>\n> citato\nhttps://example.com" };
             var message = Composer.Build(draft, me);
+            var withQuote = Composer.Build(reply, me);
+            Check(withQuote.TextBody!.Contains("> Seconda riga.") && withQuote.HtmlBody!.Contains("Testo del messaggio."), "risposta inviata con l'originale citato");
+            reply.Importance = MessageImportance.High;
+            reply.RequestReadReceipt = true;
+            var flagged = Composer.Build(reply, me);
+            Check(flagged.Importance == MessageImportance.High && flagged.Headers.Contains(HeaderId.DispositionNotificationTo), "priorità alta e conferma di lettura");
+            reply.PlainTextOnly = true;
+            Check(Composer.Build(reply, me).HtmlBody == null, "solo testo normale");
+            var unfinished = new Draft { AccountId = "me", To = "anna@exam", Subject = "a metà" };
+            Check(Composer.Build(unfinished, me, forDraft: true).To.Count == 0, "bozza con un indirizzo incompleto salvata comunque");
             Check(message.To.Mailboxes.Count() == 2, "due destinatari (anche con la virgola nel nome)");
             Check(message.HtmlBody!.Contains("&lt;script&gt;") && !message.HtmlBody.Contains("<script>"), "testo protetto nell'HTML");
             Check(message.HtmlBody.Contains("<blockquote") && message.HtmlBody.Contains("href=\"https://example.com/\""), "citazione e link nell'HTML");
@@ -246,6 +265,9 @@ namespace DockPost.Checks
                 var rows = store.Messages(inbox.Id);
                 Check(rows.Count == 7 && rows[0].Date > rows[^1].Date, "dal più recente");
                 Check(rows.All(r => r.HasBody), "contenuti salvati");
+                var missing = store.MissingBodies(account.Id, 50, MailClient.PrefetchMaxSize);
+                Check(missing.Count > 0 && missing.All(m => !m.HasBody && m.FolderId != inbox.Id), $"in sottofondo solo i messaggi senza contenuto ({missing.Count})");
+                Check(store.MissingBodies(account.Id, 50, 0).Count == 0, "in sottofondo niente messaggi troppo grandi");
                 var first = rows[0];
                 store.SetFlags(inbox.Id, first.Uid, seen: true, flagged: true);
                 var again = store.Message(first.Id)!;
@@ -317,6 +339,135 @@ namespace DockPost.Checks
             Check(MailClient.KindFromName("Fatture") == FolderKind.Other, "cartella dell'utente");
         }
 
+        private static void CheckEditorDocument()
+        {
+            var doc = new DockPost.Editor.RichDocument();
+            var end = doc.Insert(new DockPost.Editor.Pos(0, 0), "Ciao Anna,\ncome stai?", default);
+            Check(doc.Paras.Count == 2 && end == new DockPost.Editor.Pos(1, 10), "a capo divide i paragrafi");
+            doc.ApplyStyle(new DockPost.Editor.Pos(0, 5), new DockPost.Editor.Pos(0, 9), st => st with { Bold = true });
+            Check(doc.Paras[0].Runs.Count == 3 && doc.Paras[0].Runs[1].Text == "Anna" && doc.Paras[0].Runs[1].Style.Bold, "grassetto su una parte");
+            Check(doc.All(new DockPost.Editor.Pos(0, 5), new DockPost.Editor.Pos(0, 9), st => st.Bold) && !doc.All(new DockPost.Editor.Pos(0, 0), new DockPost.Editor.Pos(0, 9), st => st.Bold),
+                "stato del pulsante Grassetto");
+            var after = doc.Delete(new DockPost.Editor.Pos(0, 9), new DockPost.Editor.Pos(1, 4));
+            Check(doc.Paras.Count == 1 && doc.Paras[0].Text == "Ciao Anna stai?" && after == new DockPost.Editor.Pos(0, 9), "cancellazione tra due paragrafi");
+            doc.Insert(doc.End, "\nuno\ndue", default);
+            doc.Paras[1].List = DockPost.Editor.ListKind.Bullet;
+            doc.Paras[2].List = DockPost.Editor.ListKind.Bullet;
+            doc.Paras[0].Align = Avalonia.Media.TextAlignment.Center;
+            doc.ApplyStyle(new DockPost.Editor.Pos(1, 0), new DockPost.Editor.Pos(1, 3), st => st with { Color = Avalonia.Media.Color.Parse("#C00000"), Link = "https://example.com/" });
+            var images = new System.Collections.Generic.List<(string, string, byte[], string)>();
+            doc.InsertImage(doc.End, new byte[] { 1, 2, 3 }, "foto.png", "image/png");
+            var html = doc.ToHtml("Segoe UI", 11, images);
+            Check(html.Contains("<b>Anna</b>") && html.Contains("text-align:center") && html.Contains("<ul") && html.Contains("<li"), "HTML: grassetto, allineamento, elenco");
+            Check(html.Contains("color:#C00000") && html.Contains("href=\"https://example.com/\""), "HTML: colore e link");
+            Check(images.Count == 1 && html.Contains("cid:" + images[0].Item1), "HTML: immagine allegata con cid");
+            var tricky = DockPost.Editor.RichDocument.FromPlainText("<script>alert(1)</script> & \"x\"");
+            Check(tricky.ToHtml("Segoe UI", 11, images).Contains("&lt;script&gt;"), "HTML: testo protetto");
+            var plain = doc.ToPlainText();
+            Check(plain.Contains("• uno") && plain.Contains("• due") && plain.Contains("[foto.png]"), "testo semplice con elenco e immagine");
+            Check(doc.WordCount == 5, $"conteggio parole ({doc.WordCount})");
+            var fromHtml = DockPost.Editor.RichDocument.FromBlocks(Blocks.FromHtml("<p>uno <b>due</b></p><ul><li>tre</li></ul>"));
+            Check(fromHtml.Paras.Count == 2 && fromHtml.Paras[0].Runs.Any(r => r.Style.Bold && r.Text == "due") && fromHtml.Paras[1].List == DockPost.Editor.ListKind.Bullet,
+                "HTML incollato diventa testo ricco");
+            var split = DockPost.Editor.RichDocument.FromPlainText("abc");
+            split.Paras[0].List = DockPost.Editor.ListKind.Number;
+            split.SplitParagraph(new DockPost.Editor.Pos(0, 1));
+            Check(split.Paras.Count == 2 && split.Paras[1].List == DockPost.Editor.ListKind.Number && split.Paras[1].Text == "bc", "Invio in un elenco continua l'elenco");
+        }
+
+        private static void CheckExport()
+        {
+            var m = SampleMessage();
+            var builder = new BodyBuilder { HtmlBody = "<p onclick=\"x()\">Ciao<script>alert(1)</script></p><img src=\"cid:logo\"><img src=\"https://tracker.example.com/a.gif\"><a href=\"javascript:alert(1)\">link</a>" };
+            var logo = builder.LinkedResources.Add("logo.png", new byte[] { 137, 80, 78, 71 }, new ContentType("image", "png"));
+            logo.ContentId = "logo";
+            m.Body = builder.ToMessageBody();
+            var content = MessageContent.From(m);
+            var html = MessageExport.PrintableHtml(content, QuoteLabels.Italian, System.Globalization.CultureInfo.GetCultureInfo("it"), allowRemoteImages: false);
+            Check(!html.Contains("alert(1)") && !html.Contains("onclick") && !html.Contains("javascript:"), "stampa: niente script, eventi e link javascript");
+            Check(html.Contains("data:image/png;base64,") && !html.Contains("tracker.example.com"), "stampa: immagini interne incluse, remote tolte");
+            Check(html.Contains("Anna Verdi") && html.Contains("window.print()"), "stampa: intestazione e finestra di stampa");
+            var folder = TempFolder("allegati");
+            try
+            {
+                var plain = MessageContent.From(SampleMessage());
+                Check(MessageExport.SaveAttachments(plain, folder) == 2 && MessageExport.SaveAttachments(plain, folder) == 2 && Directory.GetFiles(folder).Length == 4,
+                    "allegati salvati senza sovrascrivere");
+            }
+            finally { try { Directory.Delete(folder, true); } catch { } }
+        }
+
+        private static void CheckAddressBook()
+        {
+            var book = AddressBook.Build(
+                new[]
+                {
+                    ("Anna Verdi", "anna@example.com", 3),
+                    ("Nicolò Bianchi", "nicolo@example.com", 1),
+                    ("Notifiche", "noreply@example.com", 40),
+                    ("", "giulia@example.com", 5),
+                },
+                new[] { "Marco Rossi <marco@example.com>, anna@example.com", "\"Rossi, Marco\" <marco@example.com>" },
+                new[] { "giulia@example.com" });
+            Check(book.Suggest("a").FirstOrDefault()?.Address == "anna@example.com", "trovato per l'inizio dell'indirizzo");
+            Check(book.Suggest("ro").Any(c => c.Name == "Marco Rossi"), "trovato per una parola del nome");
+            Check(book.Suggest("nicolo").Any(c => c.Address == "nicolo@example.com"), "senza badare agli accenti");
+            Check(!book.Suggest("no").Any(c => c.Address.StartsWith("noreply")), "niente indirizzi noreply");
+            Check(!book.Suggest("giu").Any(), "niente indirizzi propri");
+            var m = book.Suggest("m").First();
+            Check(m.Score == 2 * AddressBook.SentWeight, $"chi si scrive pesa di più ({m.Score})");
+            Check(!book.Suggest("an", new[] { "ANNA@example.com" }).Any(), "indirizzi già nel campo esclusi");
+            Check(AddressBook.LastToken("anna@example.com; mar") == "mar", "pezzo che si sta scrivendo");
+            Check(AddressBook.Complete("anna@example.com, mar", m) == "anna@example.com, Marco Rossi <marco@example.com>, ", "indirizzo completato");
+            Check(AddressBook.Complete("mar", m) == "Marco Rossi <marco@example.com>, ", "primo indirizzo completato");
+            Check(AddressBook.AddressesIn("Anna <anna@example.com>, marco@example.com, ma").Count() == 2, "indirizzi già scritti");
+        }
+
+        private static void CheckLocalFeed()
+        {
+            // Feed di prova come lo scrive scripts/publish-dockpost.ps1 -LocalFeed: installer con link file:///.
+            var folder = Path.Combine(Path.GetTempPath(), "dockpost-feed-check");
+            Directory.CreateDirectory(folder);
+            var setup = Path.Combine(folder, "DockPost-Setup-9.9.1.exe");
+            File.WriteAllBytes(setup, new byte[] { 1, 2, 3, 4 });
+            var hash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(setup))).ToLowerInvariant();
+            var feed = Path.Combine(folder, "latest.json");
+            File.WriteAllText(feed, System.Text.Json.JsonSerializer.Serialize(new
+            {
+                tag_name = "v9.9.1", html_url = "https://getdockstudio.it/dockpost/", body = "prova",
+                assets = new[] { new { name = "DockPost-Setup-9.9.1.exe", size = 4, browser_download_url = new Uri(setup).AbsoluteUri, sha256 = hash } },
+            }));
+
+            var updates = AppInfo.Updates;
+            var before = Environment.GetEnvironmentVariable("DOCKPOST_UPDATE_FEED");
+            try
+            {
+                Environment.SetEnvironmentVariable("DOCKPOST_UPDATE_FEED", null);
+                Check(!updates.IsTrustedDownload(new Uri(setup).AbsoluteUri), "senza feed di prova un installer sul disco non è accettato");
+                Environment.SetEnvironmentVariable("DOCKPOST_UPDATE_FEED", feed);
+                var update = updates.CheckAsync().GetAwaiter().GetResult();
+                Check(update?.Version == new Version(9, 9, 1), "il feed di prova propone la versione nuova");
+                var downloaded = updates.DownloadSetupAsync(update!, null).GetAwaiter().GetResult();
+                Check(File.ReadAllBytes(downloaded).Length == 4, "installer copiato dal feed di prova con l'impronta giusta");
+                Check(updates.CheckAsync(new Version(9, 9, 1)).GetAwaiter().GetResult() == null, "nessun aggiornamento se la versione è la stessa");
+            }
+            finally { Environment.SetEnvironmentVariable("DOCKPOST_UPDATE_FEED", before); }
+        }
+
+        private static void CheckGroups()
+        {
+            var today = new DateTime(2026, 11, 26); // giovedì
+            DateTimeOffset At(int y, int m, int d) => new(new DateTime(y, m, d, 10, 0, 0));
+            Check(MainWindow.DateGroupKey(At(2026, 11, 26), today) == "today", "oggi");
+            Check(MainWindow.DateGroupKey(At(2026, 11, 25), today) == "yesterday", "ieri");
+            Check(MainWindow.DateGroupKey(At(2026, 11, 23), today) == "day:1", "lunedì di questa settimana");
+            Check(MainWindow.DateGroupKey(At(2026, 11, 22), today) == "week1", "domenica: la settimana scorsa");
+            Check(MainWindow.DateGroupKey(At(2026, 11, 9), today) == "week2", "due settimane fa");
+            Check(MainWindow.DateGroupKey(At(2026, 10, 30), today) == "month", "il mese scorso");
+            Check(MainWindow.DateGroupKey(At(2026, 9, 1), today) == "older", "meno recenti");
+            Check(MainWindow.Initials("Anna Verdi", "a@x.it") == "AV" && MainWindow.Initials("", "zerouno.news@x.it") == "ZN" && MainWindow.Initials("", "@") == "?", "iniziali dell'avatar");
+        }
+
         private static void CheckCredentials()
         {
             if (!OperatingSystem.IsWindows()) return;
@@ -363,10 +514,35 @@ namespace DockPost.Checks
                     Pump(40);
                     Save(window, "posta-" + suffix);
 
+                    foreach (var page in new[] { "info", "open", "options", "about" })
+                    {
+                        window.ShowBackstage(page);
+                        Pump();
+                        Save(window, $"file-{page}-" + suffix);
+                    }
+                    window.HideBackstage();
+                    Pump();
+                    window.SelectMessage(0);
+                    Pump(20);
+                    window.ReplyForChecks(DraftKind.Reply);
+                    Pump(40);
+                    Check(window.ComposerForChecks != null, "risposta nel riquadro di lettura");
+                    Save(window, "scrittura-" + suffix);
+                    var composer = window.ComposerForChecks!;
+                    composer.SuggestToForChecks("lu");
+                    Pump();
+                    var proposed = composer.ToSuggestionsForChecks;
+                    Check(proposed.Count > 0 && proposed[0].Name.StartsWith("Lu"), $"suggerimento mentre si scrive il destinatario ({proposed.Count})");
+                    composer.AcceptToSuggestionForChecks();
+                    Check(proposed.Count > 0 && composer.ToText == proposed[0].Display + ", ", $"suggerimento inserito nel campo A ({composer.ToText})");
+
                     window.Search(language == "it" ? "da:anna" : "from:anna");
                     Pump();
                     Check(window.MessageCount == 2, $"ricerca da:anna → 2 ({window.MessageCount})");
                     Save(window, "ricerca-" + suffix);
+                    window.ClickCurrentFolderForChecks();
+                    Pump();
+                    Check(window.MessageCount == 7 && window.SearchText == "", $"clic sulla cartella: ricerca chiusa ({window.MessageCount})");
                     window.Close();
 
                     var account = new AccountWindow(session);
@@ -376,12 +552,12 @@ namespace DockPost.Checks
                     account.Close();
 
                     var original = MessageContent.From(SampleMessage());
-                    var draft = Composer.Respond(DraftKind.Reply, original, session.Accounts.Items[0], Text.T("compose.replyPrefix"),
-                        Text.T("compose.forwardPrefix"), Text.T("compose.quoteHeader"), Text.T("compose.forwardHeader"), Languages.Culture);
+                    var draft = Composer.Respond(DraftKind.Reply, original, session.Accounts.Items[0], new QuoteLabels(Text.T("compose.replyPrefix"),
+                        Text.T("compose.forwardPrefix"), Text.T("quote.from"), Text.T("quote.sent"), Text.T("quote.to"), Text.T("quote.cc"), Text.T("quote.subject")), Languages.Culture);
                     var compose = new ComposeWindow(session, draft);
                     compose.Show();
                     Pump();
-                    Check(compose.BodyText.Contains("> Testo del messaggio."), "risposta con l'originale citato");
+                    Check(compose.Composer.Draft.QuotedText?.Contains("> Testo del messaggio.") == true, "risposta con l'originale citato");
                     Save(compose, "risposta-" + suffix);
                     compose.Close();
                 }

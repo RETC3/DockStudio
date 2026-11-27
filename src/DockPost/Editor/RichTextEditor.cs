@@ -1,0 +1,677 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Input;
+using Avalonia.Input.Platform;
+using Avalonia.Media;
+using Avalonia.Media.Imaging;
+using Avalonia.Media.TextFormatting;
+using Avalonia.Threading;
+using Avalonia.Utilities;
+
+namespace DockPost.Editor
+{
+    /// <summary>
+    /// Editor di testo ricco: grassetto, corsivo, sottolineato, barrato, colori, caratteri e dimensioni, elenchi,
+    /// rientri, allineamento, link e immagini. Disegna ogni paragrafo con un TextLayout di Avalonia; tastiera e mouse
+    /// come in un normale editor (frecce, Maiusc, Ctrl, doppio clic, trascinamento); annulla e ripeti.
+    /// Messo in uno ScrollViewer cresce in altezza con il testo.
+    /// </summary>
+    public sealed class RichTextEditor : Control
+    {
+        private const double ParaSpacing = 4;
+        private const double IndentWidth = 28;
+        private const double ListGutter = 22;
+
+        private RichDocument _doc = new();
+        private Pos _caret;
+        private Pos _anchor;
+        private RunStyle? _pending;
+        private double? _desiredX;
+        private bool _caretVisible = true;
+        private readonly DispatcherTimer _blink = new() { Interval = TimeSpan.FromMilliseconds(530) };
+        private readonly List<(RichDocument Doc, Pos Caret)> _undo = new();
+        private readonly List<(RichDocument Doc, Pos Caret)> _redo = new();
+        private string _lastEdit = "";
+        private DateTime _lastEditTime;
+
+        private sealed class Laid
+        {
+            public double Top;
+            public double Left;
+            public double Height;
+            public TextLayout? Layout;
+            public Bitmap? Image;
+            public Size ImageSize;
+        }
+
+        private List<Laid>? _layout;
+        private double _layoutWidth = -1;
+        private readonly Dictionary<Para, Bitmap?> _bitmaps = new();
+
+        public RichTextEditor()
+        {
+            Focusable = true;
+            Cursor = new Cursor(StandardCursorType.Ibeam);
+            ClipToBounds = false;
+            _blink.Tick += (_, _) => { _caretVisible = !_caretVisible; InvalidateVisual(); };
+        }
+
+        public string DefaultFont { get; set; } = "Segoe UI";
+        public double DefaultSize { get; set; } = 11; // punti
+
+        /// <summary>Il documento è cambiato (per il conteggio delle parole e "modificato").</summary>
+        public event Action? TextChanged;
+
+        /// <summary>La posizione o la selezione è cambiata (per accendere i pulsanti della barra).</summary>
+        public event Action? SelectionChanged;
+
+        public RichDocument Document
+        {
+            get => _doc;
+            set
+            {
+                _doc = value;
+                _caret = _anchor = _doc.End;
+                _undo.Clear();
+                _redo.Clear();
+                Invalidate();
+                TextChanged?.Invoke();
+            }
+        }
+
+        public bool HasSelection => _caret != _anchor;
+        public Pos SelectionStart => _caret < _anchor ? _caret : _anchor;
+        public Pos SelectionEnd => _caret < _anchor ? _anchor : _caret;
+
+        public void SetCaret(Pos pos, bool extend = false)
+        {
+            _caret = _doc.Clamp(pos);
+            if (!extend) _anchor = _caret;
+            _pending = null;
+            _desiredX = null;
+            ResetBlink();
+            InvalidateVisual();
+            SelectionChanged?.Invoke();
+        }
+
+        public void SelectAll()
+        {
+            _anchor = new Pos(0, 0);
+            _caret = _doc.End;
+            InvalidateVisual();
+            SelectionChanged?.Invoke();
+        }
+
+        /// <summary>Stile in vigore al cursore (per i pulsanti della barra).</summary>
+        public RunStyle CurrentStyle =>
+            _pending ?? (HasSelection
+                ? _doc.Paras[SelectionStart.Para].StyleAt(Math.Min(SelectionStart.Offset + 1, _doc.Paras[SelectionStart.Para].Length))
+                : _doc.Paras[_caret.Para].StyleAt(_caret.Offset));
+
+        public Para CurrentParagraph => _doc.Paras[_caret.Para];
+
+        // ---- Modifiche con annulla ------------------------------------------------------------------------
+
+        private void Snapshot(string kind)
+        {
+            bool coalesce = kind == "type" && _lastEdit == "type" && DateTime.UtcNow - _lastEditTime < TimeSpan.FromSeconds(1.5);
+            _lastEdit = kind;
+            _lastEditTime = DateTime.UtcNow;
+            if (coalesce) return;
+            _undo.Add((_doc.Clone(), _caret));
+            if (_undo.Count > 200) _undo.RemoveAt(0);
+            _redo.Clear();
+        }
+
+        private void Changed()
+        {
+            Invalidate();
+            ResetBlink();
+            TextChanged?.Invoke();
+            SelectionChanged?.Invoke();
+        }
+
+        public void Undo()
+        {
+            if (_undo.Count == 0) return;
+            _redo.Add((_doc.Clone(), _caret));
+            var (doc, caret) = _undo[^1];
+            _undo.RemoveAt(_undo.Count - 1);
+            _doc = doc;
+            _caret = _anchor = _doc.Clamp(caret);
+            _lastEdit = "";
+            Changed();
+        }
+
+        public void Redo()
+        {
+            if (_redo.Count == 0) return;
+            _undo.Add((_doc.Clone(), _caret));
+            var (doc, caret) = _redo[^1];
+            _redo.RemoveAt(_redo.Count - 1);
+            _doc = doc;
+            _caret = _anchor = _doc.Clamp(caret);
+            _lastEdit = "";
+            Changed();
+        }
+
+        private void DeleteSelection()
+        {
+            if (!HasSelection) return;
+            _caret = _anchor = _doc.Delete(SelectionStart, SelectionEnd);
+        }
+
+        public void InsertText(string text)
+        {
+            if (string.IsNullOrEmpty(text)) return;
+            Snapshot(text.Length == 1 && text != "\n" ? "type" : "insert");
+            var style = CurrentStyle;
+            if (style.Link != null && !HasSelection && _pending == null) style = style with { Link = null, Underline = false, Color = null };
+            DeleteSelection();
+            _caret = _anchor = _doc.Insert(_caret, text, style);
+            _pending = null;
+            _desiredX = null;
+            Changed();
+        }
+
+        /// <summary>Applica uno stile alla selezione, oppure a quello che si scriverà se non c'è selezione.</summary>
+        public void ApplyStyle(Func<RunStyle, RunStyle> change)
+        {
+            if (!HasSelection)
+            {
+                _pending = change(CurrentStyle);
+                SelectionChanged?.Invoke();
+                return;
+            }
+            Snapshot("style");
+            _doc.ApplyStyle(SelectionStart, SelectionEnd, change);
+            Changed();
+        }
+
+        public bool SelectionAll(Func<RunStyle, bool> test) =>
+            HasSelection ? _doc.All(SelectionStart, SelectionEnd, test) : test(CurrentStyle);
+
+        public void ToggleBold() { bool on = SelectionAll(s => s.Bold); ApplyStyle(s => s with { Bold = !on }); }
+        public void ToggleItalic() { bool on = SelectionAll(s => s.Italic); ApplyStyle(s => s with { Italic = !on }); }
+        public void ToggleUnderline() { bool on = SelectionAll(s => s.Underline); ApplyStyle(s => s with { Underline = !on }); }
+        public void ToggleStrike() { bool on = SelectionAll(s => s.Strike); ApplyStyle(s => s with { Strike = !on }); }
+        public void SetColor(Color? color) => ApplyStyle(s => s with { Color = color });
+        public void SetHighlight(Color? color) => ApplyStyle(s => s with { Highlight = color });
+        public void SetFont(string? font) => ApplyStyle(s => s with { Font = font });
+        public void SetSize(double? size) => ApplyStyle(s => s with { Size = size });
+
+        public void ClearFormatting()
+        {
+            if (HasSelection) ApplyStyle(s => s with { Bold = false, Italic = false, Underline = false, Strike = false, Color = null, Highlight = null, Font = null, Size = null });
+            else _pending = default;
+            foreach (var p in _doc.ParagraphsIn(SelectionStart, SelectionEnd)) { p.Align = TextAlignment.Left; p.List = ListKind.None; p.Indent = 0; }
+            Changed();
+        }
+
+        private void ChangeParagraphs(Action<Para> change)
+        {
+            Snapshot("para");
+            foreach (var p in _doc.ParagraphsIn(SelectionStart, SelectionEnd)) change(p);
+            Changed();
+        }
+
+        public void SetAlign(TextAlignment align) => ChangeParagraphs(p => p.Align = align);
+
+        public void ToggleList(ListKind kind)
+        {
+            bool all = _doc.ParagraphsIn(SelectionStart, SelectionEnd).All(p => p.List == kind);
+            ChangeParagraphs(p => p.List = all ? ListKind.None : kind);
+        }
+
+        public void Indent(int delta) => ChangeParagraphs(p => p.Indent = Math.Clamp(p.Indent + delta, 0, 8));
+
+        public void InsertLink(string url, string? text)
+        {
+            var link = Engine.Blocks.SafeLink(url);
+            if (link == null) return;
+            Snapshot("link");
+            var linkStyle = CurrentStyle with { Link = link, Underline = true, Color = Color.Parse("#1A5FB4") };
+            if (HasSelection && string.IsNullOrEmpty(text))
+                _doc.ApplyStyle(SelectionStart, SelectionEnd, s => s with { Link = link, Underline = true, Color = Color.Parse("#1A5FB4") });
+            else
+            {
+                DeleteSelection();
+                _caret = _anchor = _doc.Insert(_caret, string.IsNullOrEmpty(text) ? url : text!, linkStyle);
+            }
+            Changed();
+        }
+
+        public void InsertImage(byte[] data, string name, string type)
+        {
+            Snapshot("image");
+            DeleteSelection();
+            _caret = _anchor = _doc.InsertImage(_caret, data, name, type);
+            Changed();
+        }
+
+        // ---- Disposizione e disegno ----------------------------------------------------------------------
+
+        private void Invalidate()
+        {
+            _layout = null;
+            InvalidateMeasure();
+            InvalidateVisual();
+        }
+
+        private IBrush TextBrush => (IBrush?)this.FindResource(ActualThemeVariant, "DockText") ?? Brushes.Black;
+
+        private static double Px(double points) => points * 96.0 / 72.0;
+
+        private Typeface Face(RunStyle s) => new(s.Font ?? DefaultFont, s.Italic ? FontStyle.Italic : FontStyle.Normal, s.Bold ? FontWeight.Bold : FontWeight.Normal);
+
+        private List<Laid> Layout(double width)
+        {
+            if (_layout != null && Math.Abs(_layoutWidth - width) < 0.5) return _layout;
+            foreach (var l in _layout ?? new()) l.Layout?.Dispose();
+            _layoutWidth = width;
+            var list = new List<Laid>();
+            double y = 0;
+            var brush = TextBrush;
+            foreach (var p in _doc.Paras)
+            {
+                var laid = new Laid { Top = y, Left = p.Indent * IndentWidth + (p.List != ListKind.None ? ListGutter : 0) };
+                double maxW = Math.Max(40, width - laid.Left);
+                if (p.Image != null)
+                {
+                    if (!_bitmaps.TryGetValue(p, out var bmp))
+                    {
+                        try { using var ms = new MemoryStream(p.Image); bmp = new Bitmap(ms); } catch (Exception) { bmp = null; }
+                        _bitmaps[p] = bmp;
+                    }
+                    laid.Image = bmp;
+                    var size = bmp?.Size ?? new Size(120, 80);
+                    double scale = Math.Min(1, maxW / Math.Max(1, size.Width));
+                    laid.ImageSize = new Size(size.Width * scale, size.Height * scale);
+                    laid.Height = laid.ImageSize.Height;
+                }
+                else
+                {
+                    var text = p.Text;
+                    var first = p.Runs.Count > 0 ? p.Runs[0].Style : default;
+                    var overrides = new List<ValueSpan<TextRunProperties>>();
+                    int pos = 0;
+                    foreach (var r in p.Runs)
+                    {
+                        if (r.Text.Length == 0) continue;
+                        var s = r.Style;
+                        TextDecorationCollection? deco = null;
+                        if (s.Underline && s.Strike) deco = new TextDecorationCollection(TextDecorations.Underline.Concat(TextDecorations.Strikethrough));
+                        else if (s.Underline) deco = TextDecorations.Underline;
+                        else if (s.Strike) deco = TextDecorations.Strikethrough;
+                        var props = new GenericTextRunProperties(Face(s), Px(s.Size ?? DefaultSize), deco,
+                            s.Color is { } c ? new SolidColorBrush(c) : brush,
+                            s.Highlight is { } h ? new SolidColorBrush(h) : null);
+                        overrides.Add(new ValueSpan<TextRunProperties>(pos, r.Text.Length, props));
+                        pos += r.Text.Length;
+                    }
+                    laid.Layout = new TextLayout(text.Length == 0 ? "​" : text, Face(first), Px(first.Size ?? DefaultSize), brush,
+                        textAlignment: p.Align, textWrapping: TextWrapping.Wrap, maxWidth: maxW,
+                        textStyleOverrides: text.Length == 0 ? null : overrides);
+                    laid.Height = laid.Layout.Height;
+                }
+                list.Add(laid);
+                y += laid.Height + ParaSpacing;
+            }
+            _layout = list;
+            return list;
+        }
+
+        protected override Size MeasureOverride(Size availableSize)
+        {
+            double width = double.IsInfinity(availableSize.Width) ? 600 : availableSize.Width;
+            var l = Layout(width);
+            double height = l.Count == 0 ? 20 : l[^1].Top + l[^1].Height;
+            return new Size(width, Math.Max(height + 8, MinHeight));
+        }
+
+        protected override void OnSizeChanged(SizeChangedEventArgs e)
+        {
+            base.OnSizeChanged(e);
+            if (Math.Abs(e.NewSize.Width - _layoutWidth) > 0.5) Invalidate();
+        }
+
+        public override void Render(DrawingContext context)
+        {
+            context.FillRectangle(Brushes.Transparent, new Rect(Bounds.Size));
+            var l = Layout(Bounds.Width);
+            var selBrush = new SolidColorBrush(AppInfo.Accent, IsFocused ? 0.30 : 0.15);
+            var (s, e) = (SelectionStart, SelectionEnd);
+            int number = 0;
+            for (int i = 0; i < l.Count; i++)
+            {
+                var laid = l[i];
+                var p = _doc.Paras[i];
+                if (laid.Top > Bounds.Height + 2000) break;
+                if (p.List == ListKind.Number) number++; else if (p.List == ListKind.None) number = 0;
+                if (p.List != ListKind.None && laid.Layout != null)
+                {
+                    var bullet = p.List == ListKind.Bullet ? (p.Indent % 2 == 0 ? "•" : "◦") : number + ".";
+                    var firstStyle = p.Runs.Count > 0 ? p.Runs[0].Style : default;
+                    using var bl = new TextLayout(bullet, Face(default), Px(firstStyle.Size ?? DefaultSize), TextBrush);
+                    bl.Draw(context, new Point(laid.Left - ListGutter + 2, laid.Top));
+                }
+                if (laid.Image != null)
+                {
+                    context.DrawImage(laid.Image, new Rect(laid.Left, laid.Top, laid.ImageSize.Width, laid.ImageSize.Height));
+                    if (HasSelection && i >= s.Para && i <= e.Para && !(i == e.Para && e.Offset == 0))
+                        context.FillRectangle(selBrush, new Rect(laid.Left, laid.Top, laid.ImageSize.Width, laid.ImageSize.Height));
+                }
+                else if (laid.Layout != null)
+                {
+                    if (HasSelection && i >= s.Para && i <= e.Para)
+                    {
+                        int start = i == s.Para ? s.Offset : 0;
+                        int end = i == e.Para ? e.Offset : p.Length;
+                        if (end > start)
+                            foreach (var r in laid.Layout.HitTestTextRange(start, end - start))
+                                context.FillRectangle(selBrush, r.Translate(new Vector(laid.Left, laid.Top)));
+                        else if (i != e.Para)
+                            context.FillRectangle(selBrush, new Rect(laid.Left, laid.Top, 6, laid.Height));
+                    }
+                    laid.Layout.Draw(context, new Point(laid.Left, laid.Top));
+                }
+            }
+            if (IsFocused && _caretVisible && !HasSelection)
+            {
+                var r = CaretRect();
+                context.FillRectangle(TextBrush, new Rect(r.X, r.Y, 1.5, r.Height));
+            }
+        }
+
+        private Rect CaretRect()
+        {
+            var l = Layout(Bounds.Width);
+            var laid = l[_caret.Para];
+            if (laid.Layout == null)
+                return new Rect(laid.Left + (_caret.Offset > 0 ? laid.ImageSize.Width + 2 : -3), laid.Top, 1, laid.Height);
+            var r = laid.Layout.HitTestTextPosition(_doc.Paras[_caret.Para].Length == 0 ? 0 : _caret.Offset);
+            return new Rect(laid.Left + r.X, laid.Top + r.Y, 1, Math.Max(r.Height, 14));
+        }
+
+        /// <summary>Posizione del documento più vicina a un punto del controllo.</summary>
+        public Pos HitTest(Point point)
+        {
+            var l = Layout(Bounds.Width);
+            int index = l.Count - 1;
+            for (int i = 0; i < l.Count; i++)
+                if (point.Y < l[i].Top + l[i].Height + ParaSpacing / 2) { index = i; break; }
+            var laid = l[index];
+            if (laid.Layout == null) return new Pos(index, point.X > laid.Left + laid.ImageSize.Width / 2 ? 1 : 0);
+            var hit = laid.Layout.HitTestPoint(new Point(point.X - laid.Left, Math.Clamp(point.Y - laid.Top, 0, laid.Height - 1)));
+            return _doc.Clamp(new Pos(index, hit.TextPosition));
+        }
+
+        // ---- Tastiera ------------------------------------------------------------------------------------
+
+        private void ResetBlink()
+        {
+            _caretVisible = true;
+            _blink.Stop();
+            if (IsFocused) _blink.Start();
+        }
+
+        protected override void OnGotFocus(FocusChangedEventArgs e)
+        {
+            base.OnGotFocus(e);
+            ResetBlink();
+            InvalidateVisual();
+        }
+
+        protected override void OnLostFocus(FocusChangedEventArgs e)
+        {
+            base.OnLostFocus(e);
+            _blink.Stop();
+            InvalidateVisual();
+        }
+
+        protected override void OnTextInput(TextInputEventArgs e)
+        {
+            base.OnTextInput(e);
+            if (string.IsNullOrEmpty(e.Text)) return;
+            var text = new string(e.Text.Where(ch => !char.IsControl(ch)).ToArray());
+            if (text.Length == 0) return;
+            InsertText(text);
+            e.Handled = true;
+        }
+
+        private Pos Left(Pos p, bool word)
+        {
+            if (p.Offset == 0) return p.Para == 0 ? p : new Pos(p.Para - 1, _doc.Paras[p.Para - 1].Length);
+            if (!word) return new Pos(p.Para, p.Offset - 1);
+            var text = _doc.Paras[p.Para].Text;
+            int i = Math.Min(p.Offset, text.Length);
+            while (i > 0 && char.IsWhiteSpace(text[i - 1])) i--;
+            while (i > 0 && !char.IsWhiteSpace(text[i - 1])) i--;
+            return new Pos(p.Para, i);
+        }
+
+        private Pos Right(Pos p, bool word)
+        {
+            int len = _doc.Paras[p.Para].Length;
+            if (p.Offset >= len) return p.Para >= _doc.Paras.Count - 1 ? p : new Pos(p.Para + 1, 0);
+            if (!word) return new Pos(p.Para, p.Offset + 1);
+            var text = _doc.Paras[p.Para].Text;
+            int i = p.Offset;
+            while (i < text.Length && !char.IsWhiteSpace(text[i])) i++;
+            while (i < text.Length && char.IsWhiteSpace(text[i])) i++;
+            return new Pos(p.Para, i);
+        }
+
+        private (int Start, int End) LineAt(Pos p)
+        {
+            var laid = Layout(Bounds.Width)[p.Para];
+            if (laid.Layout == null) return (0, _doc.Paras[p.Para].Length);
+            int li = laid.Layout.GetLineIndexFromCharacterIndex(p.Offset, false);
+            var line = laid.Layout.TextLines[Math.Clamp(li, 0, laid.Layout.TextLines.Count - 1)];
+            int end = line.FirstTextSourceIndex + line.Length - line.NewLineLength;
+            if (end > line.FirstTextSourceIndex && li < laid.Layout.TextLines.Count - 1 && line.TrailingWhitespaceLength > 0) end--;
+            return (line.FirstTextSourceIndex, Math.Min(end, _doc.Paras[p.Para].Length));
+        }
+
+        private Pos Vertical(Pos p, int direction)
+        {
+            var rect = CaretRectFor(p);
+            _desiredX ??= rect.X;
+            double y = direction < 0 ? rect.Y - 4 : rect.Bottom + 4;
+            if (y < 0) return new Pos(0, 0);
+            var l = Layout(Bounds.Width);
+            if (y > l[^1].Top + l[^1].Height) return _doc.End;
+            return HitTest(new Point(_desiredX.Value, y));
+        }
+
+        private Rect CaretRectFor(Pos p)
+        {
+            var saved = _caret;
+            _caret = p;
+            var r = CaretRect();
+            _caret = saved;
+            return r;
+        }
+
+        protected override async void OnKeyDown(KeyEventArgs e)
+        {
+            base.OnKeyDown(e);
+            bool ctrl = e.KeyModifiers.HasFlag(KeyModifiers.Control) || e.KeyModifiers.HasFlag(KeyModifiers.Meta);
+            bool shift = e.KeyModifiers.HasFlag(KeyModifiers.Shift);
+            void Move(Pos to, bool keepX = false)
+            {
+                var x = _desiredX;
+                SetCaret(to, shift);
+                if (keepX) _desiredX = x;
+            }
+            switch (e.Key)
+            {
+                case Key.Left: Move(!shift && HasSelection ? SelectionStart : Left(_caret, ctrl)); break;
+                case Key.Right: Move(!shift && HasSelection ? SelectionEnd : Right(_caret, ctrl)); break;
+                case Key.Up: Move(Vertical(_caret, -1), keepX: true); break;
+                case Key.Down: Move(Vertical(_caret, 1), keepX: true); break;
+                case Key.Home: Move(ctrl ? new Pos(0, 0) : new Pos(_caret.Para, LineAt(_caret).Start)); break;
+                case Key.End: Move(ctrl ? _doc.End : new Pos(_caret.Para, LineAt(_caret).End)); break;
+                case Key.Back:
+                    if (HasSelection) { Snapshot("delete"); DeleteSelection(); Changed(); break; }
+                    var para = CurrentParagraph;
+                    if (_caret.Offset == 0 && (para.List != ListKind.None || para.Indent > 0))
+                    {
+                        // all'inizio di una riga di elenco: prima si toglie l'elenco o il rientro
+                        Snapshot("para");
+                        if (para.List != ListKind.None) para.List = ListKind.None; else para.Indent--;
+                        Changed();
+                        break;
+                    }
+                    var from = Left(_caret, ctrl);
+                    if (from == _caret) break;
+                    Snapshot("delete");
+                    _caret = _anchor = _doc.Delete(from, _caret);
+                    Changed();
+                    break;
+                case Key.Delete:
+                    if (HasSelection) { Snapshot("delete"); DeleteSelection(); Changed(); break; }
+                    var to = Right(_caret, ctrl);
+                    if (to == _caret) break;
+                    Snapshot("delete");
+                    _caret = _anchor = _doc.Delete(_caret, to);
+                    Changed();
+                    break;
+                case Key.Enter:
+                    if (shift) { InsertText("\n"); break; }
+                    var current = CurrentParagraph;
+                    if (current.List != ListKind.None && current.Length == 0)
+                    {
+                        // Invio su una riga di elenco vuota chiude l'elenco
+                        Snapshot("para");
+                        current.List = ListKind.None;
+                        Changed();
+                        break;
+                    }
+                    Snapshot("split");
+                    DeleteSelection();
+                    var style = CurrentStyle;
+                    _caret = _anchor = _doc.SplitParagraph(_caret);
+                    _pending = style.Link != null ? style with { Link = null, Underline = false, Color = null } : style;
+                    Changed();
+                    break;
+                case Key.Tab:
+                    if (CurrentParagraph.List != ListKind.None || HasSelection) Indent(shift ? -1 : 1);
+                    else if (!shift) InsertText("    ");
+                    break;
+                case Key.A when ctrl: SelectAll(); break;
+                case Key.B when ctrl: ToggleBold(); break;
+                case Key.I when ctrl: ToggleItalic(); break;
+                case Key.U when ctrl: ToggleUnderline(); break;
+                case Key.Z when ctrl && shift: Redo(); break;
+                case Key.Z when ctrl: Undo(); break;
+                case Key.Y when ctrl: Redo(); break;
+                case Key.C when ctrl: await CopyAsync(); break;
+                case Key.X when ctrl:
+                    if (!HasSelection) break;
+                    await CopyAsync();
+                    Snapshot("delete");
+                    DeleteSelection();
+                    Changed();
+                    break;
+                case Key.V when ctrl: await PasteAsync(); break;
+                default: return;
+            }
+            e.Handled = true;
+        }
+
+        private IClipboard? Clipboard => TopLevel.GetTopLevel(this)?.Clipboard;
+
+        private async System.Threading.Tasks.Task CopyAsync()
+        {
+            if (!HasSelection || Clipboard is not { } cb) return;
+            await cb.SetTextAsync(_doc.TextIn(SelectionStart, SelectionEnd));
+        }
+
+        private async System.Threading.Tasks.Task PasteAsync()
+        {
+            if (Clipboard is not { } cb) return;
+            var text = await cb.TryGetTextAsync();
+            if (!string.IsNullOrEmpty(text)) { InsertText(text); return; }
+            using var bitmap = await cb.TryGetBitmapAsync();
+            if (bitmap == null) return;
+            using var ms = new MemoryStream();
+            bitmap.Save(ms, PngBitmapEncoderOptions.Default);
+            InsertImage(ms.ToArray(), "immagine.png", "image/png");
+        }
+
+        // ---- Mouse ---------------------------------------------------------------------------------------
+
+        private bool _dragging;
+
+        protected override void OnPointerPressed(PointerPressedEventArgs e)
+        {
+            base.OnPointerPressed(e);
+            var point = e.GetCurrentPoint(this);
+            if (!point.Properties.IsLeftButtonPressed) return;
+            Focus();
+            var pos = HitTest(point.Position);
+            if (e.ClickCount == 2)
+            {
+                var start = Left(Right(pos, false) == pos ? pos : Right(pos, false), true);
+                var text = _doc.Paras[pos.Para].Text;
+                int end = pos.Offset;
+                while (end < text.Length && !char.IsWhiteSpace(text[end])) end++;
+                _anchor = start.Para == pos.Para ? start : new Pos(pos.Para, 0);
+                _caret = new Pos(pos.Para, end);
+                InvalidateVisual();
+                SelectionChanged?.Invoke();
+            }
+            else if (e.ClickCount >= 3)
+            {
+                _anchor = new Pos(pos.Para, 0);
+                _caret = new Pos(pos.Para, _doc.Paras[pos.Para].Length);
+                InvalidateVisual();
+                SelectionChanged?.Invoke();
+            }
+            else
+            {
+                // Ctrl+clic su un link lo apre
+                if (e.KeyModifiers.HasFlag(KeyModifiers.Control) && LinkAt(pos) is { } link) { Shell.OpenLink(link); return; }
+                SetCaret(pos, e.KeyModifiers.HasFlag(KeyModifiers.Shift));
+                _dragging = true;
+                e.Pointer.Capture(this);
+            }
+            e.Handled = true;
+        }
+
+        private string? LinkAt(Pos pos)
+        {
+            var p = _doc.Paras[pos.Para];
+            int at = 0;
+            foreach (var r in p.Runs)
+            {
+                if (pos.Offset >= at && pos.Offset < at + r.Text.Length) return r.Style.Link;
+                at += r.Text.Length;
+            }
+            return null;
+        }
+
+        protected override void OnPointerMoved(PointerEventArgs e)
+        {
+            base.OnPointerMoved(e);
+            var pos = HitTest(e.GetPosition(this));
+            ToolTip.SetTip(this, LinkAt(pos) is { } link ? link + "  (Ctrl+clic)" : null);
+            if (!_dragging) return;
+            _caret = pos;
+            InvalidateVisual();
+            SelectionChanged?.Invoke();
+        }
+
+        protected override void OnPointerReleased(PointerReleasedEventArgs e)
+        {
+            base.OnPointerReleased(e);
+            _dragging = false;
+            e.Pointer.Capture(null);
+        }
+    }
+}

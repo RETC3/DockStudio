@@ -1,5 +1,5 @@
 ﻿# Genera l'icona di DockPost: src/DockPost/Assets/app.ico (più dimensioni) e, a richiesta, una PNG di anteprima.
-# Disegno: quadrato arancio #F07A1A con una busta bianca.
+# Disegno: quadrato turchese #0897A8 con una busta bianca e un punto giallo #FFC94D di posta nuova.
 # Stesso disegno di site/public/apps/dockpost/logo.svg e di src/DockPost/Views/LogoMark.cs.
 # Da rieseguire solo se cambia il logo.
 param(
@@ -28,21 +28,26 @@ function New-IconPng([int]$size) {
 
     $bg = New-Object System.Drawing.Drawing2D.GraphicsPath
     Add-RoundRect $bg (1 * $s) (1 * $s) (30 * $s) (30 * $s) (7 * $s)
-    $accent = [System.Drawing.Color]::FromArgb(255, 0xF0, 0x7A, 0x1A)
+    $accent = [System.Drawing.Color]::FromArgb(255, 0x08, 0x97, 0xA8)
     $g.FillPath((New-Object System.Drawing.SolidBrush $accent), $bg)
 
-    # Busta bianca con il lembo disegnato in arancio.
+    # Busta bianca con il lembo disegnato in turchese.
     $env = New-Object System.Drawing.Drawing2D.GraphicsPath
-    Add-RoundRect $env (6 * $s) (9 * $s) (20 * $s) (14 * $s) ([math]::Max(0.6, 2 * $s))
+    Add-RoundRect $env (5 * $s) (10 * $s) (20 * $s) (14 * $s) ([math]::Max(0.6, 2 * $s))
     $g.FillPath([System.Drawing.Brushes]::White, $env)
     $pen = New-Object System.Drawing.Pen $accent, ([single][math]::Max(1.2, 1.8 * $s))
     $pen.StartCap = [System.Drawing.Drawing2D.LineCap]::Round
     $pen.EndCap = [System.Drawing.Drawing2D.LineCap]::Round
     $pen.LineJoin = [System.Drawing.Drawing2D.LineJoin]::Round
     $g.DrawLines($pen, [System.Drawing.PointF[]]@(
-        (New-Object System.Drawing.PointF ([single](7.5 * $s)), ([single](10.5 * $s))),
-        (New-Object System.Drawing.PointF ([single](16 * $s)), ([single](17 * $s))),
-        (New-Object System.Drawing.PointF ([single](24.5 * $s)), ([single](10.5 * $s)))))
+        (New-Object System.Drawing.PointF ([single](6.5 * $s)), ([single](11.5 * $s))),
+        (New-Object System.Drawing.PointF ([single](15 * $s)), ([single](18 * $s))),
+        (New-Object System.Drawing.PointF ([single](23.5 * $s)), ([single](11.5 * $s)))))
+    # Punto giallo di posta nuova, con un bordo turchese che lo stacca dalla busta.
+    $r = 4.3 * $s
+    $dot = New-Object System.Drawing.RectangleF ([single](24.5 * $s - $r)), ([single](9.5 * $s - $r)), ([single](2 * $r)), ([single](2 * $r))
+    $g.FillEllipse((New-Object System.Drawing.SolidBrush ([System.Drawing.Color]::FromArgb(255, 0xFF, 0xC9, 0x4D))), $dot)
+    $g.DrawEllipse((New-Object System.Drawing.Pen $accent, ([single][math]::Max(1, 1.6 * $s))), $dot)
     $g.Dispose()
 
     $ms = New-Object System.IO.MemoryStream

@@ -22,18 +22,32 @@ namespace DockPost
     public sealed record StartOptions(bool Sample, bool Automatic = true)
     {
         public static StartOptions Parse(string[] args) =>
-            new(Array.Exists(args, a => a == "--sample"));
+            Array.Exists(args, a => a == "--sample")
+                // la casella di prova non chiede la privacy, non cerca aggiornamenti e non conta il tempo d'uso
+                ? new(true, Automatic: false)
+                : new(false);
     }
 
     public sealed class App : Application
     {
-        public static readonly JsonSettingsStore<Settings> SettingsStore = new(AppInfo.Identity);
+        private static JsonSettingsStore<Settings>? _settingsStore;
+
+        /// <summary>
+        /// Impostazioni dell'utente; la casella di prova (--sample) ne usa una copia a parte, nella cartella temporanea,
+        /// così le prove non toccano mai quelle vere (anche con DockPost aperto nello stesso momento).
+        /// </summary>
+        public static JsonSettingsStore<Settings> SettingsStore => _settingsStore ??= Start.Sample
+            ? new JsonSettingsStore<Settings>(Path.Combine(Path.GetTempPath(), "DockPost-prova-impostazioni", "settings.json"))
+            : new JsonSettingsStore<Settings>(AppInfo.Identity);
         public static Settings Settings { get; private set; } = new();
         public static StartOptions Start { get; set; } = new(false);
 
         public override void Initialize()
         {
             Settings = SettingsStore.Load();
+            // un colore non più in elenco (es. il verde-acqua delle prime prove) lascia il posto al turchese di DockPost
+            if (Settings.AccentColor != null && !Array.Exists(AppInfo.AccentChoices, c => string.Equals(c, Settings.AccentColor, StringComparison.OrdinalIgnoreCase)))
+                Settings.AccentColor = null;
             WatchErrors();
             Languages.Set(Settings.Language);
             var appearance = Enum.TryParse<Appearance>(Settings.Appearance, out var a) ? a : Appearance.System;
@@ -93,17 +107,72 @@ namespace DockPost
         {
             if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
             {
-                var session = CreateSession(Start);
+                var session = Session = CreateSession(Start);
                 desktop.MainWindow = new MainWindow(session, Start);
+                UpdateTray();
                 desktop.ShutdownRequested += (_, _) =>
                 {
                     SettingsStore.Save(Settings);
                     try { session.DisposeAsync().AsTask().Wait(3000); } catch { }
                 };
+                // senza, l'icona resterebbe nell'area di notifica finché non ci passa sopra il mouse
+                desktop.Exit += (_, _) => { if (_tray != null) { _tray.IsVisible = false; _tray.Dispose(); _tray = null; } };
             }
             var exe = Environment.ProcessPath;
             if (exe != null && !Start.Sample) new SuiteRegistry().Register(AppInfo.Identity.Name, AppInfo.Version, exe);
             base.OnFrameworkInitializationCompleted();
+        }
+
+        public static MailSession? Session { get; private set; }
+
+        private static TrayIcon? _tray;
+
+        /// <summary>
+        /// Sostituisce la finestra principale con una nuova (dopo un cambio di lingua, colore o barra superiore),
+        /// riaprendo la pagina File indicata. La posta e le connessioni restano quelle di prima.
+        /// </summary>
+        public static void Reopen(string? backstagePage)
+        {
+            if (Current?.ApplicationLifetime is not IClassicDesktopStyleApplicationLifetime { MainWindow: MainWindow old } desktop || Session == null) return;
+            DockTheme.SetAccent(Current, AppInfo.Accent);
+            var next = new MainWindow(Session, Start with { Automatic = false })
+            {
+                Width = old.Width, Height = old.Height, Position = old.Position, WindowState = old.WindowState,
+                WindowStartupLocation = WindowStartupLocation.Manual,
+            };
+            desktop.MainWindow = next;
+            next.Show();
+            old.CloseForReopen();
+            if (backstagePage != null) next.ShowBackstage(backstagePage);
+            UpdateTray();
+        }
+
+        /// <summary>Icona nell'area di notifica quando DockPost deve restare in esecuzione a finestra chiusa.</summary>
+        public static void UpdateTray()
+        {
+            if (Current == null) return;
+            if (!Settings.KeepRunningInTray || Start.Sample)
+            {
+                if (_tray != null) { _tray.IsVisible = false; _tray.Dispose(); _tray = null; }
+                return;
+            }
+            if (_tray != null) return;
+            var menu = new NativeMenu();
+            var open = new NativeMenuItem(Text.T("tray.open"));
+            open.Click += (_, _) => (Current as App)?.ShowMain();
+            var sync = new NativeMenuItem(Text.T("action.syncAll"));
+            sync.Click += (_, _) => { if (Session != null) _ = Session.SyncAllAsync(System.Threading.CancellationToken.None); };
+            var exit = new NativeMenuItem(Text.T("menu.exit"));
+            exit.Click += (_, _) =>
+            {
+                if (Current?.ApplicationLifetime is IClassicDesktopStyleApplicationLifetime { MainWindow: MainWindow main }) main.Exit();
+            };
+            menu.Items.Add(open);
+            menu.Items.Add(sync);
+            menu.Items.Add(new NativeMenuItemSeparator());
+            menu.Items.Add(exit);
+            _tray = new TrayIcon { Icon = AppInfo.Icon, ToolTipText = "DockPost", Menu = menu, IsVisible = true };
+            _tray.Clicked += (_, _) => (Current as App)?.ShowMain();
         }
 
         /// <summary>Riporta in primo piano la finestra (seconda copia avviata).</summary>

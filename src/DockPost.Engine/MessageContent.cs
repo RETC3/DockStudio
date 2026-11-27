@@ -113,6 +113,19 @@ namespace DockPost.Engine
             return 0;
         }
 
+        /// <summary>Immagini del messaggio nominate con "cid:" (per riportarle in una risposta o un inoltro).</summary>
+        public IEnumerable<(string ContentId, string Name, byte[] Data, string ContentType)> EmbeddedImages()
+        {
+            foreach (var part in Message.BodyParts.OfType<MimePart>())
+            {
+                if (string.IsNullOrEmpty(part.ContentId) || part.Content == null || !part.ContentType.IsMimeType("image", "*")) continue;
+                using var ms = new MemoryStream();
+                part.Content.DecodeTo(ms);
+                if (ms.Length > 8 * 1024 * 1024) continue;
+                yield return (part.ContentId.Trim('<', '>'), part.FileName ?? "immagine", ms.ToArray(), part.ContentType.MimeType);
+            }
+        }
+
         /// <summary>Scrive l'allegato decodificato nel flusso.</summary>
         public void WriteAttachment(int index, Stream destination)
         {

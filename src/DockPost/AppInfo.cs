@@ -22,7 +22,14 @@ namespace DockPost
             StatsUrl: AppIdentity.SuiteStatsUrl);
 
         /// <summary>Arancio: caldo, distinto dal blu della suite, dal verde di DockSpace e dal rosso di DockPDF.</summary>
-        public static readonly Color Accent = Color.Parse("#F07A1A");
+        public static readonly Color DefaultAccent = Color.Parse("#0897A8");
+
+        /// <summary>Colori che si possono scegliere in Opzioni › Colore principale.</summary>
+        public static readonly string[] AccentChoices = { "#0897A8", "#F07A1A", "#1A73E8", "#5B5BD6", "#8E44AD", "#C2255C", "#D63031", "#2B8A3E" };
+
+        /// <summary>Colore principale: quello scelto nelle Opzioni, altrimenti il turchese di DockPost.</summary>
+        public static Color Accent =>
+            App.Settings.AccentColor is { } hex && Color.TryParse(hex, out var c) ? c : DefaultAccent;
 
         private static WindowIcon? _icon;
 
@@ -80,5 +87,45 @@ namespace DockPost
 
         /// <summary>Mittenti di cui mostrare sempre le immagini remote (indirizzi in minuscolo).</summary>
         public System.Collections.Generic.List<string> TrustedImageSenders { get; set; } = new();
+
+        // ---- Visualizza ----
+        /// <summary>"Right", "Bottom" o "Off".</summary>
+        public string ReadingPane { get; set; } = "Right";
+        public bool FolderPaneVisible { get; set; } = true;
+        public bool GroupByDate { get; set; } = true;
+        /// <summary>Nome di <see cref="DockPost.Engine.MessageSort"/>.</summary>
+        public string Sort { get; set; } = "Date";
+        public bool SortDescending { get; set; } = true;
+        public bool FavoritesCollapsed { get; set; }
+        public bool SearchFoldersCollapsed { get; set; }
+        public System.Collections.Generic.List<string> CollapsedAccounts { get; set; } = new();
+
+        // ---- Opzioni ----
+        /// <summary>Colore principale scelto (#RRGGBB) o null per il turchese di DockPost.</summary>
+        public string? AccentColor { get; set; }
+        /// <summary>Con il tema scuro, i messaggi restano su pagina chiara con i loro colori.</summary>
+        public bool LightMessages { get; set; }
+        /// <summary>Barra superiore nei colori dei riquadri invece che nel colore principale.</summary>
+        public bool PlainTitleBar { get; set; }
+        /// <summary>Nastro nascosto: le schede restano, un clic lo mostra.</summary>
+        public bool HideRibbon { get; set; }
+        /// <summary>Barra del titolo di Windows (dal prossimo avvio).</summary>
+        public bool SystemTitleBar { get; set; }
+        /// <summary>Formato delle date: "system" o un formato .NET (yyyy-MM-dd, dd/MM/yyyy, d MMM yyyy).</summary>
+        public string DateFormat { get; set; } = "system";
+        public bool Clock12 { get; set; }
+        /// <summary>Data e ora complete nell'elenco dei messaggi.</summary>
+        public bool FullDateInList { get; set; }
+        /// <summary>Chiudendo la finestra DockPost resta nell'area di notifica e controlla la posta.</summary>
+        public bool KeepRunningInTray { get; set; }
+
+        /// <summary>Cartelle di ricerca: nome e testo della ricerca (stesso linguaggio della casella di ricerca).</summary>
+        public System.Collections.Generic.List<SavedSearch> SavedSearches { get; set; } = new();
+    }
+
+    public sealed class SavedSearch
+    {
+        public string Name { get; set; } = "";
+        public string Query { get; set; } = "";
     }
 }

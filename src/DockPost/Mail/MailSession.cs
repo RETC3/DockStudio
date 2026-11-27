@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Collections.Concurrent;
 using System.IO;
 using System.Linq;
@@ -18,6 +19,11 @@ namespace DockPost.Mail
     {
         private readonly ConcurrentDictionary<string, MailClient> _clients = new();
         private int _syncing;
+        private int _prefetching;
+        private readonly CancellationTokenSource _life = new();
+
+        /// <summary>Quanti messaggi scaricare in sottofondo per account a ogni giro (dopo ogni sincronizzazione).</summary>
+        public const int PrefetchBatch = 400;
 
         public MailSession(string dataFolder, ISecretStore secrets, MicrosoftSignIn? microsoft, bool offline = false)
         {
@@ -115,6 +121,33 @@ namespace DockPost.Mail
                 Interlocked.Decrement(ref _syncing);
                 Changed?.Invoke();
             }
+            _ = PrefetchAllAsync();
+        }
+
+        /// <summary>
+        /// Dopo la sincronizzazione: scarica il contenuto dei messaggi non ancora aperti, per cercare anche nel testo.
+        /// Un giro alla volta; a fine giro l'elenco si aggiorna (una ricerca in corso trova i nuovi risultati).
+        /// </summary>
+        private async Task PrefetchAllAsync()
+        {
+            if (Offline || Interlocked.Increment(ref _prefetching) > 1)
+            {
+                Interlocked.Decrement(ref _prefetching);
+                return;
+            }
+            try
+            {
+                var cancel = _life.Token;
+                int total = 0;
+                foreach (var account in Accounts.Items.ToList())
+                {
+                    try { total += await Task.Run(() => Client(account).PrefetchBodiesAsync(PrefetchBatch, cancel), cancel); }
+                    catch (OperationCanceledException) { return; }
+                    catch { /* riprova al prossimo giro; gli errori di connessione li segnala già la sincronizzazione */ }
+                }
+                if (total > 0) Changed?.Invoke();
+            }
+            finally { Interlocked.Decrement(ref _prefetching); }
         }
 
         private sealed class DirectProgress : IProgress<SyncProgress>
@@ -152,7 +185,7 @@ namespace DockPost.Mail
         }
 
         /// <summary>Elimina (nel Cestino, o per sempre dal Cestino). Restituisce true se è sparito per sempre.</summary>
-        public async Task<bool> DeleteAsync(MessageRow row)
+        public async Task<bool> DeleteAsync(MessageRow row, bool permanent = false)
         {
             var client = ClientFor(row.FolderId);
             bool gone;
@@ -161,11 +194,36 @@ namespace DockPost.Mail
                 var account = AccountOfFolder(row.FolderId);
                 var trash = account == null ? null : Store.Folders(account.Id).FirstOrDefault(f => f.Kind == FolderKind.Trash);
                 Store.RemoveUids(row.FolderId, new[] { row.Uid });
-                gone = trash == null || trash.Id == row.FolderId;
+                gone = permanent || trash == null || trash.Id == row.FolderId;
             }
-            else gone = await client.DeleteAsync(row, CancellationToken.None);
+            else gone = await client.DeleteAsync(row, CancellationToken.None, permanent);
             Changed?.Invoke();
             return gone;
+        }
+
+        /// <summary>Sposta nella cartella di un certo tipo dello stesso account (Archivio, Indesiderata, Posta in arrivo).</summary>
+        public async Task<FolderInfo?> MoveToKindAsync(MessageRow row, FolderKind kind)
+        {
+            var account = AccountOfFolder(row.FolderId);
+            var target = account == null ? null : Store.Folders(account.Id).FirstOrDefault(f => f.Kind == kind);
+            if (target == null || target.Id == row.FolderId) return null;
+            await MoveAsync(row, target.Id);
+            return target;
+        }
+
+        public async Task MarkAllReadAsync(IReadOnlyCollection<long> folders)
+        {
+            foreach (var folder in folders)
+            {
+                var client = ClientFor(folder);
+                if (client == null) Store.ApplyFlags(folder, Store.Messages(folder).Select(r => (r.Uid, true, r.Flagged, r.Answered)));
+                else
+                {
+                    try { await client.MarkAllReadAsync(folder, CancellationToken.None); }
+                    catch (Exception ex) when (AccountOfFolder(folder) is { } a) { Failed?.Invoke(a, ex); }
+                }
+            }
+            Changed?.Invoke();
         }
 
         public async Task MoveAsync(MessageRow row, long targetFolder)
@@ -183,6 +241,11 @@ namespace DockPost.Mail
             if (Offline) return;
             var client = Client(account);
             await client.SendAsync(message, cancel);
+            if (draft.DraftUid is { } saved)
+            {
+                try { await client.DeleteDraftAsync(saved, cancel); }
+                catch (Exception) { /* la bozza resta in Bozze: non è un errore di invio */ }
+            }
             if (draft.Answers is { } answered)
             {
                 try { await client.MarkAnsweredAsync(answered.Folder, answered.Uid, cancel); }
@@ -191,8 +254,27 @@ namespace DockPost.Mail
             Changed?.Invoke();
         }
 
+        /// <summary>Salva la bozza nella cartella Bozze dell'account (anche senza destinatari).</summary>
+        public async Task SaveDraftAsync(Draft draft, CancellationToken cancel)
+        {
+            var account = Accounts.Find(draft.AccountId) ?? throw new InvalidOperationException("account");
+            var message = Composer.Build(draft, account, forDraft: true);
+            if (Offline) return;
+            draft.DraftUid = await Client(account).SaveDraftAsync(message, draft.DraftUid, cancel);
+            Changed?.Invoke();
+        }
+
+        public async Task DiscardDraftAsync(Draft draft)
+        {
+            if (Offline || draft.DraftUid is not { } uid || Accounts.Find(draft.AccountId) is not { } account) return;
+            try { await Client(account).DeleteDraftAsync(uid, CancellationToken.None); } catch (Exception) { }
+            draft.DraftUid = null;
+            Changed?.Invoke();
+        }
+
         public async ValueTask DisposeAsync()
         {
+            _life.Cancel();
             foreach (var c in _clients.Values) await c.DisposeAsync();
             _clients.Clear();
         }

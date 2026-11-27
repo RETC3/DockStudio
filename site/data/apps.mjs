@@ -158,7 +158,7 @@ export const apps = [
     slug: 'dockpost',
     nome: 'DockPost',
     num: '07',
-    colore: '#2447F5',
+    colore: '#0897A8',
     icona: 'Po',
     categoria: 'Posta e calendario',
     breve: "Tutte le caselle di posta in un'unica app, con calendario e contatti.",

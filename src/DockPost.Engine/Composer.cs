@@ -19,6 +19,23 @@ namespace DockPost.Engine
         public string Bcc { get; set; } = "";
         public string Subject { get; set; } = "";
         public string Body { get; set; } = "";
+
+        /// <summary>HTML scritto con l'editor ricco; null = si ricava dal testo semplice.</summary>
+        public string? HtmlBody { get; set; }
+
+        /// <summary>Immagini dentro il testo (editor ricco), nominate nell'HTML con "cid:".</summary>
+        public List<(string ContentId, string Name, byte[] Data, string ContentType)> InlineImages { get; } = new();
+
+        /// <summary>Solo testo semplice, senza parte HTML.</summary>
+        public bool PlainTextOnly { get; set; }
+
+        public MessageImportance Importance { get; set; } = MessageImportance.Normal;
+
+        /// <summary>Chiede al destinatario una conferma di lettura (Disposition-Notification-To).</summary>
+        public bool RequestReadReceipt { get; set; }
+
+        /// <summary>Copia salvata nella cartella Bozze del server (per sostituirla al salvataggio successivo).</summary>
+        public uint? DraftUid { get; set; }
         public List<string> Attachments { get; } = new();
 
         /// <summary>Allegati del messaggio originale (inoltro): nome e contenuto.</summary>
@@ -27,8 +44,18 @@ namespace DockPost.Engine
         public string? InReplyTo { get; set; }
         public List<string> References { get; } = new();
 
+        /// <summary>L'originale citato sotto il testo (risposta o inoltro), in testo semplice e in HTML.</summary>
+        public string? QuotedText { get; set; }
+        public string? QuotedHtml { get; set; }
+
         /// <summary>Messaggio a cui si risponde (per segnarlo come risposto dopo l'invio): cartella e UID.</summary>
         public (long Folder, uint Uid)? Answers { get; set; }
+    }
+
+    /// <summary>Parole dell'intestazione dell'originale citato, nella lingua dell'interfaccia.</summary>
+    public sealed record QuoteLabels(string ReplyPrefix, string ForwardPrefix, string From, string Sent, string To, string Cc, string Subject)
+    {
+        public static readonly QuoteLabels Italian = new("Re:", "I:", "Da:", "Inviato:", "A:", "Cc:", "Oggetto:");
     }
 
     /// <summary>Indirizzi scritti dall'utente non validi.</summary>
@@ -74,6 +101,16 @@ namespace DockPost.Engine
             if (current.ToString().Trim().Length > 0) yield return current.ToString().Trim();
         }
 
+        /// <summary>Per una bozza gli indirizzi ancora incompleti si tralasciano invece di fermare il salvataggio.</summary>
+        private static List<MailboxAddress> Addresses(string text, bool lenient)
+        {
+            if (!lenient) return ParseAddresses(text);
+            var list = new List<MailboxAddress>();
+            foreach (var piece in SplitAddresses(text))
+                if (MailboxAddress.TryParse(ParserOptions.Default, piece, out var a) && IsPlausible(a.Address)) list.Add(a);
+            return list;
+        }
+
         private static bool IsPlausible(string address) => Providers.DomainOf(address) != null;
 
         public static string ToText(IEnumerable<InternetAddress> addresses) =>
@@ -94,28 +131,44 @@ namespace DockPost.Engine
             return prefix + " " + s;
         }
 
-        /// <summary>Risposta, risposta a tutti o inoltro di un messaggio ricevuto.</summary>
-        public static Draft Respond(DraftKind kind, MessageContent original, Account account, string replyPrefix = "Re:",
-            string forwardPrefix = "I:", string quoteHeader = "Il {0}, {1} ha scritto:", string forwardHeader = "---------- Messaggio inoltrato ----------",
+        /// <summary>
+        /// Risposta, risposta a tutti o inoltro di un messaggio ricevuto. Il testo da scrivere resta vuoto;
+        /// l'originale va in <see cref="Draft.QuotedText"/> e <see cref="Draft.QuotedHtml"/>, sotto un'intestazione
+        /// Da/Inviato/A/Oggetto, e si aggiunge sotto il testo all'invio.
+        /// </summary>
+        public static Draft Respond(DraftKind kind, MessageContent original, Account account, QuoteLabels? labels = null,
             IFormatProvider? culture = null)
         {
+            labels ??= QuoteLabels.Italian;
             culture ??= System.Globalization.CultureInfo.CurrentCulture;
             var m = original.Message;
             var draft = new Draft { AccountId = account.Id };
             var mine = account.Email;
             bool IsMine(MailboxAddress a) => string.Equals(a.Address, mine, StringComparison.OrdinalIgnoreCase);
 
+            // intestazione dell'originale, come nei programmi di posta più diffusi
+            var date = m.Date.ToLocalTime().ToString("f", culture);
+            var text = new StringBuilder();
+            text.AppendLine(labels.From + " " + ToText(m.From));
+            text.AppendLine(labels.Sent + " " + date);
+            text.AppendLine(labels.To + " " + ToText(m.To));
+            if (m.Cc.Count > 0) text.AppendLine(labels.Cc + " " + ToText(m.Cc));
+            text.AppendLine(labels.Subject + " " + m.Subject);
+            string H(string v) => WebUtility.HtmlEncode(v);
+            var html = new StringBuilder("<hr style=\"border:none;border-top:1px solid #ccc\"><div style=\"font-family:Segoe UI,Arial,sans-serif;font-size:11pt\">");
+            html.Append($"<b>{H(labels.From)}</b> {H(ToText(m.From))}<br>");
+            html.Append($"<b>{H(labels.Sent)}</b> {H(date)}<br>");
+            html.Append($"<b>{H(labels.To)}</b> {H(ToText(m.To))}<br>");
+            if (m.Cc.Count > 0) html.Append($"<b>{H(labels.Cc)}</b> {H(ToText(m.Cc))}<br>");
+            html.Append($"<b>{H(labels.Subject)}</b> {H(m.Subject ?? "")}</div><br>");
+            html.Append(OriginalHtml(original));
+            draft.QuotedHtml = html.ToString();
+            foreach (var image in original.EmbeddedImages()) draft.InlineImages.Add(image);
+
             if (kind == DraftKind.Forward)
             {
-                draft.Subject = PrefixSubject(m.Subject ?? "", forwardPrefix);
-                var header = new StringBuilder();
-                header.AppendLine(forwardHeader);
-                header.AppendLine("From: " + ToText(m.From));
-                header.AppendLine("Date: " + m.Date.ToLocalTime().ToString("f", culture));
-                header.AppendLine("Subject: " + m.Subject);
-                header.AppendLine("To: " + ToText(m.To));
-                if (m.Cc.Count > 0) header.AppendLine("Cc: " + ToText(m.Cc));
-                draft.Body = "\n\n" + header + "\n" + original.PlainText;
+                draft.Subject = PrefixSubject(m.Subject ?? "", labels.ForwardPrefix);
+                draft.QuotedText = text + "\n" + original.PlainText;
                 for (int i = 0; i < original.Attachments.Count; i++)
                 {
                     using var ms = new MemoryStream();
@@ -125,7 +178,7 @@ namespace DockPost.Engine
                 return draft;
             }
 
-            draft.Subject = PrefixSubject(m.Subject ?? "", replyPrefix);
+            draft.Subject = PrefixSubject(m.Subject ?? "", labels.ReplyPrefix);
             var replyTo = m.ReplyTo.Mailboxes.Any() ? m.ReplyTo.Mailboxes.ToList() : m.From.Mailboxes.ToList();
             // risposta a un messaggio inviato da sé: si scrive di nuovo ai destinatari
             if (replyTo.All(IsMine) && m.To.Mailboxes.Any()) replyTo = m.To.Mailboxes.ToList();
@@ -143,35 +196,63 @@ namespace DockPost.Engine
                 draft.References.AddRange(m.References);
                 draft.References.Add(m.MessageId);
             }
-            var who = m.From.Mailboxes.FirstOrDefault() is { } f ? (string.IsNullOrWhiteSpace(f.Name) ? f.Address : f.Name) : "";
             var quoted = string.Join("\n", original.PlainText.Replace("\r\n", "\n").Split('\n').Select(l => l.StartsWith('>') ? ">" + l : "> " + l));
-            draft.Body = "\n\n" + string.Format(culture, quoteHeader, m.Date.ToLocalTime().ToString("f", culture), who) + "\n" + quoted;
+            draft.QuotedText = text + "\n" + quoted;
             return draft;
+        }
+
+        /// <summary>Il corpo HTML dell'originale (senza head, script e stili esterni) o il suo testo semplice in HTML.</summary>
+        private static string OriginalHtml(MessageContent original)
+        {
+            var html = original.Message.HtmlBody;
+            if (string.IsNullOrWhiteSpace(html)) return TextToHtmlFragment(original.PlainText);
+            var parser = new AngleSharp.Html.Parser.HtmlParser(new AngleSharp.Html.Parser.HtmlParserOptions { IsScripting = false });
+            var doc = parser.ParseDocument(html);
+            foreach (var bad in doc.QuerySelectorAll("script, iframe, object, embed, form, link, meta, base").ToList()) bad.Remove();
+            foreach (var el in doc.All)
+                foreach (var attr in el.Attributes.Where(a => a.Name.StartsWith("on", StringComparison.OrdinalIgnoreCase)).Select(a => a.Name).ToList())
+                    el.RemoveAttribute(attr);
+            var styles = string.Concat(doc.QuerySelectorAll("style").Select(st => st.OuterHtml));
+            return "<div>" + styles + (doc.Body?.InnerHtml ?? "") + "</div>";
         }
 
         /// <summary>
         /// Bozza → messaggio MIME: testo semplice e HTML con gli stessi contenuti (link cliccabili, citazioni
         /// rientrate), allegati. Lancia <see cref="AddressException"/> per un indirizzo non valido.
         /// </summary>
-        public static MimeMessage Build(Draft draft, Account account, DateTimeOffset? now = null)
+        public static MimeMessage Build(Draft draft, Account account, DateTimeOffset? now = null, bool forDraft = false)
         {
             var message = new MimeMessage();
             message.From.Add(new MailboxAddress(account.DisplayName, account.Email));
-            message.To.AddRange(ParseAddresses(draft.To));
-            message.Cc.AddRange(ParseAddresses(draft.Cc));
-            message.Bcc.AddRange(ParseAddresses(draft.Bcc));
+            message.To.AddRange(Addresses(draft.To, forDraft));
+            message.Cc.AddRange(Addresses(draft.Cc, forDraft));
+            message.Bcc.AddRange(Addresses(draft.Bcc, forDraft));
             message.Subject = draft.Subject ?? "";
             message.Date = now ?? DateTimeOffset.Now;
             message.MessageId = MimeKit.Utils.MimeUtils.GenerateMessageId(Providers.DomainOf(account.Email) ?? "dockpost.local");
             if (draft.InReplyTo != null) message.InReplyTo = draft.InReplyTo;
             foreach (var r in draft.References) message.References.Add(r);
             message.Headers.Add("User-Agent", "DockPost");
-
-            var body = new BodyBuilder
+            if (draft.Importance != MessageImportance.Normal)
             {
-                TextBody = draft.Body,
-                HtmlBody = TextToHtml(draft.Body),
-            };
+                message.Importance = draft.Importance;
+                message.XPriority = draft.Importance == MessageImportance.High ? XMessagePriority.High : XMessagePriority.Low;
+            }
+            if (draft.RequestReadReceipt)
+                message.Headers.Add(HeaderId.DispositionNotificationTo, new MailboxAddress(account.DisplayName, account.Email).ToString());
+
+            var plain = draft.QuotedText == null ? draft.Body : draft.Body.TrimEnd() + "\n\n" + draft.QuotedText;
+            var body = new BodyBuilder { TextBody = plain };
+            if (!draft.PlainTextOnly)
+            {
+                var fragment = (draft.HtmlBody ?? TextToHtmlFragment(draft.Body)) + (draft.QuotedHtml ?? "");
+                body.HtmlBody = "<html><head><meta charset=\"utf-8\"></head><body>" + fragment + "</body></html>";
+                foreach (var (cid, name, data, type) in draft.InlineImages)
+                {
+                    var res = body.LinkedResources.Add(name, data, ContentType.TryParse(type, out var it) ? it : new ContentType("image", "png"));
+                    res.ContentId = cid;
+                }
+            }
             foreach (var path in draft.Attachments)
                 body.Attachments.Add(path);
             foreach (var (name, data, type) in draft.CarriedAttachments)
@@ -181,9 +262,9 @@ namespace DockPost.Engine
         }
 
         /// <summary>Testo semplice → HTML: paragrafi, a capo, link e citazioni come blockquote.</summary>
-        public static string TextToHtml(string text)
+        public static string TextToHtmlFragment(string text)
         {
-            var sb = new StringBuilder("<html><body><div style=\"font-family:Segoe UI,Arial,sans-serif;font-size:11pt\">");
+            var sb = new StringBuilder("<div style=\"font-family:Segoe UI,Arial,sans-serif;font-size:11pt\">");
             int level = 0;
             foreach (var raw in (text ?? "").Replace("\r\n", "\n").Split('\n'))
             {
@@ -200,8 +281,11 @@ namespace DockPost.Engine
                 sb.Append("<br>");
             }
             while (level-- > 0) sb.Append("</blockquote>");
-            sb.Append("</div></body></html>");
+            sb.Append("</div>");
             return sb.ToString();
         }
+
+        /// <summary>Testo semplice → documento HTML completo.</summary>
+        public static string TextToHtml(string text) => "<html><body>" + TextToHtmlFragment(text) + "</body></html>";
     }
 }

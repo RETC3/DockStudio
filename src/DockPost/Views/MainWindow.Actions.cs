@@ -1,0 +1,344 @@
+using System;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Input;
+using Avalonia.Threading;
+using DockPost.Engine;
+using DockStudio.Core.Licensing;
+using DockStudio.Core.Localization;
+using DockStudio.Core.Suite;
+using DockStudio.Core.Updates;
+using DockStudio.UI.Windows;
+using static DockPost.Text;
+
+namespace DockPost.Views
+{
+    /// <summary>Azioni: scrivere (nel riquadro di lettura), eliminare, spostare, sincronizzare; avvio, privacy, aggiornamenti.</summary>
+    public sealed partial class MainWindow
+    {
+        private void OnKey(object? sender, KeyEventArgs e)
+        {
+            if (e.Source is TextBox || e.Source is Editor.RichTextEditor) return;
+            var ctrl = e.KeyModifiers.HasFlag(KeyModifiers.Control);
+            var shift = e.KeyModifiers.HasFlag(KeyModifiers.Shift);
+            switch (e.Key)
+            {
+                case Key.N when ctrl: Compose(null, DraftKind.New); break;
+                case Key.R when ctrl && shift: Compose(_selected, DraftKind.ReplyAll); break;
+                case Key.R when ctrl: Compose(_selected, DraftKind.Reply); break;
+                case Key.F when ctrl && shift: Compose(_selected, DraftKind.Forward); break;
+                case Key.E when ctrl: _search.Focus(); break;
+                case Key.Q when ctrl: if (_selected is { } r) _ = _mail.SetFlagsAsync(r, true, null); break;
+                case Key.U when ctrl: if (_selected is { } u) _ = _mail.SetFlagsAsync(u, false, null); break;
+                case Key.Delete: _ = DeleteSelected(shift); break;
+                case Key.F5: SyncNow(); break;
+                default: return;
+            }
+            e.Handled = true;
+        }
+
+        private async Task Run(Func<Task> action)
+        {
+            try { await action(); }
+            catch (Exception ex) { _status.Text = Explain(ex); }
+        }
+
+        private int SelectedListIndex => _messages.SelectedIndex;
+
+        /// <summary>Dopo aver tolto un messaggio si passa al successivo, come nei programmi di posta più diffusi.</summary>
+        private void SelectNear(int index)
+        {
+            if (_messages.ItemsSource is not System.Collections.Generic.IList<ListEntry> items || items.Count == 0) return;
+            for (int i = Math.Min(index, items.Count - 1); i < items.Count; i++)
+                if (items[i] is MessageEntry) { _messages.SelectedIndex = i; return; }
+            for (int i = Math.Min(index, items.Count - 1); i >= 0; i--)
+                if (items[i] is MessageEntry) { _messages.SelectedIndex = i; return; }
+        }
+
+        private async Task DeleteSelected(bool permanent)
+        {
+            if (_selected is not { } row) return;
+            var folder = _mail.Store.FolderById(row.FolderId);
+            bool forever = permanent || folder?.Kind == FolderKind.Trash || _mail.Store.Folders(folder?.AccountId ?? "").All(f => f.Kind != FolderKind.Trash);
+            if (forever)
+            {
+                var confirm = new ConfirmWindow(T("delete.title"), T("delete.forever"), T("action.delete"));
+                if (!await confirm.ShowDialog<bool>(this)) return;
+            }
+            int index = SelectedListIndex;
+            await Run(async () =>
+            {
+                bool gone = await _mail.DeleteAsync(row, permanent);
+                _status.Text = gone ? T("status.deletedForever") : T("status.deleted");
+            });
+            SelectNear(index);
+        }
+
+        private async Task MoveSelectedTo(FolderKind kind)
+        {
+            if (_selected is not { } row) return;
+            int index = SelectedListIndex;
+            await Run(async () =>
+            {
+                var target = await _mail.MoveToKindAsync(row, kind);
+                _status.Text = target == null ? F("status.noFolder", KindName(kind)) : F("status.moved", FolderTitle(target));
+            });
+            SelectNear(index);
+        }
+
+        private static string KindName(FolderKind kind) => kind switch
+        {
+            FolderKind.Archive => T("folder.archive"),
+            FolderKind.Junk => T("folder.junk"),
+            FolderKind.Inbox => T("folder.inbox"),
+            _ => kind.ToString(),
+        };
+
+        // ---- Scrittura nel riquadro di lettura -------------------------------------------------------------
+
+        private QuoteLabels Labels => new(T("compose.replyPrefix"), T("compose.forwardPrefix"), T("quote.from"), T("quote.sent"),
+            T("quote.to"), T("quote.cc"), T("quote.subject"));
+
+        private async void Compose(MessageRow? original, DraftKind kind, bool inWindow = false)
+        {
+            if (_mail.Accounts.Items.Count == 0) return;
+            if (kind != DraftKind.New && original == null) return;
+            try
+            {
+                Draft draft;
+                if (original == null)
+                {
+                    var account = _source?.AccountId is { } id && _mail.Accounts.Find(id) is { } a ? a : _mail.Accounts.Items[0];
+                    draft = new Draft { AccountId = account.Id };
+                    if (account.Signature.Length > 0) draft.Body = "\n\n-- \n" + account.Signature;
+                }
+                else
+                {
+                    var account = _mail.AccountOfFolder(original.FolderId) ?? _mail.Accounts.Items[0];
+                    var content = await _mail.OpenAsync(original, CancellationToken.None);
+                    if (content == null) return;
+                    draft = Composer.Respond(kind, content, account, Labels, Languages.Culture);
+                    if (kind != DraftKind.Forward) draft.Answers = (original.FolderId, original.Uid);
+                }
+                if (inWindow || App.Settings.ReadingPane == "Off") { OpenComposeWindow(draft, null); return; }
+                if (_composer != null && !await CloseComposer()) return;
+                ShowComposer(new InlineComposer(_mail, draft));
+            }
+            catch (Exception ex) { _status.Text = Explain(ex); }
+        }
+
+        private void ShowComposer(InlineComposer composer)
+        {
+            _composer = composer;
+            _reading.IsVisible = false;
+            _readingHost.Children.Add(composer);
+            composer.Closed += sent =>
+            {
+                RemoveComposer();
+                if (sent) _status.Text = T("status.sent");
+            };
+            composer.PopOut += () =>
+            {
+                RemoveComposer();
+                OpenComposeWindow(composer.Draft, composer);
+            };
+            Dispatcher.UIThread.Post(composer.FocusFirst, DispatcherPriority.Background);
+        }
+
+        private void RemoveComposer()
+        {
+            if (_composer == null) return;
+            _readingHost.Children.Remove(_composer);
+            _composer = null;
+            _reading.IsVisible = true;
+            if (_shownId == null) _reading.ShowEmpty();
+        }
+
+        /// <summary>Chiude la scrittura aperta nel riquadro, chiedendo prima se c'è qualcosa di scritto.</summary>
+        private async Task<bool> CloseComposer()
+        {
+            if (_composer == null) return true;
+            if (_composer.HasWork)
+            {
+                var confirm = new ConfirmWindow(T("compose.discardTitle"), T("compose.discardBody"), T("compose.discard"));
+                if (!await confirm.ShowDialog<bool>(this)) return false;
+            }
+            RemoveComposer();
+            return true;
+        }
+
+        private void OpenComposeWindow(Draft draft, InlineComposer? existing)
+        {
+            var window = new ComposeWindow(_mail, draft, existing);
+            window.Sent += () => _status.Text = T("status.sent");
+            window.Show(this);
+        }
+
+        // ---- Account e sincronizzazione ------------------------------------------------------------------
+
+        internal async Task AddAccount()
+        {
+            var window = new AccountWindow(_mail);
+            var added = await window.ShowDialog<Account?>(this);
+            if (added == null) return;
+            _source = null;
+            RefreshAll();
+            SyncNow();
+        }
+
+        internal async Task RemoveAccount(Account account)
+        {
+            var confirm = new ConfirmWindow(T("remove.title"), F("remove.body", account.Email), T("remove.confirm"));
+            if (!await confirm.ShowDialog<bool>(this)) return;
+            await _mail.RemoveAccountAsync(account);
+            _source = null;
+            _selected = null;
+            _reading.ShowEmpty();
+            RefreshAll();
+        }
+
+        internal async void SyncNow()
+        {
+            if (_mail.Offline || _mail.IsSyncing || _mail.Accounts.Items.Count == 0) return;
+            _syncCancel = new CancellationTokenSource();
+            _progress.IsVisible = true;
+            _progress.IsIndeterminate = true;
+            _status.Text = T("status.syncStart");
+            _lastFailure = null;
+            try { await _mail.SyncAllAsync(_syncCancel.Token); }
+            finally
+            {
+                _progress.IsVisible = false;
+                if (_lastFailure == null) _status.Text = F("status.synced", DateTime.Now.ToString("t", Languages.Culture));
+            }
+        }
+
+        private void ShowFailure(Account account, Exception ex)
+        {
+            _lastFailure = account.Email + ": " + Explain(ex);
+            _status.Text = _lastFailure;
+        }
+
+        /// <summary>Spiegazione dell'errore con parole dell'app, non del server.</summary>
+        public static string Explain(Exception ex) => ex is MailException m
+            ? m.Kind switch
+            {
+                MailErrorKind.Authentication => T("error.auth"),
+                MailErrorKind.Certificate => F("error.certificate", m.Server),
+                MailErrorKind.SignIn => T("error.signIn"),
+                MailErrorKind.Server => F("error.server", m.Message),
+                _ => F("error.network", m.Server),
+            }
+            : F("error.other", ex.Message);
+
+        // ---- Avvio, privacy, aggiornamenti ----------------------------------------------------------------
+
+        private async void StartAutomatic()
+        {
+            if (!App.Settings.PrivacyChoiceMade)
+            {
+                if (Shell.TakeInstallerPrivacyChoice() is { } choice) App.ApplyPrivacy(choice.Usage, choice.Errors);
+                else await AskPrivacy();
+            }
+            _ = CheckForUpdates(manual: false);
+            StartUsageTimer();
+        }
+
+        internal async Task AskPrivacy()
+        {
+            var s = App.Settings;
+            var window = new PrivacyWindow(AppInfo.Branding, s.PrivacyChoiceMade && s.SendUsageStats, s.PrivacyChoiceMade && s.SendErrorReports) { Icon = AppInfo.Icon };
+            window.Chosen += App.ApplyPrivacy;
+            await window.ShowDialog(this);
+        }
+
+        private int _unsavedMinutes;
+
+        private void StartUsageTimer()
+        {
+            var timer = new DispatcherTimer { Interval = TimeSpan.FromMinutes(1) };
+            timer.Tick += (_, _) =>
+            {
+                if (!IsActive || !UsageStats.AddUsageMinute(App.Settings)) return;
+                if (++_unsavedMinutes < 5) return;
+                _unsavedMinutes = 0;
+                App.SettingsStore.Save(App.Settings);
+            };
+            timer.Start();
+            Closed += (_, _) => timer.Stop();
+        }
+
+        private static async Task SendUsageStatsAsync()
+        {
+            var hadId = App.Settings.InstallId;
+            bool sent = await AppInfo.Usage.SendAsync(App.Settings, Shell.IsInstalled);
+            if (sent || App.Settings.InstallId != hadId) App.SettingsStore.Save(App.Settings);
+        }
+
+        internal void ShowError(Exception ex) => _status.Text = F("status.unexpected", ex.Message);
+
+        /// <summary>
+        /// Cerca una versione nuova. Con <paramref name="manual"/> mostra la finestra dell'aggiornamento se c'è,
+        /// e restituisce comunque il risultato da mostrare (aggiornato, disponibile o errore).
+        /// </summary>
+        internal async Task<string?> CheckForUpdates(bool manual)
+        {
+            if (!manual && App.Settings.LastUpdateCheck is DateTime last && DateTime.UtcNow - last < TimeSpan.FromHours(20)) return null;
+            string? result;
+            if (manual) _status.Text = T("update.checking");
+            try
+            {
+                var update = await AppInfo.Updates.CheckAsync();
+                App.Settings.LastUpdateCheck = DateTime.UtcNow;
+                App.SettingsStore.Save(App.Settings);
+                if (!manual) _ = SendUsageStatsAsync();
+                _available = update;
+                _update.IsVisible = update != null;
+                if (update != null)
+                {
+                    _update.Content = F("update.button", update.Version.ToString(3));
+                    result = F("update.available", update.Version.ToString(3));
+                    if (manual) ShowUpdate(update);
+                }
+                else result = F("update.none", AppInfo.Updates.CurrentVersion.ToString(3));
+            }
+            catch (Exception ex)
+            {
+                result = F("update.failed", ex.Message);
+            }
+            if (manual) _status.Text = result;
+            return result;
+        }
+
+        private void ShowUpdate(UpdateInfo update)
+        {
+            Action<string>? launch = Shell.IsInstalled
+                ? setup =>
+                {
+                    Shell.LaunchUpdate(setup);
+                    // l'installer aspetta che DockPost sia chiuso davvero: niente area di notifica
+                    _exiting = true;
+                    if (Application.Current?.ApplicationLifetime is Avalonia.Controls.ApplicationLifetimes.IClassicDesktopStyleApplicationLifetime desktop)
+                        desktop.Shutdown();
+                }
+                : null;
+            new UpdateWindow(AppInfo.Branding, AppInfo.Updates, update, launch) { Icon = AppInfo.Icon }.ShowDialog(this);
+        }
+
+        private void ShowAbout()
+        {
+            var licenses = new LicenseManager(AppInfo.Identity.Name);
+            var window = new AboutWindow(AppInfo.Branding, AppInfo.Version, portable: false, licenses.Check(),
+                new SuiteRegistry().Installed(),
+                openLicense: () =>
+                {
+                    var lw = new LicenseWindow(AppInfo.Branding, licenses) { Icon = AppInfo.Icon };
+                    lw.Show(licenses.Check());
+                }) { Icon = AppInfo.Icon };
+            window.ShowDialog(this);
+        }
+    }
+}

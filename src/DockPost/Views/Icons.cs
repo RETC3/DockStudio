@@ -1,0 +1,95 @@
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Layout;
+using Avalonia.Media;
+
+namespace DockPost.Views
+{
+    /// <summary>
+    /// Icone a linea dei caratteri di sistema di Windows (Segoe Fluent Icons su Windows 11, Segoe MDL2 Assets su
+    /// Windows 10): nitide a ogni dimensione e già nello stile del sistema.
+    /// </summary>
+    public static class Icons
+    {
+        public static readonly FontFamily Font = new("Segoe Fluent Icons, Segoe MDL2 Assets");
+
+        public const string Mail = "";
+        public const string NewMail = "";
+        public const string Delete = "";
+        public const string Archive = "";
+        public const string Junk = "";
+        public const string Move = "";
+        public const string Reply = "";
+        public const string ReplyAll = "";
+        public const string Forward = "";
+        public const string Read = "";
+        public const string Flag = "";
+        public const string Filter = "";
+        public const string Sync = "";
+        public const string Settings = "";
+        public const string Theme = "";
+        public const string Search = "";
+        public const string ChevronDown = "";
+        public const string ChevronRight = "";
+        public const string ChevronLeft = "";
+        public const string Add = "";
+        public const string Folder = "";
+        public const string Inbox = "";
+        public const string Sent = "";
+        public const string Drafts = "";
+        public const string Star = "";
+        public const string Attach = "";
+        public const string Link = "";
+        public const string Picture = "";
+        public const string Signature = "";
+        public const string Clock = "";
+        public const string Contact = "";
+        public const string Save = "";
+        public const string OpenWindow = "";
+        public const string Bold = "";
+        public const string Italic = "";
+        public const string Underline = "";
+        public const string Bullets = "";
+        public const string AlignLeft = "";
+        public const string AlignCenter = "";
+        public const string AlignRight = "";
+        public const string FontColor = "";
+        public const string Highlight = "";
+        public const string ClearFormat = "";
+        public const string Calendar = "";
+        public const string Words = "";
+        public const string Important = "";
+        public const string Down = "";
+        public const string Up = "";
+        public const string Receipt = "";
+        public const string Discard = "";
+        public const string Send = "";
+        public const string More = "";
+        public const string SearchFolder = "";
+        public const string Back = "";
+        public const string Info = "";
+        public const string Print = "";
+        public const string Close = "";
+
+        public static TextBlock Glyph(string glyph, double size = 15, IBrush? brush = null)
+        {
+            var t = new TextBlock
+            {
+                Text = glyph, FontFamily = Font, FontSize = size,
+                VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center,
+            };
+            if (brush != null) t.Foreground = brush;
+            return t;
+        }
+
+        /// <summary>Contenuto di un pulsante: icona e testo affiancati, con una freccia se apre un menu.</summary>
+        public static StackPanel Label(string glyph, string? text, bool dropDown = false, IBrush? iconBrush = null)
+        {
+            var panel = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, VerticalAlignment = VerticalAlignment.Center };
+            panel.Children.Add(Glyph(glyph, 15, iconBrush));
+            if (text != null) panel.Children.Add(new TextBlock { Text = text, VerticalAlignment = VerticalAlignment.Center });
+            if (dropDown) panel.Children.Add(Glyph(ChevronDown, 9));
+            return panel;
+        }
+    }
+}

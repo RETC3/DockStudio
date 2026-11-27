@@ -55,6 +55,19 @@ in questo repository. Servono solo i secret `CLOUDFLARE_API_TOKEN` e `CLOUDFLARE
 Prova in locale senza pubblicare: la variabile `DOCKSPACE_UPDATE_FEED` indica un `latest.json` sul disco
 (con il link `file:///` dell'installer) al posto di quello del sito.
 
+### DockPost: aggiornamenti di prova
+
+Finché DockPost non esce, le prove si fanno con l'app installata e un feed sul disco, senza pubblicare nulla:
+
+```powershell
+.\scripts\publish-dockpost.ps1 -LocalFeed -Notes "Cosa cambia"
+```
+
+crea l'installer della versione successiva (0.9.0, poi 0.9.1, 0.9.2…) in `dist\dockpost-feed\` con il suo
+`latest.json`. La copia installata lo legge se la variabile utente `DOCKPOST_UPDATE_FEED` punta a quel file;
+"Verifica aggiornamenti" (File › Informazioni) propone allora la nuova versione. La 1.0 pubblicata sarà comunque
+più nuova delle versioni di prova; dopo, la variabile va tolta.
+
 ## Il launcher DockStudio
 
 Il launcher (`src/DockStudio.Launcher`, exe `DockStudio.exe`) si pubblica come le app, con il tag

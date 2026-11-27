@@ -64,6 +64,14 @@ namespace DockPost.Engine
     {
         private const int Batch = 250;
         private const int FirstSyncLimit = 5000;
+        /// <summary>Messaggi più vecchi recuperati per cartella a ogni sincronizzazione (gli altri al giro dopo).</summary>
+        private const int BackfillLimit = 2000;
+
+        /// <summary>
+        /// Cartelle già confrontate con il server per il periodo scelto (<see cref="Account.DaysToKeep"/>), in questa
+        /// esecuzione: il confronto si rifà all'avvio e quando il periodo cambia.
+        /// </summary>
+        private readonly Dictionary<long, int> _backfilled = new();
         private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(60);
 
         private readonly ISecretStore _secrets;
@@ -276,6 +284,11 @@ namespace DockPost.Engine
                 }
                 if (fresh.Count > 0) Store.SetLastUid(id, fresh.Max(u => u.Id));
 
+                // messaggi più vecchi che mancano: dopo aver allargato il periodo (es. da 90 giorni a "Tutta la posta"),
+                // o quelli rimasti fuori la prima volta. Una ricerca sul server all'avvio e a ogni cambio di periodo.
+                if (info.LastUid != 0 && (!_backfilled.TryGetValue(id, out var doneFor) || doneFor != Account.DaysToKeep))
+                    added += await Backfill(folder, id, cancel);
+
                 // letti/contrassegnati e messaggi spariti, per quelli che abbiamo
                 var known = Store.Uids(id);
                 if (known.Count > 0)
@@ -303,6 +316,32 @@ namespace DockPost.Engine
             {
                 if (folder.IsOpen) await folder.CloseAsync(false, cancel);
             }
+        }
+
+        private async Task<int> Backfill(IMailFolder folder, long id, CancellationToken cancel)
+        {
+            var window = Account.DaysToKeep > 0
+                ? MailKit.Search.SearchQuery.DeliveredAfter(DateTime.Today.AddDays(-Account.DaysToKeep))
+                : MailKit.Search.SearchQuery.All;
+            var onServer = await folder.SearchAsync(window, cancel);
+            var have = Store.Uids(id);
+            var missing = onServer.Where(u => !have.Contains(u.Id)).OrderByDescending(u => u.Id).ToList();
+            // con un periodo limitato vale lo stesso tetto della prima volta; con "Tutta la posta" si prende tutto, a blocchi
+            if (Account.DaysToKeep > 0) missing = missing.Take(Math.Max(0, FirstSyncLimit - have.Count)).ToList();
+            var now = missing.Take(BackfillLimit).ToList();
+            int added = 0;
+            foreach (var chunk in now.Chunk(Batch))
+            {
+                cancel.ThrowIfCancellationRequested();
+                var summaries = await folder.FetchAsync(chunk.ToList(),
+                    MessageSummaryItems.UniqueId | MessageSummaryItems.Envelope | MessageSummaryItems.Flags |
+                    MessageSummaryItems.Size | MessageSummaryItems.BodyStructure | MessageSummaryItems.PreviewText |
+                    MessageSummaryItems.InternalDate, cancel);
+                added += Store.AddMessages(id, summaries.Select(ToHeader));
+            }
+            // finito solo quando non resta nulla: altrimenti si continua alla sincronizzazione successiva
+            if (missing.Count <= now.Count) _backfilled[id] = Account.DaysToKeep;
+            return added;
         }
 
         private static string Addresses(InternetAddressList? list) =>
@@ -365,6 +404,37 @@ namespace DockPost.Engine
             return Store.SaveBody(row.Id, bytes, text);
         }
 
+        /// <summary>Messaggi più grandi di così (di solito per gli allegati) non si scaricano in sottofondo.</summary>
+        public const long PrefetchMaxSize = 10L * 1024 * 1024;
+
+        /// <summary>
+        /// Scarica in sottofondo il contenuto dei messaggi che non sono ancora stati aperti, così la ricerca trova
+        /// anche le parole nel testo. Uno alla volta: le azioni dell'utente (aprire un messaggio) passano in mezzo.
+        /// Restituisce quanti ne ha scaricati.
+        /// </summary>
+        public async Task<int> PrefetchBodiesAsync(int max, CancellationToken cancel)
+        {
+            var rows = Store.MissingBodies(Account.Id, max, PrefetchMaxSize);
+            int done = 0, failures = 0;
+            foreach (var row in rows)
+            {
+                cancel.ThrowIfCancellationRequested();
+                try
+                {
+                    await BodyAsync(row, cancel);
+                    done++;
+                    failures = 0;
+                }
+                catch (OperationCanceledException) { throw; }
+                catch (MailException ex) when (ex.Kind is MailErrorKind.Server)
+                {
+                    // un messaggio sparito o illeggibile non ferma gli altri
+                    if (++failures >= 5) break;
+                }
+            }
+            return done;
+        }
+
         public async Task SetFlagsAsync(MessageRow row, bool? seen, bool? flagged, CancellationToken cancel)
         {
             Store.SetFlags(row.FolderId, row.Uid, seen, flagged);
@@ -409,12 +479,26 @@ namespace DockPost.Engine
         /// Elimina: dal Cestino (o se il Cestino non c'è) per sempre, altrimenti spostando nel Cestino.
         /// Restituisce true se il messaggio è sparito per sempre.
         /// </summary>
-        public async Task<bool> DeleteAsync(MessageRow row, CancellationToken cancel)
+        /// <summary>Segna come letti tutti i messaggi della cartella (sul server e nell'archivio).</summary>
+        public async Task MarkAllReadAsync(long folderId, CancellationToken cancel)
+        {
+            var unread = Store.Messages(folderId).Where(r => !r.Seen).Select(r => r.Uid).ToList();
+            if (unread.Count == 0) return;
+            Store.ApplyFlags(folderId, Store.Messages(folderId).Select(r => (r.Uid, true, r.Flagged, r.Answered)));
+            await WithImap(async client =>
+            {
+                var folder = await OpenFolder(client, folderId, FolderAccess.ReadWrite, cancel);
+                await folder.AddFlagsAsync(unread.Select(u => new UniqueId(u)).ToList(), MessageFlags.Seen, true, cancel);
+                return 0;
+            }, cancel);
+        }
+
+        public async Task<bool> DeleteAsync(MessageRow row, CancellationToken cancel, bool permanent = false)
         {
             var folders = Store.Folders(Account.Id);
             var trash = folders.FirstOrDefault(f => f.Kind == FolderKind.Trash);
             var current = folders.FirstOrDefault(f => f.Id == row.FolderId);
-            if (trash != null && current?.Kind != FolderKind.Trash)
+            if (!permanent && trash != null && current?.Kind != FolderKind.Trash)
             {
                 await MoveAsync(row, trash.Id, cancel);
                 return false;
@@ -479,6 +563,46 @@ namespace DockPost.Engine
             {
                 // il messaggio è partito: una copia mancante in Inviati non è un errore da mostrare come "non inviato"
             }
+        }
+
+        /// <summary>
+        /// Salva la bozza nella cartella Bozze del server, al posto della copia precedente (<paramref name="previous"/>).
+        /// Restituisce l'UID della nuova copia, se il server lo dice.
+        /// </summary>
+        public async Task<uint?> SaveDraftAsync(MimeMessage message, uint? previous, CancellationToken cancel)
+        {
+            var drafts = Store.Folders(Account.Id).FirstOrDefault(f => f.Kind == FolderKind.Drafts)
+                         ?? throw new MailException(MailErrorKind.Server, Account.Imap.Host, new InvalidOperationException("Drafts folder not found"));
+            return await WithImap(async client =>
+            {
+                var folder = await client.GetFolderAsync(drafts.Path, cancel);
+                await folder.OpenAsync(FolderAccess.ReadWrite, cancel);
+                var uid = await folder.AppendAsync(new AppendRequest(message, MessageFlags.Seen | MessageFlags.Draft), cancel);
+                if (previous is { } old)
+                {
+                    var oldUid = new UniqueId(old);
+                    await folder.AddFlagsAsync(oldUid, MessageFlags.Deleted, true, cancel);
+                    if (client.Capabilities.HasFlag(ImapCapabilities.UidPlus)) await folder.ExpungeAsync(new[] { oldUid }, cancel);
+                }
+                return uid?.Id;
+            }, cancel);
+        }
+
+        /// <summary>Toglie la bozza dal server (dopo l'invio o se si scarta).</summary>
+        public async Task DeleteDraftAsync(uint uid, CancellationToken cancel)
+        {
+            var drafts = Store.Folders(Account.Id).FirstOrDefault(f => f.Kind == FolderKind.Drafts);
+            if (drafts == null) return;
+            await WithImap(async client =>
+            {
+                var folder = await client.GetFolderAsync(drafts.Path, cancel);
+                await folder.OpenAsync(FolderAccess.ReadWrite, cancel);
+                var id = new UniqueId(uid);
+                await folder.AddFlagsAsync(id, MessageFlags.Deleted, true, cancel);
+                if (client.Capabilities.HasFlag(ImapCapabilities.UidPlus)) await folder.ExpungeAsync(new[] { id }, cancel);
+                return 0;
+            }, cancel);
+            Store.RemoveUids(drafts.Id, new[] { uid });
         }
 
         public async ValueTask DisposeAsync()
