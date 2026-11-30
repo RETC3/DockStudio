@@ -33,6 +33,11 @@ namespace ScreenLove
         public bool RecordMicrophone { get; set; } = false;
         public bool RecordWebcam { get; set; } = false;
 
+        // Trascrizione dei video (vedi Video/Transcriber.cs)
+        public string TranscriptionModel { get; set; } = "small";
+        public string TranscriptionLanguage { get; set; } = "auto";
+        public bool TranscriptionTimes { get; set; } = true;
+
         // Editor
         public string WatermarkText { get; set; } = "ScreenLove";
 

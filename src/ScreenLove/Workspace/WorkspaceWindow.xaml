@@ -47,6 +47,8 @@
                                 <Separator/>
                                 <MenuItem Header="Taglia video…" Click="TrimVideo_Click"/>
                                 <MenuItem Header="Unisci i video selezionati…" Click="MergeVideos_Click"/>
+                                <MenuItem Header="Estrai audio…" Click="ExtractAudio_Click"/>
+                                <MenuItem Header="Trascrivi audio…" Click="Transcribe_Click"/>
                                 <Separator/>
                                 <MenuItem Header="Apri la cartella delle catture" Click="OpenFolder_Click"/>
                             </ContextMenu>
@@ -144,6 +146,8 @@
                         <MenuItem Header="Crea documento…" Click="CreateDocument_Click"/>
                         <MenuItem Header="Taglia video…" Click="TrimVideo_Click"/>
                         <MenuItem Header="Unisci i video selezionati…" Click="MergeVideos_Click"/>
+                        <MenuItem Header="Estrai audio…" Click="ExtractAudio_Click"/>
+                        <MenuItem Header="Trascrivi audio…" Click="Transcribe_Click"/>
                         <MenuItem Header="Copia immagine" Click="Copy_Click" InputGestureText="Ctrl+C"/>
                         <MenuItem Header="Copia percorso" Click="CopyPath_Click"/>
                         <MenuItem Header="Mostra in Esplora risorse" Click="ShowInExplorer_Click"/>

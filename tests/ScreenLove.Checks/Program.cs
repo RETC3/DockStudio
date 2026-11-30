@@ -60,6 +60,11 @@ namespace ScreenLove.Checks
             bool skipVideo = args.Contains("--no-video");
             if (!skipVideo)
                 Section("Video: registrazione, taglio, unione", () => RunOnDispatcher(CheckVideoAsync));
+            if (!skipVideo)
+                Section("Video: estrazione dell'audio", () => RunOnDispatcher(CheckAudioExtractionAsync));
+            // Scarica il modello Whisper più piccolo (~60 MB) la prima volta.
+            if (args.Contains("--speech"))
+                Section("Video: trascrizione del parlato (Whisper)", () => RunOnDispatcher(CheckTranscriptionAsync));
 
             Console.WriteLine(_failures == 0 ? "\nTutti i controlli superati." : $"\n{_failures} controlli NON superati.");
             return _failures;
@@ -1041,13 +1046,97 @@ namespace ScreenLove.Checks
             Check(Math.Abs(d3.TotalSeconds - 4.5) < 0.3 && await HasAudio(mix), $"Unione con audio (tono + muto + tono): {d3.TotalSeconds:F2} s, traccia audio presente");
         }
 
-        /// <summary>Clip MP4 di prova: tinta unita e, se richiesto, un tono continuo a 440 Hz.</summary>
-        private static async Task SyntheticClipAsync(string path, double seconds, bool tone, Color color)
+        private const string SpeechText =
+            "Buongiorno a tutti. Oggi registriamo un breve video di prova con ScreenLove. " +
+            "Alla fine estraiamo l'audio e facciamo la trascrizione.";
+
+        /// <summary>Video di prova con una voce sintetica italiana (o la voce predefinita di Windows).</summary>
+        private static async Task<string> SpeechClipAsync()
         {
-            const int w = 320, h = 240, fps = 30, rate = 48000;
+            string path = Path.Combine(_dir, "parlato.mp4");
+            if (File.Exists(path)) return path;
+            using var synth = new Windows.Media.SpeechSynthesis.SpeechSynthesizer();
+            var voice = Windows.Media.SpeechSynthesis.SpeechSynthesizer.AllVoices.FirstOrDefault(v => v.Language.StartsWith("it", StringComparison.OrdinalIgnoreCase));
+            if (voice != null) synth.Voice = voice;
+            Console.WriteLine($"          voce: {synth.Voice.DisplayName} ({synth.Voice.Language})");
+            using var speech = await synth.SynthesizeTextToStreamAsync(SpeechText);
+            string wav = Path.Combine(_dir, "parlato_tts.wav");
+            using (var fs = File.Create(wav))
+                await System.IO.WindowsRuntimeStreamExtensions.AsStreamForRead(speech).CopyToAsync(fs);
+            var samples = AudioExtraction.ReadPcm16(wav, out int rate);
+            await SyntheticClipAsync(path, samples.Length / (double)rate + 0.5, true, Colors.SlateGray, samples, rate);
+            return path;
+        }
+
+        private static async Task CheckAudioExtractionAsync()
+        {
+            string video = await SpeechClipAsync();
+            var duration = await VideoEditing.GetDurationAsync(video);
+            Check(await AudioExtraction.HasAudioAsync(video), $"il video di prova ha l'audio ({duration.TotalSeconds:F1} s)");
+
+            foreach (var format in new[] { AudioFormat.Mp3, AudioFormat.M4a, AudioFormat.Wav })
+            {
+                string output = Path.Combine(_dir, "audio" + AudioExtraction.Extension(format));
+                await AudioExtraction.ExtractAsync(video, output, format);
+                var file = await Windows.Storage.StorageFile.GetFileFromPathAsync(output);
+                var props = await file.Properties.GetMusicPropertiesAsync();
+                Check(new FileInfo(output).Length > 10_000 && Math.Abs((props.Duration - duration).TotalSeconds) < 0.6,
+                    $"{format}: {new FileInfo(output).Length / 1024} KB, {props.Duration.TotalSeconds:F1} s");
+            }
+
+            string speechWav = Path.Combine(_dir, "audio_16k.wav");
+            await AudioExtraction.ExtractForSpeechAsync(video, speechWav);
+            var pcm = AudioExtraction.ReadPcm16(speechWav, out int rate);
+            Check(rate == 16000 && Math.Abs(pcm.Length / 16000.0 - duration.TotalSeconds) < 0.6 && pcm.Any(s => Math.Abs(s) > 0.05),
+                $"WAV per la trascrizione: {rate} Hz mono, {pcm.Length / 16000.0:F1} s, con suono");
+
+            string muted = Path.Combine(_dir, "sintetica_muta.mp4");
+            if (!File.Exists(muted)) await SyntheticClipAsync(muted, 1.0, false, Colors.SeaGreen);
+            bool refused = false;
+            try { await AudioExtraction.ExtractAsync(muted, Path.Combine(_dir, "muto.mp3"), AudioFormat.Mp3); }
+            catch (InvalidOperationException ex) { refused = ex.Message.Contains("senza audio"); }
+            Check(refused && !await AudioExtraction.HasAudioAsync(muted), "video senza audio: errore chiaro, nessun file");
+        }
+
+        private static async Task CheckTranscriptionAsync()
+        {
+            var model = Transcriber.Models.First(m => m.Id == "base");
+            if (!Transcriber.IsDownloaded(model))
+            {
+                await Transcriber.DownloadAsync(model, null, default);
+                Console.WriteLine("          modello scaricato in " + Transcriber.ModelPath(model));
+            }
+            Check(Transcriber.IsDownloaded(model), $"modello {model.Name} presente e integro");
+
+            string video = await SpeechClipAsync();
+            string wav = Path.Combine(_dir, "audio_16k.wav");
+            await AudioExtraction.ExtractForSpeechAsync(video, wav);
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            int live = 0;
+            var segments = await Transcriber.TranscribeAsync(wav, model, "it", _ => live++, null, default);
+            string text = Transcriber.ToText(segments, withTimes: false);
+            Console.WriteLine($"          ({watch.Elapsed.TotalSeconds:F1} s) " + text.Replace(Environment.NewLine, " "));
+            string lower = text.ToLowerInvariant();
+            Check(segments.Count > 0 && live == segments.Count, $"{segments.Count} frasi, arrivate una alla volta");
+            Check(lower.Contains("giorno") && lower.Contains("registriamo") && lower.Contains("video") && lower.Contains("audio"), "il testo riconosciuto contiene le parole dette");
+            Check(segments.Zip(segments.Skip(1)).All(p => p.First.Start <= p.Second.Start), "frasi in ordine di tempo");
+            Check(Transcriber.ToText(segments, true).StartsWith("[0:0"), "testo con i tempi: [m:ss] davanti a ogni frase");
+
+            // modello rovinato: non viene considerato scaricato
+            var broken = model with { Id = "rotto", FileName = "rotto.bin" };
+            File.WriteAllText(Transcriber.ModelPath(broken), "x");
+            Check(!Transcriber.IsDownloaded(broken), "un file del modello incompleto non conta come scaricato");
+            File.Delete(Transcriber.ModelPath(broken));
+        }
+
+        /// <summary>Clip MP4 di prova: tinta unita e, se richiesto, un tono continuo a 440 Hz (o l'audio dato, mono).</summary>
+        private static async Task SyntheticClipAsync(string path, double seconds, bool tone, Color color, float[]? voice = null, int voiceRate = 0)
+        {
+            const int w = 320, h = 240, fps = 30;
+            int rate = voice != null ? voiceRate : 48000;
             var vdesc = new Windows.Media.Core.VideoStreamDescriptor(
                 Windows.Media.MediaProperties.VideoEncodingProperties.CreateUncompressed(Windows.Media.MediaProperties.MediaEncodingSubtypes.Bgra8, w, h));
-            var adesc = new Windows.Media.Core.AudioStreamDescriptor(Windows.Media.MediaProperties.AudioEncodingProperties.CreatePcm(rate, 2, 16));
+            var adesc = new Windows.Media.Core.AudioStreamDescriptor(Windows.Media.MediaProperties.AudioEncodingProperties.CreatePcm((uint)rate, 2, 16));
             var mss = tone ? new Windows.Media.Core.MediaStreamSource(vdesc, adesc) : new Windows.Media.Core.MediaStreamSource(vdesc);
             mss.BufferTime = TimeSpan.Zero;
             var frame = new byte[w * h * 4];
@@ -1072,7 +1161,9 @@ namespace ScreenLove.Checks
                     var pcm = new byte[n * 4];
                     for (int i = 0; i < n; i++)
                     {
-                        short v = (short)(Math.Sin(2 * Math.PI * 440 * (audioDone + i) / rate) * 8000);
+                        short v = voice != null
+                            ? (short)(audioDone + i < voice.Length ? voice[audioDone + i] * 32767 : 0)
+                            : (short)(Math.Sin(2 * Math.PI * 440 * (audioDone + i) / rate) * 8000);
                         pcm[i * 4] = pcm[i * 4 + 2] = (byte)v;
                         pcm[i * 4 + 1] = pcm[i * 4 + 3] = (byte)(v >> 8);
                     }
@@ -1086,7 +1177,7 @@ namespace ScreenLove.Checks
             var profile = Windows.Media.MediaProperties.MediaEncodingProfile.CreateMp4(Windows.Media.MediaProperties.VideoEncodingQuality.Vga);
             profile.Video.Width = w; profile.Video.Height = h;
             profile.Video.FrameRate.Numerator = fps; profile.Video.FrameRate.Denominator = 1;
-            profile.Audio = tone ? Windows.Media.MediaProperties.AudioEncodingProperties.CreateAac(rate, 2, 128_000) : null;
+            profile.Audio = tone ? Windows.Media.MediaProperties.AudioEncodingProperties.CreateAac(voice != null ? 48000u : (uint)rate, 2, 128_000) : null;
             using var fs = new FileStream(path, FileMode.Create, FileAccess.ReadWrite);
             var prepared = await new Windows.Media.Transcoding.MediaTranscoder().PrepareMediaStreamSourceTranscodeAsync(
                 mss, System.IO.WindowsRuntimeStreamExtensions.AsRandomAccessStream(fs), profile);

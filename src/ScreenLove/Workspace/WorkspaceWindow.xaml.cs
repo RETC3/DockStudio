@@ -178,6 +178,53 @@ namespace ScreenLove.Workspace
             new Video.VideoTrimWindow(item.Path) { Owner = this }.Show();
         }
 
+        /// <summary>Salva solo l'audio del video selezionato (MP3, M4A o WAV).</summary>
+        private async void ExtractAudio_Click(object sender, RoutedEventArgs e)
+        {
+            if (Selected.FirstOrDefault(i => i.IsVideo) is not { } item)
+            {
+                StatusText.Text = "Seleziona un video da cui estrarre l'audio.";
+                return;
+            }
+            var dlg = new Microsoft.Win32.SaveFileDialog
+            {
+                FileName = Path.GetFileNameWithoutExtension(item.Path),
+                InitialDirectory = Path.GetDirectoryName(item.Path),
+                Filter = "MP3 (*.mp3)|*.mp3|M4A, AAC (*.m4a)|*.m4a|WAV, senza compressione (*.wav)|*.wav",
+                OverwritePrompt = true,
+            };
+            if (dlg.ShowDialog(this) != true) return;
+            var format = dlg.FilterIndex switch { 2 => Video.AudioFormat.M4a, 3 => Video.AudioFormat.Wav, _ => Video.AudioFormat.Mp3 };
+            string output = Path.ChangeExtension(dlg.FileName, Video.AudioExtraction.Extension(format));
+
+            StatusText.Text = "Estrazione dell'audio…";
+            IsEnabled = false;
+            try
+            {
+                await Video.AudioExtraction.ExtractAsync(item.Path, output, format,
+                    p => Dispatcher.BeginInvoke(() => StatusText.Text = $"Estrazione dell'audio… {p:P0}"));
+                StatusText.Text = "Audio salvato in " + output;
+            }
+            catch (Exception ex)
+            {
+                StatusText.Text = "Estrazione non riuscita: " + ex.Message;
+            }
+            finally
+            {
+                IsEnabled = true;
+            }
+        }
+
+        private void Transcribe_Click(object sender, RoutedEventArgs e)
+        {
+            if (Selected.FirstOrDefault(i => i.IsVideo) is not { } item)
+            {
+                StatusText.Text = "Seleziona un video da trascrivere.";
+                return;
+            }
+            new Video.TranscriptWindow(item.Path) { Owner = this }.Show();
+        }
+
         private async void MergeVideos_Click(object sender, RoutedEventArgs e)
         {
             // Ordine di unione: dal più vecchio al più recente.

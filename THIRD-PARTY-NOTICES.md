@@ -15,6 +15,12 @@ compatibile con la GPL-3.0:
 | NAudio | MIT | https://github.com/naudio/NAudio |
 | ZXing.Net | Apache-2.0 | https://github.com/micjahn/ZXing.Net |
 | System.Security.Cryptography.Pkcs | MIT | https://github.com/dotnet/runtime |
+| Whisper.net (con le librerie native whisper.cpp e ggml) | MIT | https://github.com/sandrohanea/whisper.net |
+| Microsoft.Extensions.AI.Abstractions | MIT | https://github.com/dotnet/extensions |
+
+ScreenLove scarica i modelli di riconoscimento del parlato solo quando l'utente trascrive un video:
+sono i modelli Whisper di OpenAI (licenza MIT) nel formato di whisper.cpp,
+da https://huggingface.co/ggerganov/whisper.cpp.
 
 Gli installer sono creati con [Inno Setup](https://jrsoftware.org/isinfo.php) (licenza di Inno Setup).
 

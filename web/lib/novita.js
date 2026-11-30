@@ -11,6 +11,16 @@
 
 export const versioni = [
   {
+    versione: '0.7.0',
+    data: '2026-11-30',
+    titolo: 'Audio e trascrizione dei video',
+    voci: [
+      ['nuovo', "**Trascrivi audio**: dal video registrato ScreenLove ricava il testo di quello che si dice, frase per frase con il minuto. Clic su una frase per copiarla, **Copia tutto** o **Salva TXT**. Clic destro sul video nella finestra delle catture, oppure **Altro ▾**."],
+      ['nuovo', "La trascrizione avviene sul tuo computer: l'audio non viene inviato a nessuno. La prima volta si scarica il modello di riconoscimento (Small, 190 MB; anche Base, più veloce, o Large v3 Turbo, più preciso), poi funziona senza internet. Lingua automatica o scelta da te."],
+      ['nuovo', "**Estrai audio**: salva solo l'audio di un video in MP3, M4A o WAV."],
+    ],
+  },
+  {
     versione: '0.6.0',
     data: '2026-11-21',
     titolo: 'Scegli tu cosa condividere',

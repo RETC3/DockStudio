@@ -38,6 +38,19 @@
 
   <ItemGroup>
     <!-- Lettura di codici QR e a barre (Apache 2.0) -->
+    <!-- Trascrizione del parlato con whisper.cpp (MIT). Le librerie native non si copiano accanto all'exe:
+         stanno dentro l'exe (risorse sotto) e si estraggono alla prima trascrizione, vedi Video/Transcriber.cs. -->
+    <PackageReference Include="Whisper.net" Version="1.9.1" />
+    <PackageReference Include="Whisper.net.Runtime" Version="1.9.1" ExcludeAssets="all" GeneratePathProperty="true" />
+  </ItemGroup>
+
+  <PropertyGroup>
+    <WhisperRid Condition="'$(RuntimeIdentifier)' == 'win-arm64'">win-arm64</WhisperRid>
+    <WhisperRid Condition="'$(WhisperRid)' == ''">win-x64</WhisperRid>
+  </PropertyGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="$(PkgWhisper_net_Runtime)\build\$(WhisperRid)\*.dll"
+                      LogicalName="whisper-native/%(Filename)%(Extension)" Visible="false" />
     <PackageReference Include="ZXing.Net" Version="0.16.9" />
     <!-- Cattura audio WASAPI (sistema in loopback + microfono), MIT -->
     <PackageReference Include="NAudio.Wasapi" Version="2.2.1" />
