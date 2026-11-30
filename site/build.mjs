@@ -182,8 +182,69 @@ function cardApp(a) {
 
 function home() {
   const tpl = readFileSync(join(ROOT, 'src', 'index.html'), 'utf8');
-  if (!tpl.includes('<!--APPS-->')) throw new Error('site/src/index.html: manca il segnaposto <!--APPS-->');
-  return tpl.replace('<!--APPS-->', apps.map(cardApp).join('\n'));
+  for (const s of ['<!--APPS-->', '<!--RIUNIONI-->'])
+    if (!tpl.includes(s)) throw new Error(`site/src/index.html: manca il segnaposto ${s}`);
+  return tpl
+    .replace('<!--APPS-->', apps.map(cardApp).join('\n'))
+    .replace('<!--RIUNIONI-->', sezioneRiunioni({
+      kicker: '<div class="kicker mono"><b>01</b> In primo piano · ScreenLove</div>',
+      azioni: `<a class="btn btn-primary" href="https://screenlove.it/#scarica"><svg><use href="#i-download"/></svg>Scarica ScreenLove</a>
+          <a class="btn btn-ghost" href="/screenlove/#riunioni">Come funziona</a>`,
+    }));
+}
+
+// ---------- riunioni registrate e trascritte sul PC (home e pagina di ScreenLove) ----------
+// Esempio di trascrizione mostrato nella finestra disegnata accanto al testo.
+const RIUNIONE = [
+  ['0:00', 'Buongiorno a tutti, partiamo dall\'avanzamento del progetto.'],
+  ['0:07', 'Il rilascio resta fissato per giovedì: mancano solo i controlli finali.'],
+  ['0:15', 'Giulia, riesci a mandarci il riepilogo dei costi entro venerdì?'],
+  ['0:21', 'Sì, lo preparo e lo metto nella cartella condivisa del team.'],
+  ['0:28', 'Perfetto. Allora ci rivediamo lunedì alle dieci.'],
+];
+
+function sezioneRiunioni({ kicker, azioni }) {
+  const passi = [
+    ['Registra', 'Con `Ctrl+Alt+R` registri lo schermo, le voci degli altri (audio di sistema) e il tuo microfono. Teams, Zoom, Meet o qualsiasi chiamata.'],
+    ['Trascrivi', 'Clic destro sul video → **Trascrivi audio**. Il parlato diventa testo frase per frase, con il minuto. Lingua automatica o scelta da te.'],
+    ['Usa il testo', 'Un clic su una frase la copia. Oppure **Copia tutto** o salvi un file di testo per il verbale.'],
+  ];
+  const promesse = [
+    ["L'audio non lascia il computer", 'Nessun server, nessun caricamento, nessun bot che entra nella chiamata.'],
+    ['Funziona senza internet', 'Il modello di riconoscimento si scarica una volta sola, poi la trascrizione lavora offline.'],
+    ['Gratis, senza account', 'Niente abbonamento e niente minuti contati: trascrivi quanto vuoi.'],
+  ];
+  return `
+  <section class="block meet" id="riunioni" style="--c:#FF3D7F">
+    <div class="wrap">
+      ${kicker}
+      <div class="meet-grid">
+        <div>
+          <h2>Registra la riunione. La trascrive il tuo computer.</h2>
+          <p class="intro">ScreenLove registra la chiamata e trasforma quello che si dice in testo, tutto in locale.
+            Le parole della riunione restano dove devono stare: sul tuo PC.</p>
+          <ol class="meet-steps">${passi.map(([t, d], k) => `
+            <li><span class="n mono">${String(k + 1).padStart(2, '0')}</span><div><h3>${t}</h3><p>${testo(d)}</p></div></li>`).join('')}
+          </ol>
+        </div>
+        <figure class="meet-shot" role="img" aria-label="Esempio: la finestra Trascrizione di ScreenLove con le frasi di una riunione e il minuto di ognuna.">
+          <div class="meet-bar"><i></i><i></i><i></i><span>Trascrizione — Riunione_settimanale.mp4</span></div>
+          <div class="meet-opts mono"><span>Modello · Small</span><span>Lingua · Italiano</span><b>Fatto</b></div>
+          <ul>${RIUNIONE.map(([t, f]) => `
+            <li><time class="mono">${t}</time><span>${esc(f)}</span></li>`).join('')}
+          </ul>
+          <div class="meet-foot"><span class="mono">5 frasi · sul tuo PC · offline</span><b class="mono">Copia tutto</b></div>
+        </figure>
+      </div>
+      <ul class="meet-promises">${promesse.map(([t, d]) => `
+        <li><svg><use href="#i-check"/></svg><div><b>${t}</b><span>${d}</span></div></li>`).join('')}
+      </ul>
+      <div class="cta left meet-cta">
+        ${azioni}
+      </div>
+      <p class="meet-note">Prima di registrare una riunione, avvisa chi partecipa.</p>
+    </div>
+  </section>`;
 }
 
 // Sezione "Scarica" di un'app o del launcher. Versione, dimensione e link li mette site.js leggendo
@@ -289,6 +350,13 @@ function paginaApp(a, i) {
   let n = 1;
   const kicker = (t) => `<div class="kicker mono"><b>${String(n++).padStart(2, '0')}</b> ${t}</div>`;
 
+  // ScreenLove: le riunioni trascritte sul PC vengono prima dell'elenco delle funzioni.
+  const sezRiunioni = a.riunioni ? sezioneRiunioni({
+    kicker: kicker('In primo piano'),
+    azioni: `<a class="btn btn-primary" href="${scarica}"><svg><use href="#i-download"/></svg>Scarica ${esc(a.nome)}</a>
+        ${nov ? `<a class="btn btn-ghost" href="/${a.slug}/novita/">Novità della ${esc(ultima?.versione ?? '')}</a>` : ''}`,
+  }) : '';
+
   const sezFunzioni = `
   <section class="block">
     <div class="wrap">
@@ -304,6 +372,7 @@ function paginaApp(a, i) {
   </section>`;
 
   const sezScarica = a.scaricabile ? sezioneScarica(a, kicker('Scarica')) : '';
+
 
   const sezNovita = nov ? `
   <section class="block">
@@ -339,6 +408,7 @@ function paginaApp(a, i) {
       </div>` : ''}
     </div>
   </section>
+${sezRiunioni}
 ${sezFunzioni}
 ${sezScarica}
 ${sezNovita}
