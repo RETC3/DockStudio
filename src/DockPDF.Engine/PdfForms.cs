@@ -128,7 +128,7 @@ namespace DockPDF.Engine
 
         // ---- Lettura dei dizionari ------------------------------------------------------------------------
 
-        private static PdfDocument OpenForRead(string path, string? password)
+        internal static PdfDocument OpenForRead(string path, string? password)
         {
             using var file = PdfFile.Open(path, password);
             if (!file.IsEncrypted) return PdfReader.Open(new MemoryStream(File.ReadAllBytes(path)), PdfDocumentOpenMode.Modify);

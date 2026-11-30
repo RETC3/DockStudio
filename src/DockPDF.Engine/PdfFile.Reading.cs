@@ -355,5 +355,41 @@ namespace DockPDF.Engine
 
         private delegate CULong SizeOf(void* buffer);
         private delegate CULong ReadInto(void* buffer, CULong length);
+
+        /// <summary>
+        /// Nasconde o rimostra annotazioni della pagina (indici dell'elenco /Annots) nel documento aperto: serve
+        /// mentre un commento si modifica, perché lo disegna l'editor. Il file sul disco non cambia.
+        /// </summary>
+        public void SetAnnotationsHidden(int index, IEnumerable<(int Annotation, bool Hidden)> changes)
+        {
+            lock (Pdfium.Sync)
+            {
+                var page = LoadPage(index);
+                try
+                {
+                    int count = Pdfium.FPDFPage_GetAnnotCount(page);
+                    foreach (var (at, hidden) in changes)
+                    {
+                        if (at < 0 || at >= count) continue;
+                        var annot = Pdfium.FPDFPage_GetAnnot(page, at);
+                        if (annot == IntPtr.Zero) continue;
+                        try
+                        {
+                            int flags = Pdfium.FPDFAnnot_GetFlags(annot);
+                            int now = hidden ? flags | Pdfium.FPDF_ANNOT_FLAG_HIDDEN : flags & ~Pdfium.FPDF_ANNOT_FLAG_HIDDEN;
+                            if (now != flags) Pdfium.FPDFAnnot_SetFlags(annot, now);
+                        }
+                        finally
+                        {
+                            Pdfium.FPDFPage_CloseAnnot(annot);
+                        }
+                    }
+                }
+                finally
+                {
+                    Pdfium.FPDF_ClosePage(page);
+                }
+            }
+        }
     }
 }

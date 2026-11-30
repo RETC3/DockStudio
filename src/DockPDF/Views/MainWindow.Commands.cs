@@ -48,6 +48,12 @@ namespace DockPDF.Views
                 new("addImage", T("editor.tool.image"), null, () => { SetMode(ToolMode.Edit); e().SetTool(EditTool.Image); }, doc),
                 new("highlight", T("editor.tool.highlight"), null, () => e().SetTool(EditTool.Highlight), doc),
                 new("pen", T("editor.tool.pen"), null, () => e().SetTool(EditTool.Pen), doc),
+                new("note", T("editor.tool.note"), null, () => e().SetTool(EditTool.Note), doc),
+                new("underline", T("editor.tool.underline"), null, () => e().SetTool(EditTool.Underline), doc),
+                new("strikeOut", T("editor.tool.strikeOut"), null, () => e().SetTool(EditTool.StrikeOut), doc),
+                new("squiggly", T("editor.tool.squiggly"), null, () => e().SetTool(EditTool.Squiggly), doc),
+                new("textBox", T("editor.tool.textBox"), null, () => { SetMode(ToolMode.Comment); e().SetTool(EditTool.TextBox); }, doc),
+                new("stamp", T("editor.tool.stamp"), null, () => { SetMode(ToolMode.Comment); e().ShowStampMenu(null); }, doc),
                 new("clearForm", T("cmd.clearForm"), null, () => e().ClearForm(), () => HasDoc && e().HasForm),
 
                 // Visualizza
@@ -70,6 +76,8 @@ namespace DockPDF.Views
                 new("fullScreen", T("cmd.fullScreen"), "Ctrl+L", ToggleFullScreen, null, () => WindowState == WindowState.FullScreen),
                 new("toolsPanel", T("cmd.toolsPanel"), "Shift+F4", ToggleToolsPanel, null, () => _toolsPanel.IsVisible),
                 new("sidePanel", T("cmd.sidePanel"), "F4", () => ActiveDocument?.ShowPanel(ActiveDocument.Panel == SidePanel.None ? SidePanel.Pages : SidePanel.None, toggle: false), doc, () => ActiveDocument?.Panel is { } p && p != SidePanel.None),
+                new("comments", T("comments.panel"), "Ctrl+M", () => ActiveDocument?.ShowPanel(SidePanel.Comments), doc, () => ActiveDocument?.Panel == SidePanel.Comments),
+                new("hideComments", T("comments.hideAll"), null, () => e().SetCommentsHidden(!e().CommentsHidden), doc, () => HasDoc && e().CommentsHidden),
                 new("thumbnails", T("reader.pages"), null, () => ActiveDocument?.ShowPanel(SidePanel.Pages), doc, () => ActiveDocument?.Panel == SidePanel.Pages),
                 new("bookmarks", T("reader.bookmarks"), null, () => ActiveDocument?.ShowPanel(SidePanel.Bookmarks), doc, () => ActiveDocument?.Panel == SidePanel.Bookmarks),
                 new("attachments", T("reader.attachments"), null, () => ActiveDocument?.ShowPanel(SidePanel.Attachments), doc, () => ActiveDocument?.Panel == SidePanel.Attachments),
@@ -88,6 +96,7 @@ namespace DockPDF.Views
                 new("modeEdit", T("mode.edit"), null, () => SetMode(ToolMode.Edit)),
                 new("modeConvert", T("mode.convert"), null, () => SetMode(ToolMode.Convert)),
                 new("modeSign", T("mode.sign"), null, () => SetMode(ToolMode.Sign)),
+                new("modeComment", T("tool.comment.name"), null, () => OpenTool(PdfTool.Comment)),
                 new("radial", T("menu.radial"), null, () => App.Current?.ShowRadial()),
 
                 // Aiuto
@@ -114,13 +123,13 @@ namespace DockPDF.Views
         {
             ("menu.file", new[] { "open", ">recent", "-", "save", "saveAs", "revert", "-", "closeTab", "closeAll", "-", "print", "properties", "-",
                 "tool.imagesToPdf", "tool.merge", "tool.pdfToImages", "tool.compress", "tool.protect", "tool.unlock", "-", "defaultApp", "exit" }),
-            ("menu.edit", new[] { "undo", "-", "copy", "selectAll", "delete", "-", "find", "findNext", "findPrevious", "-", "editText", "addText", "addImage", "highlight", "pen", "-",
+            ("menu.edit", new[] { "undo", "-", "copy", "selectAll", "delete", "-", "find", "findNext", "findPrevious", "-", "editText", "addText", "addImage", "-", "note", "highlight", "underline", "strikeOut", "squiggly", "textBox", "stamp", "pen", "-",
                 "tool.organize", "tool.split", "tool.ocr", "-", "clearForm", ">preferences" }),
             ("menu.view", new[] { "palette", "-", "single", "two", "continuous", "cover", "-", "fitWidth", "fitPage", "actualSize", "zoomIn", "zoomOut", "-",
-                "goToPage", "firstPage", "previousPage", "nextPage", "lastPage", "-", "readMode", "fullScreen", "-", "toolsPanel", "sidePanel", "thumbnails", "bookmarks", "attachments", "-",
+                "goToPage", "firstPage", "previousPage", "nextPage", "lastPage", "-", "readMode", "fullScreen", "-", "toolsPanel", "sidePanel", "comments", "thumbnails", "bookmarks", "attachments", "hideComments", "-",
                 "selectTool", "handTool" }),
             ("menu.sign", new[] { "signHand", "signDigital", "-", "clearForm", "-", "tool.protect", "tool.unlock" }),
-            ("menu.window", new[] { "home", "nextTab", "previousTab", "-", ">tabs", "-", "modeAll", "modeEdit", "modeConvert", "modeSign", "-", "radial" }),
+            ("menu.window", new[] { "home", "nextTab", "previousTab", "-", ">tabs", "-", "modeAll", "modeEdit", "modeConvert", "modeSign", "modeComment", "-", "radial" }),
             ("menu.help", new[] { "shortcuts", "-", "updates", "about" }),
         };
 

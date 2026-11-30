@@ -123,5 +123,8 @@ namespace DockPDF
 
         /// <summary>Il pannello degli strumenti a sinistra è aperto.</summary>
         public bool ToolsPanelOpen { get; set; } = true;
+
+        /// <summary>Il nome scritto sui commenti; vuoto = il nome dell'utente di Windows.</summary>
+        public string CommentAuthor { get; set; } = "";
     }
 }

@@ -34,6 +34,18 @@ namespace DockPDF.Views
         Image,
         Signature,
         DigitalSignature,
+
+        // commenti (annotazioni del PDF); anche Evidenzia e Penna sono commenti
+        Note,
+        TextBox,
+        Underline,
+        StrikeOut,
+        Squiggly,
+        Stamp,
+        CommentRectangle,
+        CommentEllipse,
+        CommentLine,
+        CommentArrow,
     }
 
     /// <summary>Disegno delle modifiche con Avalonia, uguale (a meno dei dettagli dei caratteri) a quello nel PDF.</summary>
@@ -383,6 +395,8 @@ namespace DockPDF.Views
         private int _textFrom = -1;
         private Point _lastText;
         private PdfLink? _linkPressed;
+        private PdfComment? _dragComment;
+        private bool _markupArea;
 
         private PdfLink? LinkAt(Point p)
         {
@@ -449,6 +463,19 @@ namespace DockPDF.Views
                     if (items[i].Page == _page.Index && i != _editor.EditingIndex && (items[i] is TextReplacement) == replacements)
                         EditDrawing.Draw(dc, items[i], Z);
 
+            // commenti nuovi o cambiati (gli altri li disegna il PDF) e quello selezionato
+            foreach (var c in _editor.Comments)
+                if (c.Page == _page.Index && c.Id != _editor.EditingCommentId && _editor.DrawsComment(c))
+                    CommentDrawing.Draw(dc, c, Z);
+            if (_editor.SelectedComment is { } selected && selected.Page == _page.Index && selected.Id != _editor.EditingCommentId)
+            {
+                var r = EditDrawing.Scale(CommentDrawing.Bounds(selected), Z).Inflate(3);
+                var accent = new SolidColorBrush(AppInfo.Accent);
+                dc.DrawRectangle(null, new Pen(accent, 1.2, new DashStyle(new double[] { 4, 2 }, 0)), r);
+                if (selected.CanResize)
+                    dc.DrawRectangle(Brushes.White, new Pen(accent, 1.5), new Rect(r.Right - Handle / 2, r.Bottom - Handle / 2, Handle, Handle));
+            }
+
             // blocchi di testo modificabili
             if (_editor.ActiveTool == EditTool.EditText)
             {
@@ -486,9 +513,22 @@ namespace DockPDF.Views
                 var style = _editor.Style;
                 switch (_editor.ActiveTool)
                 {
-                    case EditTool.Highlight:
-                        dc.DrawRectangle(new SolidColorBrush(Color.FromArgb(128, 255, 225, 77)), null, new Rect(s, _current).Normalize());
+                    case EditTool.Highlight when _markupArea:
+                        dc.DrawRectangle(EditDrawing.Brush(style.Highlight), null, new Rect(s, _current).Normalize());
                         break;
+                    case EditTool.Stamp:
+                    case EditTool.TextBox:
+                        dc.DrawRectangle(null, new Pen(accent, 1.2, new DashStyle(new double[] { 4, 2 }, 0)), new Rect(s, _current).Normalize());
+                        break;
+                    case EditTool.CommentRectangle:
+                        dc.DrawRectangle(null, new Pen(EditDrawing.Brush(style.Color), style.StrokeWidth * Z), new Rect(s, _current).Normalize());
+                        break;
+                    case EditTool.CommentEllipse:
+                    {
+                        var r = new Rect(s, _current).Normalize();
+                        dc.DrawEllipse(null, new Pen(EditDrawing.Brush(style.Color), style.StrokeWidth * Z), r.Center, r.Width / 2, r.Height / 2);
+                        break;
+                    }
                     case EditTool.Whiteout:
                         dc.DrawRectangle(Brushes.White, new Pen(Brushes.LightGray, 1), new Rect(s, _current).Normalize());
                         break;
@@ -506,6 +546,8 @@ namespace DockPDF.Views
                     }
                     case EditTool.Line:
                     case EditTool.Arrow:
+                    case EditTool.CommentLine:
+                    case EditTool.CommentArrow:
                         dc.DrawLine(new Pen(EditDrawing.Brush(style.Color), style.StrokeWidth * Z, lineCap: PenLineCap.Round), s, _current);
                         break;
                     case EditTool.Pen when _ink != null:
@@ -530,6 +572,28 @@ namespace DockPDF.Views
                 if (r.Contains(p)) return i;
             }
             return -1;
+        }
+
+        private PdfComment? HitComment(Point p)
+        {
+            if (_editor.CommentsHidden) return null;
+            var pp = ToPage(p);
+            double tol = 4 / Z;
+            // prima quello selezionato, poi dall'ultimo (sopra) al primo
+            if (_editor.SelectedComment is { } sel && sel.Page == _page.Index && CommentDrawing.Hit(sel, pp, tol)) return sel;
+            for (int i = _editor.Comments.Count - 1; i >= 0; i--)
+            {
+                var c = _editor.Comments[i];
+                if (c.Page == _page.Index && CommentDrawing.Hit(c, pp, tol)) return c;
+            }
+            return null;
+        }
+
+        private bool OnCommentHandle(Point p)
+        {
+            if (_editor.SelectedComment is not { CanResize: true } c || c.Page != _page.Index) return false;
+            var r = EditDrawing.Scale(CommentDrawing.Bounds(c), Z).Inflate(3);
+            return new Rect(r.Right - Handle, r.Bottom - Handle, Handle * 2, Handle * 2).Contains(p);
         }
 
         private bool OnHandle(Point p)
@@ -565,6 +629,12 @@ namespace DockPDF.Views
             {
                 case EditTool.Select:
                 {
+                    if (OnCommentHandle(p))
+                    {
+                        _dragComment = _editor.SelectedComment;
+                        _resizing = true;
+                        return;
+                    }
                     if (OnHandle(p))
                     {
                         _dragItem = _editor.SelectedIndex!.Value;
@@ -573,7 +643,23 @@ namespace DockPDF.Views
                         return;
                     }
                     int hit = HitItem(p);
+                    var comment = hit < 0 ? HitComment(p) : null;
                     _editor.Select(hit >= 0 ? hit : null);
+                    _editor.SelectComment(comment?.Id);
+                    if (comment != null)
+                    {
+                        _editor.ClearSelection();
+                        if (e.ClickCount >= 2)
+                        {
+                            _start = null;
+                            if (comment.Kind == CommentKind.FreeText) _editor.EditCommentText(comment.Id, _page);
+                            else _editor.OpenComment(comment.Id);
+                            return;
+                        }
+                        if (!comment.IsTextMarkup) _dragComment = comment;
+                        else _start = null;
+                        break;
+                    }
                     if (hit >= 0)
                     {
                         if (e.ClickCount >= 2 && _editor.Items[hit] is TextItem or TextReplacement)
@@ -626,6 +712,16 @@ namespace DockPDF.Views
                 case EditTool.Pen:
                     _ink = new List<Point> { p };
                     break;
+                case EditTool.Highlight:
+                case EditTool.Underline:
+                case EditTool.StrikeOut:
+                case EditTool.Squiggly:
+                    // sul testo si seleziona il testo; fuori dal testo l'evidenziatore segna un riquadro
+                    _editor.ClearSelection();
+                    _textFrom = _editor.Document.CharAt(_page.Index, ToPage(p), 4);
+                    _markupArea = _textFrom < 0 && _editor.ActiveTool == EditTool.Highlight;
+                    if (_textFrom < 0 && !_markupArea) _start = null;
+                    break;
             }
             InvalidateVisual();
         }
@@ -648,14 +744,25 @@ namespace DockPDF.Views
             if (_start == null)
             {
                 Cursor = _editor.ActiveTool == EditTool.Select
-                    ? OnHandle(p) ? new Cursor(StandardCursorType.BottomRightCorner)
+                    ? OnHandle(p) || OnCommentHandle(p) ? new Cursor(StandardCursorType.BottomRightCorner)
                     : HitItem(p) >= 0 ? new Cursor(StandardCursorType.SizeAll)
+                    : HitComment(p) is { } hover ? new Cursor(hover.IsTextMarkup ? StandardCursorType.Hand : StandardCursorType.SizeAll)
                     : LinkAt(p) != null ? new Cursor(StandardCursorType.Hand) : Cursor.Default
                     : _editor.ActiveTool == EditTool.Text || _editor.ActiveTool == EditTool.EditText ? new Cursor(StandardCursorType.Ibeam)
+                    : EditorWorkspace.IsMarkupTool(_editor.ActiveTool) && _editor.Document.CharAt(_page.Index, ToPage(p), 4) >= 0 ? new Cursor(StandardCursorType.Ibeam)
                     : new Cursor(StandardCursorType.Cross);
                 return;
             }
             _current = new Point(Math.Clamp(p.X, 0, Bounds.Width), Math.Clamp(p.Y, 0, Bounds.Height));
+            if (_dragComment is { } dragged)
+            {
+                double dx = (_current.X - _start.Value.X) / Z, dy = (_current.Y - _start.Value.Y) / Z;
+                var b = dragged.Box;
+                _editor.ReplaceCommentLive(_resizing
+                    ? dragged with { Box = b with { Width = Math.Max(16, b.Width + dx), Height = Math.Max(10, b.Height + dy) } }
+                    : dragged.Moved(dx, dy));
+                return;
+            }
             if (_dragItem >= 0 && _original != null)
             {
                 double dx = (_current.X - _start.Value.X) / Z, dy = (_current.Y - _start.Value.Y) / Z;
@@ -675,7 +782,7 @@ namespace DockPDF.Views
             {
                 _ink.Add(_current);
             }
-            else if (_textFrom >= 0 && _editor.ActiveTool == EditTool.Select)
+            else if (_textFrom >= 0 && (_editor.ActiveTool == EditTool.Select || EditorWorkspace.IsMarkupTool(_editor.ActiveTool)))
             {
                 Cursor = new Cursor(StandardCursorType.Ibeam);
                 if (Math.Abs(_current.X - _lastText.X) + Math.Abs(_current.Y - _lastText.Y) >= 2)
@@ -697,6 +804,29 @@ namespace DockPDF.Views
                 _pan = null;
                 _start = null;
                 e.Pointer.Capture(null);
+                return;
+            }
+            if (_dragComment is { } dragStart)
+            {
+                _dragComment = null;
+                _resizing = false;
+                _start = null;
+                e.Pointer.Capture(null);
+                if (_editor.Comments.FirstOrDefault(c => c.Id == dragStart.Id) is { } now && !Equals(now, dragStart))
+                {
+                    if (now.Kind == CommentKind.FreeText && now.Box.Width != dragStart.Box.Width) _editor.ReplaceCommentLive(now with { Box = EditorWorkspace.FitFreeText(now) });
+                    _editor.CommitCommentLive(dragStart);
+                }
+                InvalidateVisual();
+                return;
+            }
+            if (EditorWorkspace.IsMarkupTool(_editor.ActiveTool) && !_markupArea && _start != null)
+            {
+                _start = null;
+                e.Pointer.Capture(null);
+                _textFrom = -1;
+                _editor.MarkSelection(_editor.ActiveTool);
+                InvalidateVisual();
                 return;
             }
             if (_editor.ActiveTool == EditTool.Select && _start is { } down && _dragItem < 0)
@@ -737,8 +867,16 @@ namespace DockPDF.Views
 
             switch (_editor.ActiveTool)
             {
-                case EditTool.Highlight when !tiny:
-                    _editor.Add(ShapeItem.Highlight(page, box, style.Highlight));
+                case EditTool.Highlight:
+                case EditTool.Note:
+                case EditTool.TextBox:
+                case EditTool.Stamp:
+                case EditTool.CommentRectangle:
+                case EditTool.CommentEllipse:
+                case EditTool.CommentLine:
+                case EditTool.CommentArrow:
+                    _editor.PlaceComment(page, a, b, null, _page);
+                    _markupArea = false;
                     break;
                 case EditTool.Whiteout when !tiny:
                     _editor.Add(ShapeItem.Whiteout(page, box));
@@ -754,7 +892,7 @@ namespace DockPDF.Views
                     _editor.Add(new LineItem(page, a, b, style.Color, style.StrokeWidth, _editor.ActiveTool == EditTool.Arrow));
                     break;
                 case EditTool.Pen when _ink is { Count: > 0 }:
-                    _editor.Add(new InkItem(page, new[] { (IReadOnlyList<PagePoint>)Simplify(_ink).Select(ToPage).ToList() }, style.Color, style.StrokeWidth), select: false);
+                    _editor.PlaceComment(page, a, b, Simplify(_ink).Select(ToPage).ToList(), _page);
                     break;
                 case EditTool.Image:
                 case EditTool.Signature:

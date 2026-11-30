@@ -23,6 +23,12 @@ namespace DockPDF.Engine
             using var document = PdfReader.Open(new MemoryStream(bytes), PdfDocumentOpenMode.Modify);
             document.Info.Creator = string.IsNullOrEmpty(document.Info.Creator) ? "DockPDF" : document.Info.Creator;
             if (edits.Fields.Count > 0) PdfForms.Fill(document, edits.Fields);
+            if (edits.CommentsChanged)
+            {
+                using var view = PdfFile.Open(bytes, "documento");
+                var geometry = Enumerable.Range(0, view.PageCount).Select(view.Geometry).ToList();
+                PdfComments.Apply(document, geometry, edits.OriginalComments, edits.Comments);
+            }
             if (sign != null)
             {
                 DigitalSigning.Prepare(document, sign, bytes);

@@ -412,9 +412,10 @@ namespace DockPDF.Views
         public void OpenTool(PdfTool tool, IReadOnlyList<string>? files = null)
         {
             if (!Tools.IsReady(tool)) return;
-            if (tool is PdfTool.Edit or PdfTool.Sign)
+            if (tool is PdfTool.Edit or PdfTool.Sign or PdfTool.Comment)
             {
-                SetMode(tool == PdfTool.Edit ? ToolMode.Edit : ToolMode.Sign);
+                SetMode(tool switch { PdfTool.Edit => ToolMode.Edit, PdfTool.Comment => ToolMode.Comment, _ => ToolMode.Sign });
+                if (tool == PdfTool.Comment && ActiveDocument is { } current && current.Editor.HasDocument) current.ShowPanel(SidePanel.Comments, toggle: false);
                 var pdfs = files?.Where(Pick.IsPdf).ToList() ?? new List<string>();
                 if (pdfs.Count > 0)
                 {
@@ -469,7 +470,7 @@ namespace DockPDF.Views
             if (!_toolsPanel.IsVisible && !_readMode) ToggleToolsPanel();
             if (ActiveEditor is { } editor)
             {
-                editor.Editing = mode is ToolMode.Edit or ToolMode.Sign || editor.ActiveTool is not (EditTool.Select or EditTool.Hand);
+                editor.Editing = mode is ToolMode.Edit or ToolMode.Sign or ToolMode.Comment || editor.ActiveTool is not (EditTool.Select or EditTool.Hand);
             }
             _toolsPanel.Rebuild(mode, _active?.Document);
         }

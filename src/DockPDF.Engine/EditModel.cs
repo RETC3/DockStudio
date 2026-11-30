@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace DockPDF.Engine
 {
@@ -140,6 +141,12 @@ namespace DockPDF.Engine
         /// <summary>Valori dei campi del modulo per nome completo; per le caselle "true"/"false", per i pulsanti d'opzione lo stato scelto.</summary>
         public Dictionary<string, string> Fields { get; } = new(StringComparer.Ordinal);
 
-        public bool IsEmpty => Items.Count == 0 && Fields.Count == 0;
+        /// <summary>I commenti letti dal file e quelli come sono ora (vedi <see cref="PdfComments"/>).</summary>
+        public IReadOnlyList<PdfComment> OriginalComments { get; set; } = Array.Empty<PdfComment>();
+        public IReadOnlyList<PdfComment> Comments { get; set; } = Array.Empty<PdfComment>();
+
+        public bool CommentsChanged => !Comments.SequenceEqual(OriginalComments);
+
+        public bool IsEmpty => Items.Count == 0 && Fields.Count == 0 && !CommentsChanged;
     }
 }

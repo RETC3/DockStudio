@@ -160,6 +160,14 @@ namespace DockPDF.Engine
         [DllImport(Lib)] public static extern IntPtr FPDFLink_GetDest(IntPtr document, IntPtr link);
         [DllImport(Lib)] public static extern IntPtr FPDFLink_GetAction(IntPtr link);
 
+        // Annotazioni (per nascondere quelle che si stanno modificando)
+        public const int FPDF_ANNOT_FLAG_HIDDEN = 2;
+        [DllImport(Lib)] public static extern int FPDFPage_GetAnnotCount(IntPtr page);
+        [DllImport(Lib)] public static extern IntPtr FPDFPage_GetAnnot(IntPtr page, int index);
+        [DllImport(Lib)] public static extern void FPDFPage_CloseAnnot(IntPtr annot);
+        [DllImport(Lib)] public static extern int FPDFAnnot_GetFlags(IntPtr annot);
+        [DllImport(Lib)] public static extern int FPDFAnnot_SetFlags(IntPtr annot, int flags);
+
         // Allegati, proprietà, etichette delle pagine
         [DllImport(Lib)] public static extern int FPDFDoc_GetAttachmentCount(IntPtr document);
         [DllImport(Lib)] public static extern IntPtr FPDFDoc_GetAttachment(IntPtr document, int index);

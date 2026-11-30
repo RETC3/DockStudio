@@ -46,7 +46,7 @@ namespace DockPDF.Views
     /// evidenziare, coprire, disegnare, aggiungere immagini e firme, compilare i moduli e firmare digitalmente.
     /// Le modifiche restano separate (spostabili, annullabili) finché non si salva.
     /// </summary>
-    public sealed class EditorWorkspace : Workspace
+    public sealed partial class EditorWorkspace : Workspace
     {
         private static readonly Argb[] Swatches =
         {
@@ -98,7 +98,7 @@ namespace DockPDF.Views
         private HandSignature? _pendingSignature;
         private DigitalSignRequest? _digital;
 
-        private sealed record Snapshot(List<EditItem> Items, Dictionary<string, string> Fields, DigitalSignRequest? Digital);
+        private sealed record Snapshot(List<EditItem> Items, Dictionary<string, string> Fields, DigitalSignRequest? Digital, List<PdfComment> Comments);
 
         public EditorWorkspace(MainWindow main, PdfTool tool) : base(main, tool)
         {
@@ -290,7 +290,9 @@ namespace DockPDF.Views
         /// <summary>Nuovo stile: vale per le prossime modifiche e, se ce n'è una selezionata, anche per quella.</summary>
         private void ChangeStyle(EditStyle style)
         {
+            var before = Style;
             Style = style;
+            if (SelectedComment is { } comment) RestyleComment(comment, before, style);
             if (SelectedIndex is int i && i < _items.Count)
             {
                 var item = _items[i];
@@ -324,8 +326,18 @@ namespace DockPDF.Views
             CommitInlineEditor();
             if (tool != EditTool.Image) _pendingImage = null;
             if (tool != EditTool.Signature) _pendingSignature = null;
+            // un segno sul testo con del testo già selezionato: si applica subito
+            if (IsMarkupTool(tool) && Selection != null && MarkSelection(tool))
+            {
+                ViewChanged?.Invoke();
+                return;
+            }
             ActiveTool = tool;
-            if (tool != EditTool.Select) Select(null);
+            if (tool != EditTool.Select)
+            {
+                Select(null);
+                SelectComment(null);
+            }
             ClearSelection();
             SyncStyleBar();
             foreach (var page in Pages) page.InvalidateItems();
@@ -483,6 +495,7 @@ namespace DockPDF.Views
         public void Select(int? index)
         {
             SelectedIndex = index;
+            if (index != null && SelectedCommentId != null) SelectComment(null);
             if (index is int i && i < _items.Count)
             {
                 Style = _items[i] switch
@@ -529,12 +542,13 @@ namespace DockPDF.Views
         /// <summary>Elimina la modifica selezionata (se ce n'è una).</summary>
         public bool DeleteSelected()
         {
+            if (SelectedComment is { } c) { DeleteComment(c.Id); return true; }
             if (SelectedIndex is not int i || i >= _items.Count) return false;
             RemoveAt(i);
             return true;
         }
 
-        private void PushUndo() => _undo.Push(new Snapshot(_items.ToList(), new Dictionary<string, string>(_fieldValues), _digital));
+        private void PushUndo() => _undo.Push(new Snapshot(_items.ToList(), new Dictionary<string, string>(_fieldValues), _digital, _comments.ToList()));
 
         public bool CanUndo => _undo.Count > 0;
 
@@ -549,7 +563,11 @@ namespace DockPDF.Views
             _fieldValues.Clear();
             foreach (var (k, v) in s.Fields) _fieldValues[k] = v;
             _digital = s.Digital;
+            bool commentsChanged = !s.Comments.SequenceEqual(_comments);
+            _comments.Clear();
+            _comments.AddRange(s.Comments);
             SelectedIndex = null;
+            if (commentsChanged) CommentsUpdated();
             foreach (var page in Pages)
             {
                 page.InvalidateItems();
@@ -654,6 +672,7 @@ namespace DockPDF.Views
         /// <summary>Chiude l'editor in linea: un testo nuovo vuoto si elimina, il resto resta come scritto.</summary>
         public void CommitInlineEditor()
         {
+            CommitCommentEditor();
             if (_inline == null) return;
             var box = _inline;
             int index = _inlineIndex;
@@ -1203,6 +1222,7 @@ namespace DockPDF.Views
                 _fields = Array.Empty<FormField>(); // modulo non leggibile: si può comunque scrivere sopra
             }
             foreach (var f in _fields) _fieldOriginal[f.Name] = f.Value;
+            await LoadCommentsAsync(opened);
 
             _pagesPanel.Children.Clear();
             for (int i = 0; i < opened.PageCount; i++)
@@ -1229,7 +1249,7 @@ namespace DockPDF.Views
         /// <summary>True se il PDF ha già firme digitali: salvare sopra le invaliderebbe.</summary>
         public bool HasSignatures { get; private set; }
 
-        public bool HasChanges => _items.Count > 0 || ChangedFields().Count > 0 || _digital != null;
+        public bool HasChanges => _items.Count > 0 || ChangedFields().Count > 0 || _digital != null || CommentChanges > 0;
 
         private void ShowNotice(string? text, string? action = null, Action? onAction = null)
         {
@@ -1256,10 +1276,18 @@ namespace DockPDF.Views
             if (e.Source is TextBox or ComboBox) return; // un campo del modulo
             bool ctrl = e.KeyModifiers.HasFlag(KeyModifiers.Control);
             if (e.Key is Key.Delete or Key.Back && SelectedIndex is int i && i < _items.Count) { RemoveAt(i); e.Handled = true; }
-            else if (e.Key == Key.Escape && (ActiveTool != EditTool.Select || Selection != null || SelectedIndex != null))
+            else if (e.Key is Key.Delete or Key.Back && SelectedComment is { } sc) { DeleteComment(sc.Id); e.Handled = true; }
+            else if (e.Key is Key.Left or Key.Right or Key.Up or Key.Down && SelectedComment is { IsTextMarkup: false } mc)
+            {
+                double step = e.KeyModifiers.HasFlag(KeyModifiers.Shift) ? 10 : 1;
+                UpdateComment(mc.Moved(e.Key == Key.Left ? -step : e.Key == Key.Right ? step : 0, e.Key == Key.Up ? -step : e.Key == Key.Down ? step : 0));
+                e.Handled = true;
+            }
+            else if (e.Key == Key.Escape && (ActiveTool != EditTool.Select || Selection != null || SelectedIndex != null || SelectedCommentId != null))
             {
                 SetTool(EditTool.Select);
                 Select(null);
+                SelectComment(null);
                 e.Handled = true;
             }
             else if (e.Key == Key.C && ctrl && Selection != null) { _ = CopySelectionAsync(); e.Handled = true; }
@@ -1293,7 +1321,7 @@ namespace DockPDF.Views
         public string Summary()
         {
             if (_file == null) return "";
-            int changes = _items.Count + ChangedFields().Count;
+            int changes = _items.Count + ChangedFields().Count + CommentChanges;
             var parts = new List<string> { F("editor.summaryPages", _file.PageCount) };
             if (changes > 0) parts.Add(F("editor.summaryChanges", changes));
             if (_digital != null)
@@ -1307,6 +1335,8 @@ namespace DockPDF.Views
             var edits = new EditSet();
             edits.Items.AddRange(_items);
             foreach (var (k, v) in ChangedFields()) edits.Fields[k] = v;
+            edits.OriginalComments = _originalComments;
+            edits.Comments = _comments.ToList();
             return edits;
         }
 

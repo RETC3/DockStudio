@@ -19,6 +19,7 @@ namespace DockPDF
         Protect,
         Unlock,
         Ocr,
+        Comment,
     }
 
     /// <summary>Nome, descrizione e simbolo di ogni strumento.</summary>
@@ -67,6 +68,7 @@ namespace DockPDF
                 PdfTool.PdfToImages => "M13,21 H6 V3 H14 L18,7 V12 M14,3 V7 H18 M14,17 H22 M19,14 L22,17 L19,20",
                 PdfTool.Protect => "M6,11 H18 V21 H6 Z M8,11 V8 A4,4 0 0 1 16,8 V11 M12,15 V17",
                 PdfTool.Unlock => "M6,11 H18 V21 H6 Z M8,11 V8 A4,4 0 0 1 15.6,6.3 M12,15 V17",
+                PdfTool.Comment => "M4,5 H20 V16 H11 L7,20 V16 H4 Z M8,9 H16 M8,12 H13",
                 _ => "M4,8 V4 H8 M16,4 H20 V8 M20,16 V20 H16 M8,20 H4 V16 M8,9 H16 M12,9 V16",
             });
             Icons[tool] = g;

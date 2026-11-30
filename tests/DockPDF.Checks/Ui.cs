@@ -25,6 +25,7 @@ namespace DockPDF.Checks
             Section("Testi", CheckTexts);
             Section("Riga di comando", CheckStartOptions);
             Section("Lettore (motore)", () => CheckReaderEngine(work));
+            Section("Commenti (motore)", () => CheckCommentsEngine(work));
             Section("Finestre", () => CheckWindows(work));
         }
 
@@ -79,6 +80,7 @@ namespace DockPDF.Checks
                     Save(window, "home-" + suffix);
 
                     CheckReader(window, work, suffix);
+                    CheckCommentsUi(window, work, suffix);
 
                     // Unisci: due PDF, una pagina girata e una spostata
                     window.OpenTool(PdfTool.Merge);

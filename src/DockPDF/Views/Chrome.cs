@@ -68,6 +68,13 @@ namespace DockPDF.Views
         public const string Form = "M4,4 H20 V20 H4 Z M7,8 H17 M7,12 H11 M13,12 H17 M7,16 H17";
         public const string Eraser = "M5,15 L14,6 L19,11 L10,20 H5 Z M9,11 L14,16 M14,20 H20";
         public const string Open = "M3,7 V19 H17 M3,7 H9 L11,9 H17 V11 M6,19 L9,11 H22 L19,19";
+        public const string Eye = "M2,12 C5,6.5 8.5,5 12,5 C15.5,5 19,6.5 22,12 C19,17.5 15.5,19 12,19 C8.5,19 5,17.5 2,12 Z M12,9 A3,3 0 1 1 11.99,9 Z";
+        public const string Comment = "M4,5 H20 V16 H11 L7,20 V16 H4 Z M8,9 H16 M8,12 H13";
+        public const string Underline = "M7,4 V11 A5,5 0 0 0 17,11 V4 M5,20 H19";
+        public const string StrikeOut = "M16,6.5 C15,4.5 9,4 8.5,7.5 C8,11 16,10.5 16,15 C16,19 9,19.5 7.5,17 M4,12 H20";
+        public const string Squiggly = "M7,4 V10 A5,5 0 0 0 17,10 V4 M3,19 L6,17 L9,19 L12,17 L15,19 L18,17 L21,19";
+        public const string Stamp = "M9.5,4 H14.5 L13.5,11 H10.5 Z M5,11 H19 V16 H5 Z M5,20 H19";
+        public const string Filter = "M4,5 H20 L14,12.5 V19 L10,17 V12.5 Z";
         public const string Exit = "M15,4 H20 V20 H15 M10,8 L6,12 L10,16 M6,12 H16";
     }
 

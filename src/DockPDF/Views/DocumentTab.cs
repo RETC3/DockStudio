@@ -17,6 +17,7 @@ namespace DockPDF.Views
     public enum SidePanel
     {
         None,
+        Comments,
         Pages,
         Bookmarks,
         Attachments,
@@ -49,6 +50,7 @@ namespace DockPDF.Views
         private ThumbnailsPanel? _thumbs;
         private BookmarksPanel? _bookmarks;
         private AttachmentsPanel? _attachments;
+        private CommentsPanel? _comments;
         private SidePanel _panel = SidePanel.None;
         private bool _readMode;
         private bool _syncing;
@@ -77,6 +79,8 @@ namespace DockPDF.Views
             Editor.StateChanged += OnStateChanged;
             Editor.PageChanged += SyncPage;
             Editor.ViewChanged += SyncView;
+            Editor.CommentOpened += _ => { if (_panel != SidePanel.Comments) ShowPanel(SidePanel.Comments, toggle: false); };
+            Editor.CommentsChanged += () => { if (_panel == SidePanel.Comments) _sideTitle.Text = F("comments.title", Editor.Comments.Count); };
             SyncPage();
             SyncView();
         }
@@ -115,6 +119,7 @@ namespace DockPDF.Views
         /// <summary>Un documento con segnalibri li mostra subito (come fanno i lettori di PDF).</summary>
         private SidePanel? SuggestedPanel()
         {
+            if (Editor.Comments.Count > 0) return SidePanel.Comments;
             try { return Editor.Document.Bookmarks().Count > 0 ? SidePanel.Bookmarks : null; }
             catch (Exception) { return null; }
         }
@@ -133,6 +138,7 @@ namespace DockPDF.Views
             Tool(EditTool.Select, Icons.Select, T("quick.select"));
             Tool(EditTool.Hand, Icons.Hand, T("quick.hand"));
             column.Children.Add(Spacer());
+            Tool(EditTool.Note, Icons.Comment, T("editor.tool.noteTip"));
             Tool(EditTool.Highlight, Icons.Highlighter, T("editor.tool.highlightTip"));
             Tool(EditTool.Pen, Icons.Pen, T("editor.tool.penTip"));
             Tool(EditTool.Text, Icons.TextT, T("editor.tool.textTip"));
@@ -171,7 +177,7 @@ namespace DockPDF.Views
             _zoomButton.Content = $"{Editor.ZoomPercent:0}%";
             // la barra dello stile si vede mentre si usa uno strumento di modifica (o nella modalità Modifica)
             bool editingTool = Editor.ActiveTool is not (EditTool.Select or EditTool.Hand);
-            Editor.Editing = editingTool || _main.Mode == ToolMode.Edit || _main.Mode == ToolMode.Sign;
+            Editor.Editing = editingTool || _main.Mode is ToolMode.Edit or ToolMode.Sign or ToolMode.Comment;
             _syncing = false;
             _main.ToolsPanelChanged(this);
         }
@@ -277,6 +283,11 @@ namespace DockPDF.Views
             foreach (var (p, b) in _railButtons) b.IsChecked = p == panel;
             switch (panel)
             {
+                case SidePanel.Comments:
+                    _comments ??= new CommentsPanel(Editor);
+                    _sideTitle.Text = F("comments.title", Editor.Comments.Count);
+                    _sideHost.Content = _comments;
+                    break;
                 case SidePanel.Pages:
                     _thumbs ??= new ThumbnailsPanel(Editor);
                     _sideTitle.Text = F("reader.pagesTitle", Editor.PageCount);
@@ -311,6 +322,7 @@ namespace DockPDF.Views
                 _railButtons[panel] = b;
                 top.Children.Add(b);
             }
+            Panel(SidePanel.Comments, Icons.Comment, T("comments.panel") + "  (Ctrl+M)");
             Panel(SidePanel.Pages, Icons.Pages, T("reader.pages"));
             Panel(SidePanel.Bookmarks, Icons.Bookmark, T("reader.bookmarks"));
             Panel(SidePanel.Attachments, Icons.Attachment, T("reader.attachments"));
