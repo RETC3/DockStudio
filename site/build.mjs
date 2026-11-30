@@ -188,7 +188,7 @@ function home() {
     .replace('<!--APPS-->', apps.map(cardApp).join('\n'))
     .replace('<!--RIUNIONI-->', sezioneRiunioni({
       kicker: '<div class="kicker mono"><b>01</b> In primo piano · ScreenLove</div>',
-      azioni: `<a class="btn btn-primary" href="https://screenlove.it/#scarica"><svg><use href="#i-download"/></svg>Scarica ScreenLove</a>
+      azioni: `<a class="btn btn-primary" href="/dockstudio/#scarica"><svg><use href="#i-download"/></svg>Scarica DockStudio</a>
           <a class="btn btn-ghost" href="/screenlove/#riunioni">Come funziona</a>`,
     }));
 }
