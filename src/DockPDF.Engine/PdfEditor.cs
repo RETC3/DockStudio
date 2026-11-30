@@ -14,20 +14,26 @@ namespace DockPDF.Engine
     /// </summary>
     public static class PdfEditor
     {
-        public static void Apply(string path, string? password, EditSet edits, string output, DigitalSignRequest? sign = null)
+        public static void Apply(string path, string? password, EditSet edits, string output, DigitalSignRequest? sign = null) =>
+            Apply(Load(path, password), edits, output, sign);
+
+        /// <summary>Come sopra, partendo dai byte del PDF (senza protezione): per la copia di lavoro in memoria.</summary>
+        public static void Apply(byte[] source, EditSet edits, string output, DigitalSignRequest? sign = null)
         {
             PdfFonts.Install();
-            byte[] bytes = Load(path, password);
-            bytes = Rewrite(bytes, edits);
+            byte[] bytes = Rewrite(source, edits);
 
             using var document = PdfReader.Open(new MemoryStream(bytes), PdfDocumentOpenMode.Modify);
             document.Info.Creator = string.IsNullOrEmpty(document.Info.Creator) ? "DockPDF" : document.Info.Creator;
             if (edits.Fields.Count > 0) PdfForms.Fill(document, edits.Fields);
-            if (edits.CommentsChanged)
+            if (edits.CommentsChanged || edits.LinksChanged)
             {
                 using var view = PdfFile.Open(bytes, "documento");
                 var geometry = Enumerable.Range(0, view.PageCount).Select(view.Geometry).ToList();
-                PdfComments.Apply(document, geometry, edits.OriginalComments, edits.Comments);
+                // i link si trovano prima che i commenti cambino l'elenco delle annotazioni
+                var links = edits.LinksChanged ? PdfLinks.Prepare(document, geometry, edits.OriginalLinks, edits.Links) : null;
+                if (edits.CommentsChanged) PdfComments.Apply(document, geometry, edits.OriginalComments, edits.Comments);
+                links?.Invoke();
             }
             if (sign != null)
             {
@@ -48,8 +54,24 @@ namespace DockPDF.Engine
             PdfSources.SaveSafely(document, output);
         }
 
+        /// <summary>Applica le modifiche e restituisce il PDF risultante in memoria.</summary>
+        public static byte[] ApplyToBytes(byte[] source, EditSet edits)
+        {
+            if (edits.IsEmpty) return source;
+            var temp = Path.Combine(Path.GetTempPath(), "dockpdf-" + Guid.NewGuid().ToString("N") + ".pdf");
+            try
+            {
+                Apply(source, edits, temp);
+                return File.ReadAllBytes(temp);
+            }
+            finally
+            {
+                try { File.Delete(temp); } catch (IOException) { /* resta nella cartella temporanea */ }
+            }
+        }
+
         /// <summary>I byte del PDF senza protezione (serve la password se è protetto).</summary>
-        private static byte[] Load(string path, string? password)
+        public static byte[] Load(string path, string? password)
         {
             using var file = PdfFile.Open(path, password);
             if (!file.IsEncrypted) return File.ReadAllBytes(path);
@@ -62,11 +84,12 @@ namespace DockPDF.Engine
         private static byte[] Rewrite(byte[] bytes, EditSet edits)
         {
             var hidden = edits.Items.OfType<HiddenTextItem>().ToList();
-            var drawn = edits.Items.Where(i => i is not HiddenTextItem && (i is not TextReplacement || ((TextReplacement)i).NewText.Length > 0)).ToList();
+            var images = edits.Items.OfType<ImageChange>().ToList();
+            var drawn = edits.Items.Where(i => i is not (HiddenTextItem or ImageChange) && (i is not TextReplacement || ((TextReplacement)i).NewText.Length > 0)).ToList();
             var remove = edits.Items.OfType<TextReplacement>()
                 .GroupBy(r => r.Page)
                 .ToDictionary(g => g.Key, g => (IReadOnlyCollection<int>)g.SelectMany(r => r.Block.Objects).ToList());
-            if (drawn.Count == 0 && remove.Count == 0 && hidden.Count == 0) return bytes;
+            if (drawn.Count == 0 && remove.Count == 0 && hidden.Count == 0 && images.Count == 0) return bytes;
 
             using var file = PdfFile.Open(bytes, "documento");
             var pages = drawn.Select(i => i.Page).Distinct().OrderBy(p => p).ToList();
@@ -94,7 +117,7 @@ namespace DockPDF.Engine
                 layer.Save(ms, false);
                 overlay = ms.ToArray();
             }
-            return file.Rewrite(remove, overlay, map, hidden);
+            return file.Rewrite(remove, overlay, map, hidden, images);
         }
 
         // ---- Disegno delle aggiunte -----------------------------------------------------------------------
@@ -125,10 +148,10 @@ namespace DockPDF.Engine
                     var block = r.Block;
                     var font = Font(block.Family, block.Size, block.Bold, block.Italic);
                     var brush = new XSolidBrush(Color(block.Color));
-                    double y = block.Baseline;
+                    double y = block.Baseline + r.Dy;
                     foreach (var line in r.NewText.Replace("\r", "").Split('\n'))
                     {
-                        gfx.DrawString(line, font, brush, block.Box.X, y, XStringFormats.BaseLineLeft);
+                        gfx.DrawString(line, font, brush, block.Box.X + r.Dx, y, XStringFormats.BaseLineLeft);
                         y += block.Size * 1.2;
                     }
                     break;

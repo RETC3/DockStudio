@@ -6,6 +6,7 @@ using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Layout;
 using Avalonia.Media;
+using DockPDF.Engine;
 using static DockPDF.Text;
 
 namespace DockPDF.Views
@@ -97,6 +98,16 @@ namespace DockPDF.Views
                     AddEditTool(editor!, EditTool.Image, Icons.Image, "editor.tool.image");
                     AddEditTool(editor!, EditTool.Highlight, Icons.Highlighter, "editor.tool.highlight");
                     AddEditTool(editor!, EditTool.Whiteout, Icons.Whiteout, "editor.tool.whiteout");
+                    Add(Chrome.ListButton(Icons.Replace, T("replace.title") + "…", () => _ = editor!.AskReplaceAsync(), null, T("replace.tip")));
+                    Add(Chrome.Section(T("tools.links")));
+                    AddEditTool(editor!, EditTool.Link, Icons.Link, "editor.tool.link");
+                    Add(Chrome.ListButton(Icons.LinkWeb, T("links.fromUrls"), () => _ = editor!.CreateLinksFromUrlsAsync(), null, T("links.fromUrlsTip")));
+                    Add(Chrome.ListButton(Icons.Unlink, T("links.removeAll"), () => editor!.RemoveAllLinks(), null, T("links.removeAllTip")));
+                    Add(Chrome.Section(T("tools.pageDesign")));
+                    AddMark(editor!, MarkKind.HeaderFooter, Icons.HeaderFooter);
+                    AddMark(editor!, MarkKind.Watermark, Icons.Watermark);
+                    AddMark(editor!, MarkKind.Background, Icons.Background);
+                    AddEditTool(editor!, EditTool.Crop, Icons.Crop, "editor.tool.crop");
                     Add(Chrome.Section(T("tools.draw")));
                     AddEditTool(editor!, EditTool.Rectangle, Icons.Rectangle, "editor.tool.rectangle");
                     AddEditTool(editor!, EditTool.Ellipse, Icons.Ellipse, "editor.tool.ellipse");
@@ -218,6 +229,16 @@ namespace DockPDF.Views
                 button.Background = Chrome.AccentTint(36);
                 button.FontWeight = FontWeight.SemiBold;
             }
+            Add(button);
+        }
+
+        /// <summary>Intestazione, filigrana o sfondo: con il triangolino se il documento ne ha già (Aggiorna, Rimuovi).</summary>
+        private void AddMark(EditorWorkspace editor, MarkKind kind, string icon)
+        {
+            string key = EditorWorkspace.MarkKey(kind);
+            bool present = editor.Marks.ContainsKey(kind);
+            Button? button = null;
+            button = Chrome.ListButton(icon, T("marks.tool." + key) + (present ? " ▾" : "…"), () => editor.ShowMarkMenu(kind, button), null, T("marks.tip." + key));
             Add(button);
         }
 

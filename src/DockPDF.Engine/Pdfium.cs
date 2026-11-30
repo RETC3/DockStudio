@@ -113,6 +113,30 @@ namespace DockPDF.Engine
         [DllImport(Lib)] public static extern IntPtr FPDF_NewFormObjectFromXObject(IntPtr xobject);
         [DllImport(Lib)] public static extern void FPDFPageObj_Transform(IntPtr obj, double a, double b, double c, double d, double e, double f);
         [DllImport(Lib)] public static extern void FPDFPage_InsertObject(IntPtr page, IntPtr obj);
+        [DllImport(Lib)] public static extern int FPDFPage_InsertObjectAtIndex(IntPtr page, IntPtr obj, nuint index);
+
+        // Immagini già nella pagina e ritaglio
+        public const int FPDF_PAGEOBJ_IMAGE = 3;
+        public const int FPDF_PAGEOBJ_FORM = 5;
+        [DllImport(Lib)] public static extern int FPDFPageObj_SetMatrix(IntPtr obj, FsMatrix* matrix);
+        [DllImport(Lib)] public static extern void FPDFPageObj_TransformClipPath(IntPtr obj, double a, double b, double c, double d, double e, double f);
+        [DllImport(Lib)] public static extern IntPtr FPDFImageObj_GetBitmap(IntPtr obj);
+        [DllImport(Lib)] public static extern IntPtr FPDFImageObj_GetRenderedBitmap(IntPtr document, IntPtr page, IntPtr obj);
+        [DllImport(Lib)] public static extern int FPDFImageObj_SetBitmap(IntPtr* pages, int count, IntPtr obj, IntPtr bitmap);
+        [DllImport(Lib)] public static extern int FPDFBitmap_GetFormat(IntPtr bitmap);
+        [DllImport(Lib)] public static extern void* FPDFBitmap_GetBuffer(IntPtr bitmap);
+        [DllImport(Lib)] public static extern int FPDFBitmap_GetWidth(IntPtr bitmap);
+        [DllImport(Lib)] public static extern int FPDFBitmap_GetHeight(IntPtr bitmap);
+        [DllImport(Lib)] public static extern int FPDFBitmap_GetStride(IntPtr bitmap);
+        [DllImport(Lib)] public static extern void FPDFPage_SetCropBox(IntPtr page, float left, float bottom, float right, float top);
+
+        // Contenuto marcato (/Artifact … BDC): intestazioni, filigrane e sfondi
+        [DllImport(Lib, CharSet = CharSet.Ansi)] public static extern IntPtr FPDFPageObj_AddMark(IntPtr obj, [MarshalAs(UnmanagedType.LPStr)] string name);
+        [DllImport(Lib)] public static extern int FPDFPageObj_CountMarks(IntPtr obj);
+        [DllImport(Lib)] public static extern IntPtr FPDFPageObj_GetMark(IntPtr obj, CULong index);
+        [DllImport(Lib)] public static extern int FPDFPageObjMark_GetName(IntPtr mark, ushort* buffer, CULong length, CULong* outLength);
+        [DllImport(Lib, CharSet = CharSet.Ansi)] public static extern int FPDFPageObjMark_GetParamStringValue(IntPtr mark, [MarshalAs(UnmanagedType.LPStr)] string key, ushort* buffer, CULong length, CULong* outLength);
+        [DllImport(Lib, CharSet = CharSet.Ansi)] public static extern int FPDFPageObjMark_SetStringParam(IntPtr document, IntPtr obj, IntPtr mark, [MarshalAs(UnmanagedType.LPStr)] string key, [MarshalAs(UnmanagedType.LPStr)] string value);
 
         // Firme digitali già presenti
         [DllImport(Lib)] public static extern int FPDF_GetSignatureCount(IntPtr document);

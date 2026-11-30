@@ -63,7 +63,7 @@ namespace DockPDF.Views
         private readonly List<EditItem> _items = new();
         private readonly Stack<Snapshot> _undo = new();
         private readonly Dictionary<int, IReadOnlyList<PdfTextBlock>> _blocks = new();
-        private readonly Dictionary<int, IReadOnlyList<PdfLink>> _links = new();
+        private readonly Dictionary<int, IReadOnlyList<PdfPageImage>> _images = new();
         private readonly Dictionary<string, string> _fieldValues = new(StringComparer.Ordinal);
         private readonly Dictionary<string, string> _fieldOriginal = new(StringComparer.Ordinal);
         private IReadOnlyList<FormField> _fields = Array.Empty<FormField>();
@@ -76,6 +76,7 @@ namespace DockPDF.Views
         private readonly ComboBox _family = new() { Width = 170 };
         private readonly ToggleButton _bold = new() { Content = "G", FontWeight = FontWeight.Bold, Padding = new Thickness(10, 5) };
         private readonly ToggleButton _italic = new() { Content = "C", FontStyle = FontStyle.Italic, Padding = new Thickness(10, 5) };
+        private readonly StackPanel _imageBar = new() { Orientation = Orientation.Horizontal, Spacing = 6, IsVisible = false };
         private readonly Border _notice = new() { IsVisible = false, Padding = new Thickness(12, 8), CornerRadius = new CornerRadius(8), Margin = new Thickness(12, 8, 12, 0) };
         private readonly TextBlock _noticeText = new() { TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center };
         private readonly Button _noticeAction = new() { IsVisible = false };
@@ -98,7 +99,8 @@ namespace DockPDF.Views
         private HandSignature? _pendingSignature;
         private DigitalSignRequest? _digital;
 
-        private sealed record Snapshot(List<EditItem> Items, Dictionary<string, string> Fields, DigitalSignRequest? Digital, List<PdfComment> Comments);
+        private sealed record Snapshot(List<EditItem> Items, Dictionary<string, string> Fields, DigitalSignRequest? Digital, List<PdfComment> Comments,
+            List<EditableLink> Links, byte[]? Working);
 
         public EditorWorkspace(MainWindow main, PdfTool tool) : base(main, tool)
         {
@@ -200,16 +202,22 @@ namespace DockPDF.Views
             return blocks.Where(b => !replaced.Contains(b)).ToList();
         }
 
-        public IReadOnlyList<PdfLink> LinksOf(int page)
+        /// <summary>I link della pagina come sono ora (anche quelli modificati e non ancora salvati).</summary>
+        public IReadOnlyList<PdfLink> LinksOf(int page) =>
+            _file == null ? Array.Empty<PdfLink>() : _links.Where(l => l.Page == page && l.HasTarget).Select(l => l.ToLink()).ToList();
+
+        /// <summary>Le immagini della pagina che si possono ancora modificare (quelle già cambiate sono modifiche).</summary>
+        public IReadOnlyList<PdfPageImage> ImagesOf(int page)
         {
-            if (_file == null) return Array.Empty<PdfLink>();
-            if (!_links.TryGetValue(page, out var links))
+            if (_file == null) return Array.Empty<PdfPageImage>();
+            if (!_images.TryGetValue(page, out var images))
             {
-                try { links = _file.File.Links(page); }
-                catch (Exception) { links = Array.Empty<PdfLink>(); }
-                _links[page] = links;
+                try { images = _file.File.PageImages(page); }
+                catch (Exception) { images = Array.Empty<PdfPageImage>(); }
+                _images[page] = images;
             }
-            return links;
+            var changed = _items.OfType<ImageChange>().Where(c => c.Page == page).Select(c => c.Image.Object).ToHashSet();
+            return images.Where(i => !changed.Contains(i.Object)).ToList();
         }
 
         // ---- Barra dello stile (mentre si modifica) -------------------------------------------------------
@@ -262,18 +270,27 @@ namespace DockPDF.Views
             _styleBar.Children.Add(_family);
             _styleBar.Children.Add(_bold);
             _styleBar.Children.Add(_italic);
+
+            // immagine già nella pagina scelta: sostituisci, salva, elimina
+            _imageBar.Children.Add(new TextBlock { Text = T("image.selected"), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 6, 0) });
+            _imageBar.Children.Add(Ui.Button(T("image.replace"), () => _ = ReplaceSelectedImageAsync()));
+            _imageBar.Children.Add(Ui.Button(T("image.save"), () => _ = SaveSelectedImageAsync()));
+            _imageBar.Children.Add(Ui.Button(T("image.delete"), DeleteSelectedImage));
+            _styleBar.Children.Add(_imageBar);
             foreach (var c in _styleBar.Children) c.VerticalAlignment = VerticalAlignment.Center;
             SyncStyleBar();
             return _styleBar;
         }
 
-        private bool IsTextTool => ActiveTool is EditTool.Text or EditTool.EditText
+        private bool IsTextTool => (ActiveTool is EditTool.Text or EditTool.EditText && !(SelectedIndex is int j && j < _items.Count && _items[j] is ImageChange))
                                    || (SelectedIndex is int i && i < _items.Count && _items[i] is TextItem or TextReplacement);
 
         /// <summary>Mostra nella barra lo stile dello strumento (o della modifica selezionata).</summary>
         private void SyncStyleBar()
         {
             _syncingStyle = true;
+            bool image = SelectedIndex is int si && si < _items.Count && _items[si] is ImageChange;
+            foreach (var c in _styleBar.Children) c.IsVisible = (c == _imageBar) == image;
             bool text = IsTextTool;
             var sizes = (text ? FontSizes : StrokeWidths).Select(v => v.ToString(System.Globalization.CultureInfo.InvariantCulture) + " pt").ToList();
             _size.ItemsSource = sizes;
@@ -281,7 +298,7 @@ namespace DockPDF.Views
             _size.SelectedItem = sizes.FirstOrDefault(s => s == current.ToString(System.Globalization.CultureInfo.InvariantCulture) + " pt");
             ToolTip.SetTip(_size, T(text ? "editor.fontSize" : "editor.strokeWidth"));
             _family.SelectedIndex = (int)Style.Family;
-            _family.IsVisible = _bold.IsVisible = _italic.IsVisible = text;
+            _family.IsVisible = _bold.IsVisible = _italic.IsVisible = text && !image;
             _bold.IsChecked = Style.Bold;
             _italic.IsChecked = Style.Italic;
             _syncingStyle = false;
@@ -338,6 +355,7 @@ namespace DockPDF.Views
                 Select(null);
                 SelectComment(null);
             }
+            if (tool != EditTool.Link) SelectLink(null);
             ClearSelection();
             SyncStyleBar();
             foreach (var page in Pages) page.InvalidateItems();
@@ -494,6 +512,13 @@ namespace DockPDF.Views
 
         public void Select(int? index)
         {
+            // le immagini scelte ma non cambiate non sono modifiche
+            if (SelectedIndex is int previous && previous != index && previous < _items.Count && IsNoOp(_items[previous]))
+            {
+                _items.RemoveAt(previous);
+                if (index > previous) index--;
+            }
+            if (index != null && SelectedLinkId != null) SelectLink(null);
             SelectedIndex = index;
             if (index != null && SelectedCommentId != null) SelectComment(null);
             if (index is int i && i < _items.Count)
@@ -543,12 +568,45 @@ namespace DockPDF.Views
         public bool DeleteSelected()
         {
             if (SelectedComment is { } c) { DeleteComment(c.Id); return true; }
+            if (SelectedLink is { } l) { DeleteLink(l.Id); return true; }
             if (SelectedIndex is not int i || i >= _items.Count) return false;
-            RemoveAt(i);
+            DeleteItem(i);
             return true;
         }
 
-        private void PushUndo() => _undo.Push(new Snapshot(_items.ToList(), new Dictionary<string, string>(_fieldValues), _digital, _comments.ToList()));
+        /// <summary>
+        /// Elimina la modifica: le immagini e il testo già nel PDF si tolgono davvero dalla pagina, le aggiunte
+        /// spariscono.
+        /// </summary>
+        private void DeleteItem(int index)
+        {
+            switch (_items[index])
+            {
+                case ImageChange image:
+                    PushUndo();
+                    _items[index] = image with { Deleted = true };
+                    SelectedIndex = null;
+                    InvalidatePage(image.Page);
+                    UpdateState();
+                    break;
+                case TextReplacement text when text.NewText.Length > 0:
+                    PushUndo();
+                    _items[index] = text with { NewText = "", Dx = 0, Dy = 0 };
+                    SelectedIndex = null;
+                    InvalidatePage(text.Page);
+                    UpdateState();
+                    break;
+                default:
+                    RemoveAt(index);
+                    break;
+            }
+        }
+
+        /// <summary>Modifiche che non cambiano niente: un'immagine scelta ma lasciata com'era.</summary>
+        internal static bool IsNoOp(EditItem item) => item is ImageChange { Deleted: false, Replacement: null, IsMoved: false };
+
+        private void PushUndo() => _undo.Push(new Snapshot(_items.ToList(), new Dictionary<string, string>(_fieldValues), _digital, _comments.ToList(),
+            _links.ToList(), _file?.Working));
 
         public bool CanUndo => _undo.Count > 0;
 
@@ -557,6 +615,17 @@ namespace DockPDF.Views
             CommitInlineEditor();
             if (_undo.Count == 0) return;
             var s = _undo.Pop();
+            if (!ReferenceEquals(s.Working, _file?.Working))
+            {
+                // si torna a una versione precedente del documento intero
+                _ = RestoreDocumentAsync(s);
+                return;
+            }
+            RestoreSnapshot(s);
+        }
+
+        private void RestoreSnapshot(Snapshot s)
+        {
             _items.Clear();
             _items.AddRange(s.Items);
             bool fieldsChanged = !s.Fields.SequenceEqual(_fieldValues);
@@ -566,6 +635,9 @@ namespace DockPDF.Views
             bool commentsChanged = !s.Comments.SequenceEqual(_comments);
             _comments.Clear();
             _comments.AddRange(s.Comments);
+            _links.Clear();
+            _links.AddRange(s.Links);
+            SelectedLinkId = null;
             SelectedIndex = null;
             if (commentsChanged) CommentsUpdated();
             foreach (var page in Pages)
@@ -628,11 +700,13 @@ namespace DockPDF.Views
             SelectedIndex = index;
             page.Overlay.Children.Add(box);
             page.InvalidateItems();
-            box.AttachedToVisualTree += (_, _) =>
+            // la tastiera va al riquadro dopo che il clic che l'ha aperto è finito (prima la prenderebbe la pagina)
+            Dispatcher.UIThread.Post(() =>
             {
+                if (_inline != box) return;
                 box.Focus();
                 box.CaretIndex = box.Text?.Length ?? 0;
-            };
+            }, DispatcherPriority.Background);
             SyncStyleBar();
         }
 
@@ -663,8 +737,8 @@ namespace DockPDF.Views
                     box.Foreground = EditDrawing.Brush(b.Color);
                     box.MinWidth = Math.Max(40, b.Box.Width * z + 12);
                     box.Background = Brushes.White;
-                    Canvas.SetLeft(box, b.Box.X * z - 2);
-                    Canvas.SetTop(box, (b.Baseline - b.Size * 0.95) * z - 2);
+                    Canvas.SetLeft(box, (b.Box.X + r.Dx) * z - 2);
+                    Canvas.SetTop(box, (b.Baseline + r.Dy - b.Size * 0.95) * z - 2);
                     break;
             }
         }
@@ -688,7 +762,7 @@ namespace DockPDF.Views
                     if (_undo.Count > 0) _undo.Pop(); // l'aggiunta del testo vuoto non conta
                     SelectedIndex = null;
                 }
-                else if (item is TextReplacement r && r.NewText == r.Block.Text)
+                else if (item is TextReplacement r && r.NewText == r.Block.Text && !r.IsMoved)
                 {
                     _items.RemoveAt(index); // nessun cambiamento: il testo resta com'era
                     if (_undo.Count > 0) _undo.Pop();
@@ -1196,13 +1270,22 @@ namespace DockPDF.Views
             }
             var opened = await OpenPdf(path);
             if (opened == null) return;
+            _undo.Clear();
+            _bakedChanges = 0;
+            await ShowDocumentAsync(opened, page);
+            RecentFiles.Add(opened.Path);
+        }
+
+        /// <summary>Mostra il documento (appena aperto, oppure la nuova copia di lavoro): legge campi, commenti e link.</summary>
+        private async Task ShowDocumentAsync(OpenedPdf opened, int page)
+        {
             CommitInlineEditor();
             _file?.Dispose();
             _file = opened;
+            DocumentVersion++;
             _items.Clear();
-            _undo.Clear();
             _blocks.Clear();
-            _links.Clear();
+            _images.Clear();
             _fieldValues.Clear();
             _fieldOriginal.Clear();
             _digital = null;
@@ -1215,7 +1298,7 @@ namespace DockPDF.Views
 
             try
             {
-                _fields = await Task.Run(() => PdfForms.Read(opened.Path, opened.Password, opened.File));
+                _fields = await Task.Run(() => opened.Working != null ? PdfForms.Read(opened.Working, opened.File) : PdfForms.Read(opened.Path, opened.Password, opened.File));
             }
             catch (Exception)
             {
@@ -1223,6 +1306,7 @@ namespace DockPDF.Views
             }
             foreach (var f in _fields) _fieldOriginal[f.Name] = f.Value;
             await LoadCommentsAsync(opened);
+            await LoadLinksAsync(opened);
 
             _pagesPanel.Children.Clear();
             for (int i = 0; i < opened.PageCount; i++)
@@ -1240,8 +1324,7 @@ namespace DockPDF.Views
             ShowNotice(signatures > 0 ? T("editor.alreadySigned")
                 : _fields.Count > 0 ? F("editor.formNotice", _fields.Count)
                 : null);
-            RecentFiles.Add(opened.Path);
-            if (page > 0) GoToPage(page);
+            if (page > 0) GoToPage(Math.Min(page, opened.PageCount - 1));
             PageChanged?.Invoke();
             UpdateState();
         }
@@ -1249,7 +1332,8 @@ namespace DockPDF.Views
         /// <summary>True se il PDF ha già firme digitali: salvare sopra le invaliderebbe.</summary>
         public bool HasSignatures { get; private set; }
 
-        public bool HasChanges => _items.Count > 0 || ChangedFields().Count > 0 || _digital != null || CommentChanges > 0;
+        public bool HasChanges => _items.Any(i => !IsNoOp(i)) || ChangedFields().Count > 0 || _digital != null || CommentChanges > 0
+                                  || LinkChanges > 0 || _file?.Working != null;
 
         private void ShowNotice(string? text, string? action = null, Action? onAction = null)
         {
@@ -1275,7 +1359,14 @@ namespace DockPDF.Views
             if (_inline != null) return; // si sta scrivendo
             if (e.Source is TextBox or ComboBox) return; // un campo del modulo
             bool ctrl = e.KeyModifiers.HasFlag(KeyModifiers.Control);
-            if (e.Key is Key.Delete or Key.Back && SelectedIndex is int i && i < _items.Count) { RemoveAt(i); e.Handled = true; }
+            if (e.Key is Key.Delete or Key.Back && SelectedIndex is int i && i < _items.Count) { DeleteItem(i); e.Handled = true; }
+            else if (e.Key is Key.Delete or Key.Back && SelectedLink is { } sl) { DeleteLink(sl.Id); e.Handled = true; }
+            else if (e.Key is Key.Left or Key.Right or Key.Up or Key.Down && SelectedLink is { } ml)
+            {
+                double step = e.KeyModifiers.HasFlag(KeyModifiers.Shift) ? 10 : 1;
+                UpdateLink(ml with { Box = ml.Box with { X = ml.Box.X + (e.Key == Key.Left ? -step : e.Key == Key.Right ? step : 0), Y = ml.Box.Y + (e.Key == Key.Up ? -step : e.Key == Key.Down ? step : 0) } });
+                e.Handled = true;
+            }
             else if (e.Key is Key.Delete or Key.Back && SelectedComment is { } sc) { DeleteComment(sc.Id); e.Handled = true; }
             else if (e.Key is Key.Left or Key.Right or Key.Up or Key.Down && SelectedComment is { IsTextMarkup: false } mc)
             {
@@ -1283,11 +1374,12 @@ namespace DockPDF.Views
                 UpdateComment(mc.Moved(e.Key == Key.Left ? -step : e.Key == Key.Right ? step : 0, e.Key == Key.Up ? -step : e.Key == Key.Down ? step : 0));
                 e.Handled = true;
             }
-            else if (e.Key == Key.Escape && (ActiveTool != EditTool.Select || Selection != null || SelectedIndex != null || SelectedCommentId != null))
+            else if (e.Key == Key.Escape && (ActiveTool != EditTool.Select || Selection != null || SelectedIndex != null || SelectedCommentId != null || SelectedLinkId != null))
             {
                 SetTool(EditTool.Select);
                 Select(null);
                 SelectComment(null);
+                SelectLink(null);
                 e.Handled = true;
             }
             else if (e.Key == Key.C && ctrl && Selection != null) { _ = CopySelectionAsync(); e.Handled = true; }
@@ -1321,7 +1413,7 @@ namespace DockPDF.Views
         public string Summary()
         {
             if (_file == null) return "";
-            int changes = _items.Count + ChangedFields().Count + CommentChanges;
+            int changes = _items.Count(i => !IsNoOp(i)) + ChangedFields().Count + CommentChanges + LinkChanges + _bakedChanges;
             var parts = new List<string> { F("editor.summaryPages", _file.PageCount) };
             if (changes > 0) parts.Add(F("editor.summaryChanges", changes));
             if (_digital != null)
@@ -1333,10 +1425,12 @@ namespace DockPDF.Views
         internal EditSet BuildEdits()
         {
             var edits = new EditSet();
-            edits.Items.AddRange(_items);
+            edits.Items.AddRange(_items.Where(i => !IsNoOp(i)));
             foreach (var (k, v) in ChangedFields()) edits.Fields[k] = v;
             edits.OriginalComments = _originalComments;
             edits.Comments = _comments.ToList();
+            edits.OriginalLinks = _originalLinks;
+            edits.Links = _links.ToList();
             return edits;
         }
 
@@ -1390,7 +1484,8 @@ namespace DockPDF.Views
             {
                 try
                 {
-                    PdfEditor.Apply(file.Path, file.Password, edits, temp, digital);
+                    if (file.Working != null) PdfEditor.Apply(file.Working, edits, temp, digital);
+                    else PdfEditor.Apply(file.Path, file.Password, edits, temp, digital);
                     File.Copy(temp, output, overwrite: true);
                 }
                 finally

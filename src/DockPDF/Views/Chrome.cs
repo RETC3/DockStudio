@@ -75,6 +75,14 @@ namespace DockPDF.Views
         public const string Squiggly = "M7,4 V10 A5,5 0 0 0 17,10 V4 M3,19 L6,17 L9,19 L12,17 L15,19 L18,17 L21,19";
         public const string Stamp = "M9.5,4 H14.5 L13.5,11 H10.5 Z M5,11 H19 V16 H5 Z M5,20 H19";
         public const string Filter = "M4,5 H20 L14,12.5 V19 L10,17 V12.5 Z";
+        public const string Link = "M10,14 A4.2,4.2 0 0 0 16,14 L19,11 A4.2,4.2 0 0 0 13,5 L11.5,6.5 M14,10 A4.2,4.2 0 0 0 8,10 L5,13 A4.2,4.2 0 0 0 11,19 L12.5,17.5";
+        public const string LinkWeb = "M12,3 A9,9 0 1 1 11.99,3 Z M3,12 H21 M12,3 C8.5,7 8.5,17 12,21 M12,3 C15.5,7 15.5,17 12,21";
+        public const string Unlink = "M10,14 A4.2,4.2 0 0 0 16,14 L19,11 A4.2,4.2 0 0 0 13,5 M14,10 A4.2,4.2 0 0 0 8,10 L5,13 A4.2,4.2 0 0 0 11,19 M4,4 L20,20";
+        public const string HeaderFooter = "M5,3 H19 V21 H5 Z M8,6.5 H16 M8,17.5 H16 M8,10 H16 M8,13.5 H13";
+        public const string Watermark = "M5,3 H19 V21 H5 Z M8,17 L16,7 M9.5,9 H11.5 M12.5,15 H14.5";
+        public const string Background = "M5,3 H19 V21 H5 Z M5,9 L11,3 M5,15 L17,3 M5,21 L19,7 M11,21 L19,13";
+        public const string Crop = "M7,3 V17 H21 M3,7 H17 V21";
+        public const string Replace = "M4,7 H15 M12,4 L15,7 L12,10 M20,17 H9 M12,14 L9,17 L12,20";
         public const string Exit = "M15,4 H20 V20 H15 M10,8 L6,12 L10,16 M6,12 H16";
     }
 

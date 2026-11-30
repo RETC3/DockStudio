@@ -71,6 +71,9 @@ namespace DockPDF.Checks
 
         private static void Section(string name, Action body)
         {
+            // DOCKPDF_CHECKS_ONLY=parte del nome: solo quelle sezioni (per provare in fretta)
+            var only = Environment.GetEnvironmentVariable("DOCKPDF_CHECKS_ONLY");
+            if (!string.IsNullOrEmpty(only) && !name.Contains(only, StringComparison.OrdinalIgnoreCase)) return;
             Console.WriteLine();
             Console.WriteLine($"== {name}");
             try { body(); }

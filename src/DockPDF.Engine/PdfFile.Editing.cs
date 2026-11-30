@@ -232,7 +232,7 @@ namespace DockPDF.Engine
         /// </summary>
         public byte[] Rewrite(IReadOnlyDictionary<int, IReadOnlyCollection<int>> removeObjects,
             byte[]? overlay, IReadOnlyList<(int Page, int OverlayPage)> overlayPages,
-            IReadOnlyList<HiddenTextItem>? hiddenText = null)
+            IReadOnlyList<HiddenTextItem>? hiddenText = null, IReadOnlyList<ImageChange>? images = null)
         {
             lock (Pdfium.Sync)
             {
@@ -248,19 +248,26 @@ namespace DockPDF.Engine
                         if (overlayDoc == IntPtr.Zero) throw new System.IO.IOException("Aggiunte non leggibili");
                     }
                     hiddenText ??= Array.Empty<HiddenTextItem>();
-                    var pages = removeObjects.Keys.Concat(overlayPages.Select(o => o.Page)).Concat(hiddenText.Select(h => h.Page)).Distinct();
+                    images ??= Array.Empty<ImageChange>();
+                    var pages = removeObjects.Keys.Concat(overlayPages.Select(o => o.Page)).Concat(hiddenText.Select(h => h.Page))
+                        .Concat(images.Select(i => i.Page)).Distinct();
                     foreach (var pageIndex in pages)
                     {
                         var page = LoadPage(pageIndex);
                         try
                         {
-                            if (removeObjects.TryGetValue(pageIndex, out var objects))
-                            {
-                                var targets = objects.Distinct().OrderByDescending(i => i)
-                                    .Select(i => Pdfium.FPDFPage_GetObject(page, i)).Where(o => o != IntPtr.Zero).ToList();
-                                foreach (var obj in targets)
-                                    if (Pdfium.FPDFPage_RemoveObject(page, obj) != 0) Pdfium.FPDFPageObj_Destroy(obj);
-                            }
+                            // prima si trovano tutti gli oggetti (gli indici valgono finché non si toglie niente)
+                            var pageGeometry = GeometryOf(page);
+                            var changed = images.Where(c => c.Page == pageIndex)
+                                .Select(c => (Change: c, Obj: Pdfium.FPDFPage_GetObject(page, c.Image.Object)))
+                                .Where(x => x.Obj != IntPtr.Zero && Pdfium.FPDFPageObj_GetType(x.Obj) == Pdfium.FPDF_PAGEOBJ_IMAGE).ToList();
+                            var targets = (removeObjects.TryGetValue(pageIndex, out var objects) ? objects : Array.Empty<int>())
+                                .Distinct().Select(i => Pdfium.FPDFPage_GetObject(page, i)).Where(o => o != IntPtr.Zero)
+                                .Concat(changed.Where(x => x.Change.Deleted).Select(x => x.Obj)).Distinct().ToList();
+                            foreach (var obj in targets)
+                                if (Pdfium.FPDFPage_RemoveObject(page, obj) != 0) Pdfium.FPDFPageObj_Destroy(obj);
+                            foreach (var (change, obj) in changed.Where(x => !x.Change.Deleted))
+                                ApplyImageChange(page, pageGeometry, obj, change);
                             foreach (var (_, overlayPage) in overlayPages.Where(o => o.Page == pageIndex))
                             {
                                 var geometry = GeometryOf(page);

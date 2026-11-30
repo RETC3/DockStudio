@@ -96,7 +96,9 @@ namespace DockPDF.Views
             Patterns = new[] { "*.jpg", "*.jpeg", "*.png", "*.bmp", "*.gif", "*.webp" },
         };
 
-        public static readonly string[] ImageExtensions = { ".jpg", ".jpeg", ".png", ".bmp", ".gif", ".webp" };
+        public static readonly FilePickerFileType PngFiles = new("PNG") { Patterns = new[] { "*.png" }, MimeTypes = new[] { "image/png" } };
+
+        public static readonly string[] ImageExtensions ={ ".jpg", ".jpeg", ".png", ".bmp", ".gif", ".webp" };
 
         public static bool IsPdf(string path) => path.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase);
 

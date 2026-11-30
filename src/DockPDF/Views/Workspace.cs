@@ -25,6 +25,16 @@ namespace DockPDF.Views
         public string Path { get; }
         public string? Password { get; }
         public PdfFile File { get; }
+
+        /// <summary>
+        /// La copia di lavoro in memoria (senza protezione), quando il documento è stato cambiato tutto insieme
+        /// (intestazione, filigrana, ritaglio…) e non ancora salvato; null se il documento è quello sul disco.
+        /// </summary>
+        public byte[]? Working { get; init; }
+
+        /// <summary>I byte del documento com'è ora (senza protezione).</summary>
+        public byte[] Bytes() => Working ?? Engine.PdfEditor.Load(Path, Password);
+
         public string Name => System.IO.Path.GetFileName(Path);
         public int PageCount => File.PageCount;
 

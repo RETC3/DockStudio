@@ -181,6 +181,13 @@ namespace DockPDF.Engine
             return Read(document, geometry);
         }
 
+        public static IReadOnlyList<PdfComment> Read(byte[] bytes, PdfFile view)
+        {
+            using var document = PdfSharp.Pdf.IO.PdfReader.Open(new System.IO.MemoryStream(bytes), PdfSharp.Pdf.IO.PdfDocumentOpenMode.Modify);
+            var geometry = Enumerable.Range(0, Math.Min(view.PageCount, document.PageCount)).Select(view.Geometry).ToList();
+            return Read(document, geometry);
+        }
+
         public static IReadOnlyList<PdfComment> Read(PdfDocument document, IReadOnlyList<PageGeometry> geometry)
         {
             var comments = new List<PdfComment>();

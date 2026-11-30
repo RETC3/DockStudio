@@ -95,18 +95,21 @@ namespace DockPDF.Views
         public event Action? TitleChanged;
 
         private string? _loadedPath;
+        private int _loadedVersion = -1;
 
         private void OnStateChanged()
         {
-            // documento nuovo: i pannelli si rifanno
-            if (Editor.FilePath != _loadedPath)
+            // documento nuovo (o la sua copia di lavoro cambiata tutta insieme): i pannelli si rifanno
+            if (Editor.DocumentVersion != _loadedVersion)
             {
+                bool samePath = Editor.FilePath == _loadedPath;
                 _loadedPath = Editor.FilePath;
+                _loadedVersion = Editor.DocumentVersion;
                 _thumbs = null;
                 _bookmarks = null;
                 _attachments = null;
                 if (_panel != SidePanel.None) ShowPanel(_panel, toggle: false);
-                else if (Editor.HasDocument && SuggestedPanel() is { } p) ShowPanel(p, toggle: false);
+                else if (!samePath && Editor.HasDocument && SuggestedPanel() is { } p) ShowPanel(p, toggle: false);
                 _pageTotal.Text = Editor.PageCount.ToString();
                 SyncPage();
                 if (_findBar.IsVisible && !string.IsNullOrWhiteSpace(_findBox.Text)) RunFind();

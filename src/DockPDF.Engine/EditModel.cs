@@ -84,7 +84,46 @@ namespace DockPDF.Engine
     /// Testo già nel PDF da cambiare: il blocco (<see cref="PdfTextBlock"/>) viene tolto e al suo posto si scrive il
     /// testo nuovo con un carattere simile.
     /// </summary>
-    public sealed record TextReplacement(int Page, PdfTextBlock Block, string NewText) : EditItem(Page);
+    public sealed record TextReplacement(int Page, PdfTextBlock Block, string NewText) : EditItem(Page)
+    {
+        /// <summary>Spostamento del testo rispetto a dove si trovava, in punti.</summary>
+        public double Dx { get; init; }
+        public double Dy { get; init; }
+
+        public bool IsMoved => Math.Abs(Dx) > 0.01 || Math.Abs(Dy) > 0.01;
+
+        /// <summary>Il riquadro dove ora si trova il testo.</summary>
+        public PageRect Box => Block.Box with { X = Block.Box.X + Dx, Y = Block.Box.Y + Dy };
+    }
+
+    /// <summary>Un'immagine già nella pagina (un oggetto immagine del contenuto), dove la si vede.</summary>
+    public sealed record PdfPageImage(int Page, int Object, PageRect Box, int PixelWidth, int PixelHeight);
+
+    /// <summary>
+    /// Un'immagine già nella pagina spostata o ridimensionata (<see cref="Box"/>), sostituita con un'altra
+    /// (<see cref="Replacement"/>, che entra nel riquadro senza deformarsi) oppure tolta.
+    /// </summary>
+    public sealed record ImageChange(int Page, PdfPageImage Image, PageRect Box, bool Deleted = false, byte[]? Replacement = null) : EditItem(Page)
+    {
+        public bool IsMoved => Math.Abs(Box.X - Image.Box.X) + Math.Abs(Box.Y - Image.Box.Y)
+                               + Math.Abs(Box.Width - Image.Box.Width) + Math.Abs(Box.Height - Image.Box.Height) > 0.01;
+    }
+
+    /// <summary>
+    /// Un link modificabile: riquadro e destinazione (indirizzo, oppure pagina del documento; -1 e nessun indirizzo
+    /// per i link con altre azioni, che si possono solo spostare o togliere).
+    /// </summary>
+    public sealed record EditableLink(string Id, int Page, PageRect Box, string? Url, int TargetPage)
+    {
+        /// <summary>Posizione nell'elenco /Annots della pagina (-1 per i link nuovi).</summary>
+        public int Source { get; init; } = -1;
+
+        public bool HasTarget => Url != null || TargetPage >= 0;
+
+        public static string NewId() => "dockpdf-link-" + Guid.NewGuid().ToString("N")[..12];
+
+        public PdfLink ToLink() => new(Box, Url == null ? TargetPage : -1, Url);
+    }
 
     /// <summary>
     /// Testo invisibile ma selezionabile e cercabile, allargato o stretto fino a occupare il riquadro: è il testo
@@ -147,6 +186,12 @@ namespace DockPDF.Engine
 
         public bool CommentsChanged => !Comments.SequenceEqual(OriginalComments);
 
-        public bool IsEmpty => Items.Count == 0 && Fields.Count == 0 && !CommentsChanged;
+        /// <summary>I link letti dal file e quelli come sono ora (vedi <see cref="PdfLinks"/>).</summary>
+        public IReadOnlyList<EditableLink> OriginalLinks { get; set; } = Array.Empty<EditableLink>();
+        public IReadOnlyList<EditableLink> Links { get; set; } = Array.Empty<EditableLink>();
+
+        public bool LinksChanged => !Links.SequenceEqual(OriginalLinks);
+
+        public bool IsEmpty => Items.Count == 0 && Fields.Count == 0 && !CommentsChanged && !LinksChanged;
     }
 }

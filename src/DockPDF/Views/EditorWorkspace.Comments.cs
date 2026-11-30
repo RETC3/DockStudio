@@ -85,7 +85,7 @@ namespace DockPDF.Views
         {
             try
             {
-                _originalComments = await Task.Run(() => PdfComments.Read(opened.Path, opened.Password, opened.File));
+                _originalComments = await Task.Run(() => opened.Working != null ? PdfComments.Read(opened.Working, opened.File) : PdfComments.Read(opened.Path, opened.Password, opened.File));
             }
             catch (Exception)
             {

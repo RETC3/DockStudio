@@ -46,6 +46,10 @@ namespace DockPDF.Views
         CommentEllipse,
         CommentLine,
         CommentArrow,
+
+        // modifica avanzata
+        Link,
+        Crop,
     }
 
     /// <summary>Disegno delle modifiche con Avalonia, uguale (a meno dei dettagli dei caratteri) a quello nel PDF.</summary>
@@ -102,7 +106,8 @@ namespace DockPDF.Views
             switch (item)
             {
                 case TextItem t: return t.Box with { Height = Math.Max(t.Size * 1.2, measuredTextHeight > 0 ? measuredTextHeight : t.Box.Height) };
-                case TextReplacement r: return r.Block.Box;
+                case TextReplacement r: return r.Box;
+                case ImageChange c: return c.Deleted ? default : c.Box;
                 case ShapeItem s: return s.Box;
                 case ImageItem i: return i.Box;
                 case SignatureItem s: return s.Box;
@@ -134,10 +139,12 @@ namespace DockPDF.Views
                 TextItem t => t with { Box = M(t.Box) },
                 ShapeItem s => s with { Box = M(s.Box) },
                 ImageItem i => i with { Box = M(i.Box) },
+                ImageChange c => c with { Box = M(c.Box) },
+                TextReplacement r => r with { Dx = r.Dx + dx, Dy = r.Dy + dy },
                 SignatureItem s => s with { Box = M(s.Box) },
                 LineItem l => l with { From = P(l.From), To = P(l.To) },
                 InkItem ink => ink with { Strokes = ink.Strokes.Select(s => (IReadOnlyList<PagePoint>)s.Select(P).ToList()).ToList() },
-                _ => item, // il testo esistente resta al suo posto
+                _ => item,
             };
         }
 
@@ -147,11 +154,12 @@ namespace DockPDF.Views
             TextItem t => t with { Box = box },
             ShapeItem s => s with { Box = box },
             ImageItem i => i with { Box = box },
+            ImageChange c => c with { Box = box },
             SignatureItem s => s with { Box = box },
             _ => item,
         };
 
-        public static bool CanResize(EditItem item) => item is TextItem or ShapeItem or ImageItem or SignatureItem;
+        public static bool CanResize(EditItem item) => item is TextItem or ShapeItem or ImageItem or SignatureItem or ImageChange { Deleted: false };
 
         public static void Draw(DrawingContext dc, EditItem item, double z)
         {
@@ -166,7 +174,7 @@ namespace DockPDF.Views
                     // si copre il testo vecchio (nel PDF verrà tolto davvero) e si scrive quello nuovo sulla stessa base
                     dc.DrawRectangle(Brushes.White, null, Scale(new PageRect(b.Box.X - 1, b.Box.Y - 1, b.Box.Width + 2, b.Box.Height + 2), z));
                     var ft = Text(r.NewText, b.Family, b.Size, b.Color, b.Bold, b.Italic, z, null);
-                    dc.DrawText(ft, new Point(b.Box.X * z, b.Baseline * z - ft.Baseline));
+                    dc.DrawText(ft, new Point((b.Box.X + r.Dx) * z, (b.Baseline + r.Dy) * z - ft.Baseline));
                     break;
                 }
                 case ShapeItem s:
@@ -397,6 +405,11 @@ namespace DockPDF.Views
         private PdfLink? _linkPressed;
         private PdfComment? _dragComment;
         private bool _markupArea;
+        private bool _dragIsNew;
+        private bool _openOnClick;
+        private PdfTextBlock? _pendingBlock;
+        private EditableLink? _dragLink;
+        private bool _drawingLink;
 
         private PdfLink? LinkAt(Point p)
         {
@@ -460,8 +473,11 @@ namespace DockPDF.Views
             // Prima il testo corretto (sta "dentro" la pagina), poi le aggiunte sopra, come nel PDF salvato.
             foreach (bool replacements in new[] { true, false })
                 for (int i = 0; i < items.Count; i++)
-                    if (items[i].Page == _page.Index && i != _editor.EditingIndex && (items[i] is TextReplacement) == replacements)
-                        EditDrawing.Draw(dc, items[i], Z);
+                {
+                    if (items[i].Page != _page.Index || i == _editor.EditingIndex || (items[i] is TextReplacement or ImageChange) != replacements) continue;
+                    if (items[i] is ImageChange change) DrawImageChange(dc, change);
+                    else EditDrawing.Draw(dc, items[i], Z);
+                }
 
             // commenti nuovi o cambiati (gli altri li disegna il PDF) e quello selezionato
             foreach (var c in _editor.Comments)
@@ -476,13 +492,33 @@ namespace DockPDF.Views
                     dc.DrawRectangle(Brushes.White, new Pen(accent, 1.5), new Rect(r.Right - Handle / 2, r.Bottom - Handle / 2, Handle, Handle));
             }
 
-            // blocchi di testo modificabili
+            // blocchi di testo e immagini modificabili
             if (_editor.ActiveTool == EditTool.EditText)
             {
                 var dash = new Pen(new SolidColorBrush(Color.FromArgb(200, AppInfo.Accent.R, AppInfo.Accent.G, AppInfo.Accent.B)), 1, new DashStyle(new double[] { 3, 2 }, 0));
                 var tint = new SolidColorBrush(Color.FromArgb(24, AppInfo.Accent.R, AppInfo.Accent.G, AppInfo.Accent.B));
                 foreach (var block in _editor.BlocksOf(_page.Index))
                     dc.DrawRectangle(tint, dash, EditDrawing.Scale(block.Box, Z).Inflate(2));
+                var imagePen = new Pen(new SolidColorBrush(Color.FromArgb(200, 0x2E, 0x7D, 0x32)), 1.2, new DashStyle(new double[] { 5, 3 }, 0));
+                foreach (var image in _editor.ImagesOf(_page.Index))
+                    dc.DrawRectangle(null, imagePen, EditDrawing.Scale(image.Box, Z).Inflate(1));
+            }
+
+            // link (con lo strumento Link)
+            if (_editor.ActiveTool == EditTool.Link)
+            {
+                var blue = Color.FromRgb(0x1E, 0x6F, 0xE0);
+                var pen = new Pen(new SolidColorBrush(blue), 1.2, new DashStyle(new double[] { 4, 2 }, 0));
+                var tint = new SolidColorBrush(Color.FromArgb(30, blue.R, blue.G, blue.B));
+                foreach (var link in _editor.EditLinks)
+                {
+                    if (link.Page != _page.Index) continue;
+                    var r = EditDrawing.Scale(link.Box, Z);
+                    bool isSelected = link.Id == _editor.SelectedLinkId;
+                    dc.DrawRectangle(tint, isSelected ? new Pen(new SolidColorBrush(AppInfo.Accent), 2) : pen, r);
+                    if (isSelected)
+                        dc.DrawRectangle(Brushes.White, new Pen(new SolidColorBrush(AppInfo.Accent), 1.5), new Rect(r.Right - Handle / 2, r.Bottom - Handle / 2, Handle, Handle));
+                }
             }
 
             // firma digitale da applicare al salvataggio
@@ -536,8 +572,22 @@ namespace DockPDF.Views
                     case EditTool.Image:
                     case EditTool.Signature:
                     case EditTool.DigitalSignature:
+                    case EditTool.Link when _drawingLink:
                         dc.DrawRectangle(null, new Pen(accent, 1.2, new DashStyle(new double[] { 4, 2 }, 0)), new Rect(s, _current).Normalize());
                         break;
+                    case EditTool.Crop:
+                    {
+                        // fuori dal ritaglio la pagina si scurisce
+                        var keep = new Rect(s, _current).Normalize();
+                        var shade = new SolidColorBrush(Color.FromArgb(110, 0, 0, 0));
+                        var all = new Rect(Bounds.Size);
+                        dc.DrawRectangle(shade, null, new Rect(0, 0, all.Width, keep.Top));
+                        dc.DrawRectangle(shade, null, new Rect(0, keep.Bottom, all.Width, all.Height - keep.Bottom));
+                        dc.DrawRectangle(shade, null, new Rect(0, keep.Top, keep.Left, keep.Height));
+                        dc.DrawRectangle(shade, null, new Rect(keep.Right, keep.Top, all.Width - keep.Right, keep.Height));
+                        dc.DrawRectangle(null, new Pen(accent, 1.5), keep);
+                        break;
+                    }
                     case EditTool.Ellipse:
                     {
                         var r = new Rect(s, _current).Normalize();
@@ -684,18 +734,78 @@ namespace DockPDF.Views
                 }
                 case EditTool.EditText:
                 {
-                    _start = null;
-                    // una sostituzione già fatta si riapre; altrimenti si sceglie il blocco sotto il mouse
-                    int existing = HitItem(p);
-                    if (existing >= 0 && _editor.Items[existing] is TextReplacement)
+                    if (OnHandle(p))
                     {
-                        _editor.EditText(existing, _page);
+                        _dragItem = _editor.SelectedIndex!.Value;
+                        _resizing = true;
+                        _original = _editor.Items[_dragItem];
                         return;
+                    }
+                    // una modifica già fatta (testo o immagine) si sceglie e si trascina; il testo si riapre col clic
+                    int existing = HitItem(p);
+                    if (existing >= 0)
+                    {
+                        if (e.ClickCount >= 2 && _editor.Items[existing] is TextReplacement)
+                        {
+                            _start = null;
+                            _editor.EditText(existing, _page);
+                            return;
+                        }
+                        _editor.Select(existing);
+                        existing = _editor.SelectedIndex ?? -1;
+                        if (existing < 0) { _start = null; break; }
+                        _dragItem = existing;
+                        _original = _editor.Items[existing];
+                        _openOnClick = _original is TextReplacement;
+                        break;
                     }
                     var pp = ToPage(p);
                     var block = _editor.BlocksOf(_page.Index).FirstOrDefault(b =>
                         new PageRect(b.Box.X - 2, b.Box.Y - 2, b.Box.Width + 4, b.Box.Height + 4).Contains(pp.X, pp.Y));
-                    if (block != null) _editor.StartReplacement(block, _page);
+                    if (block != null)
+                    {
+                        // un clic apre il testo, un trascinamento lo sposta
+                        _editor.Select(null);
+                        _pendingBlock = block;
+                        break;
+                    }
+                    var image = _editor.ImagesOf(_page.Index).LastOrDefault(i => i.Box.Contains(pp.X, pp.Y));
+                    if (image != null)
+                    {
+                        _dragItem = _editor.PickImage(image);
+                        _original = _editor.Items[_dragItem];
+                        _dragIsNew = true;
+                        break;
+                    }
+                    _editor.Select(null);
+                    _start = null;
+                    break;
+                }
+                case EditTool.Link:
+                {
+                    var selected = _editor.SelectedLink;
+                    if (selected != null && selected.Page == _page.Index && OnLinkHandle(p, selected))
+                    {
+                        _dragLink = selected;
+                        _resizing = true;
+                        return;
+                    }
+                    var pp = ToPage(p);
+                    var hit = _editor.EditLinks.LastOrDefault(l => l.Page == _page.Index && l.Box.Contains(pp.X, pp.Y));
+                    if (hit != null)
+                    {
+                        _editor.SelectLink(hit.Id);
+                        if (e.ClickCount >= 2)
+                        {
+                            _start = null;
+                            _ = _editor.EditLinkAsync(hit.Id);
+                            return;
+                        }
+                        _dragLink = hit;
+                        break;
+                    }
+                    _editor.SelectLink(null);
+                    _drawingLink = true;
                     break;
                 }
                 case EditTool.Text:
@@ -741,6 +851,25 @@ namespace DockPDF.Views
                 }
                 return;
             }
+            if (_start == null && _editor.ActiveTool == EditTool.EditText)
+            {
+                var pp = ToPage(p);
+                Cursor = OnHandle(p) ? new Cursor(StandardCursorType.BottomRightCorner)
+                    : HitItem(p) >= 0 ? new Cursor(StandardCursorType.SizeAll)
+                    : _editor.BlocksOf(_page.Index).Any(b => b.Box.Contains(pp.X, pp.Y)) ? new Cursor(StandardCursorType.Ibeam)
+                    : _editor.ImagesOf(_page.Index).Any(i => i.Box.Contains(pp.X, pp.Y)) ? new Cursor(StandardCursorType.SizeAll)
+                    : Cursor.Default;
+                return;
+            }
+            if (_start == null && _editor.ActiveTool == EditTool.Link)
+            {
+                var pp = ToPage(p);
+                var selected = _editor.SelectedLink;
+                Cursor = selected != null && selected.Page == _page.Index && OnLinkHandle(p, selected) ? new Cursor(StandardCursorType.BottomRightCorner)
+                    : _editor.EditLinks.Any(l => l.Page == _page.Index && l.Box.Contains(pp.X, pp.Y)) ? new Cursor(StandardCursorType.SizeAll)
+                    : new Cursor(StandardCursorType.Cross);
+                return;
+            }
             if (_start == null)
             {
                 Cursor = _editor.ActiveTool == EditTool.Select
@@ -754,6 +883,23 @@ namespace DockPDF.Views
                 return;
             }
             _current = new Point(Math.Clamp(p.X, 0, Bounds.Width), Math.Clamp(p.Y, 0, Bounds.Height));
+            // un blocco di testo trascinato: diventa una correzione che si sposta
+            if (_pendingBlock is { } block && Math.Abs(_current.X - _start.Value.X) + Math.Abs(_current.Y - _start.Value.Y) >= 4)
+            {
+                _dragItem = _editor.AddLive(new TextReplacement(_page.Index, block, block.Text));
+                _original = _editor.Items[_dragItem];
+                _dragIsNew = true;
+                _pendingBlock = null;
+            }
+            if (_dragLink is { } link)
+            {
+                double dx = (_current.X - _start.Value.X) / Z, dy = (_current.Y - _start.Value.Y) / Z;
+                var b = link.Box;
+                _editor.ReplaceLinkLive(_resizing
+                    ? link with { Box = b with { Width = Math.Max(6, b.Width + dx), Height = Math.Max(6, b.Height + dy) } }
+                    : link with { Box = b with { X = b.X + dx, Y = b.Y + dy } });
+                return;
+            }
             if (_dragComment is { } dragged)
             {
                 double dx = (_current.X - _start.Value.X) / Z, dy = (_current.Y - _start.Value.Y) / Z;
@@ -804,6 +950,25 @@ namespace DockPDF.Views
                 _pan = null;
                 _start = null;
                 e.Pointer.Capture(null);
+                return;
+            }
+            if (_dragLink is { } linkStart)
+            {
+                _dragLink = null;
+                _resizing = false;
+                _start = null;
+                e.Pointer.Capture(null);
+                if (_editor.EditLinks.FirstOrDefault(l => l.Id == linkStart.Id) is { } now && now != linkStart) _editor.CommitLinkLive(linkStart);
+                InvalidateVisual();
+                return;
+            }
+            if (_pendingBlock is { } clicked)
+            {
+                // clic senza trascinare: si corregge il testo
+                _pendingBlock = null;
+                _start = null;
+                e.Pointer.Capture(null);
+                _editor.StartReplacement(clicked, _page);
                 return;
             }
             if (_dragComment is { } dragStart)
@@ -857,10 +1022,15 @@ namespace DockPDF.Views
 
             if (_dragItem >= 0 && _original != null)
             {
-                if (!ReferenceEquals(_editor.Items[_dragItem], _original)) _editor.CommitLive(_dragItem, _original);
+                bool moved = !ReferenceEquals(_editor.Items[_dragItem], _original);
+                if (moved && _dragIsNew) _editor.CommitNewLive(_dragItem);
+                else if (moved) _editor.CommitLive(_dragItem, _original);
+                else if (_openOnClick && _editor.Items[_dragItem] is TextReplacement) _editor.EditText(_dragItem, _page);
                 _dragItem = -1;
                 _resizing = false;
                 _original = null;
+                _dragIsNew = false;
+                _openOnClick = false;
                 InvalidateVisual();
                 return;
             }
@@ -899,9 +1069,40 @@ namespace DockPDF.Views
                 case EditTool.DigitalSignature:
                     _editor.PlaceAt(page, tiny ? null : box, a);
                     break;
+                case EditTool.Link when _drawingLink && box.Width >= 4 && box.Height >= 4:
+                    _ = _editor.NewLinkAsync(page, box);
+                    break;
+                case EditTool.Crop when box.Width >= 36 && box.Height >= 36:
+                    _ = _editor.CropAsync(page, box);
+                    break;
             }
+            _drawingLink = false;
             _ink = null;
             InvalidateVisual();
+        }
+
+        private bool OnLinkHandle(Point p, EditableLink link)
+        {
+            var r = EditDrawing.Scale(link.Box, Z);
+            return new Rect(r.Right - Handle, r.Bottom - Handle, Handle * 2, Handle * 2).Contains(p);
+        }
+
+        /// <summary>Immagine già nella pagina spostata, sostituita o tolta: si copre il posto vecchio e la si disegna nel nuovo.</summary>
+        private void DrawImageChange(DrawingContext dc, ImageChange change)
+        {
+            if (EditorWorkspace.IsNoOp(change)) return;
+            dc.DrawRectangle(Brushes.White, null, EditDrawing.Scale(change.Image.Box, Z).Inflate(1.5));
+            if (change.Deleted || _editor.ImagePreview(change) is not { } bitmap) return;
+            var box = EditDrawing.Scale(change.Box, Z);
+            if (change.Replacement != null)
+            {
+                // la nuova immagine entra nel riquadro senza deformarsi
+                double ratio = bitmap.Size.Width / Math.Max(1, bitmap.Size.Height);
+                double w = box.Width, h = box.Width / ratio;
+                if (h > box.Height) { h = box.Height; w = h * ratio; }
+                box = new Rect(box.X + (box.Width - w) / 2, box.Y + (box.Height - h) / 2, w, h);
+            }
+            dc.DrawImage(bitmap, box);
         }
 
         /// <summary>Toglie i punti troppo vicini (il mouse ne manda moltissimi).</summary>

@@ -32,6 +32,17 @@ namespace DockPDF.Engine
         public static IReadOnlyList<FormField> Read(string path, string? password, PdfFile view)
         {
             using var document = OpenForRead(path, password);
+            return Read(document, view);
+        }
+
+        public static IReadOnlyList<FormField> Read(byte[] bytes, PdfFile view)
+        {
+            using var document = PdfReader.Open(new MemoryStream(bytes), PdfDocumentOpenMode.Modify);
+            return Read(document, view);
+        }
+
+        private static IReadOnlyList<FormField> Read(PdfDocument document, PdfFile view)
+        {
             var result = new List<FormField>();
             foreach (var entry in Collect(document))
             {
