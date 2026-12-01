@@ -77,6 +77,10 @@ namespace DockPDF.Views
         private readonly ToggleButton _bold = new() { Content = "G", FontWeight = FontWeight.Bold, Padding = new Thickness(10, 5) };
         private readonly ToggleButton _italic = new() { Content = "C", FontStyle = FontStyle.Italic, Padding = new Thickness(10, 5) };
         private readonly StackPanel _imageBar = new() { Orientation = Orientation.Horizontal, Spacing = 6, IsVisible = false };
+        private readonly StackPanel _fieldBar = new() { Orientation = Orientation.Horizontal, Spacing = 6, IsVisible = false };
+        private readonly TextBlock _fieldLabel = new() { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 6, 0) };
+        private readonly Button _fieldProps;
+        private readonly Button _fieldDelete;
         private readonly Border _notice = new() { IsVisible = false, Padding = new Thickness(12, 8), CornerRadius = new CornerRadius(8), Margin = new Thickness(12, 8, 12, 0) };
         private readonly TextBlock _noticeText = new() { TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center };
         private readonly Button _noticeAction = new() { IsVisible = false };
@@ -100,11 +104,13 @@ namespace DockPDF.Views
         private DigitalSignRequest? _digital;
 
         private sealed record Snapshot(List<EditItem> Items, Dictionary<string, string> Fields, DigitalSignRequest? Digital, List<PdfComment> Comments,
-            List<EditableLink> Links, byte[]? Working);
+            List<EditableLink> Links, byte[]? Working, List<DesignField> Design);
 
         public EditorWorkspace(MainWindow main, PdfTool tool) : base(main, tool)
         {
             Margin = new Thickness(0);
+            _fieldProps = Ui.Button(T("field.properties"), () => _ = EditSelectedFieldAsync());
+            _fieldDelete = Ui.Button(T("field.delete"), () => { if (SelectedFieldId is { } id) DeleteField(id); });
             _styleHost = new Border { Child = BuildStyleBar(), Padding = new Thickness(12, 8), IsVisible = false, BorderThickness = new Thickness(0, 0, 0, 1) };
             _styleHost.Bind(Border.BackgroundProperty, _styleHost.GetResourceObservable("DockSurface"));
             _styleHost.Bind(Border.BorderBrushProperty, _styleHost.GetResourceObservable("DockLine"));
@@ -277,6 +283,12 @@ namespace DockPDF.Views
             _imageBar.Children.Add(Ui.Button(T("image.save"), () => _ = SaveSelectedImageAsync()));
             _imageBar.Children.Add(Ui.Button(T("image.delete"), DeleteSelectedImage));
             _styleBar.Children.Add(_imageBar);
+
+            // preparazione del modulo: il campo scelto
+            _fieldBar.Children.Add(_fieldLabel);
+            _fieldBar.Children.Add(_fieldProps);
+            _fieldBar.Children.Add(_fieldDelete);
+            _styleBar.Children.Add(_fieldBar);
             foreach (var c in _styleBar.Children) c.VerticalAlignment = VerticalAlignment.Center;
             SyncStyleBar();
             return _styleBar;
@@ -290,7 +302,17 @@ namespace DockPDF.Views
         {
             _syncingStyle = true;
             bool image = SelectedIndex is int si && si < _items.Count && _items[si] is ImageChange;
-            foreach (var c in _styleBar.Children) c.IsVisible = (c == _imageBar) == image;
+            bool form = IsFormTool(ActiveTool);
+            foreach (var c in _styleBar.Children) c.IsVisible = form ? c == _fieldBar : (c == _imageBar) == image && c != _fieldBar;
+            if (form)
+            {
+                var field = SelectedField;
+                _fieldLabel.Text = field == null ? T("field.noneSelected") : F("field.selected", T("field.kind." + FieldWindow.KindKey(field.Kind)), field.Name);
+                _fieldProps.IsEnabled = field != null;
+                _fieldDelete.IsEnabled = field is { Signed: false };
+                _syncingStyle = false;
+                return;
+            }
             bool text = IsTextTool;
             var sizes = (text ? FontSizes : StrokeWidths).Select(v => v.ToString(System.Globalization.CultureInfo.InvariantCulture) + " pt").ToList();
             _size.ItemsSource = sizes;
@@ -349,13 +371,17 @@ namespace DockPDF.Views
                 ViewChanged?.Invoke();
                 return;
             }
+            bool formBefore = IsFormTool(ActiveTool);
             ActiveTool = tool;
+            if (formBefore != IsFormTool(tool))
+                foreach (var page in Pages) LayoutFields(page, page.FieldsCanvas);
             if (tool != EditTool.Select)
             {
                 Select(null);
                 SelectComment(null);
             }
             if (tool != EditTool.Link) SelectLink(null);
+            if (!IsFormTool(tool)) SelectField(null);
             ClearSelection();
             SyncStyleBar();
             foreach (var page in Pages) page.InvalidateItems();
@@ -411,7 +437,11 @@ namespace DockPDF.Views
             else if (ActiveTool == EditTool.DigitalSignature && _digital != null)
             {
                 PushUndo();
-                _digital = _digital with { Page = page, Box = drawn ?? Centered(at, 220, 70, page) };
+                // dentro un campo firma vuoto: si firma lì
+                var empty = drawn == null ? EmptySignatureFields(page).FirstOrDefault(f => f.Box.Contains(at.X, at.Y)) : null;
+                _digital = empty != null
+                    ? _digital with { Page = page, Box = empty.Box, FieldName = empty.Name }
+                    : _digital with { Page = page, Box = drawn ?? Centered(at, 220, 70, page), FieldName = null };
                 SetTool(EditTool.Select);
                 UpdateState();
                 InvalidatePage(page);
@@ -433,10 +463,15 @@ namespace DockPDF.Views
         // ---- Firme --------------------------------------------------------------------------------------
 
         /// <summary>Il menu delle firme a mano salvate, accanto al controllo indicato (o al centro dell'area).</summary>
-        public void ShowSignatureMenu(Control? anchor)
+        public void ShowSignatureMenu(Control? anchor) => ShowSignatureMenu(anchor, initials: false);
+
+        /// <summary>Il menu delle sigle (iniziali) salvate.</summary>
+        public void ShowInitialsMenu(Control? anchor) => ShowSignatureMenu(anchor, initials: true);
+
+        private void ShowSignatureMenu(Control? anchor, bool initials)
         {
             var flyout = new MenuFlyout();
-            var saved = SignatureStore.Load();
+            var saved = SignatureStore.Load(initials);
             foreach (var signature in saved)
             {
                 var item = new MenuItem { Header = new SignaturePreview(signature) { Width = 160, Height = 46 } };
@@ -445,12 +480,12 @@ namespace DockPDF.Views
                 flyout.Items.Add(item);
             }
             if (saved.Count > 0) flyout.Items.Add(new Separator());
-            var create = new MenuItem { Header = T("signature.new") };
-            create.Click += async (_, _) => await NewSignatureAsync();
+            var create = new MenuItem { Header = T(initials ? "initials.new" : "signature.new") };
+            create.Click += async (_, _) => await NewSignatureAsync(initials);
             flyout.Items.Add(create);
             if (saved.Count > 0)
             {
-                var forget = new MenuItem { Header = T("signature.forget") };
+                var forget = new MenuItem { Header = T(initials ? "initials.forget" : "signature.forget") };
                 foreach (var signature in saved)
                 {
                     var item = new MenuItem { Header = new SignaturePreview(signature) { Width = 120, Height = 34 } };
@@ -462,9 +497,9 @@ namespace DockPDF.Views
             flyout.ShowAt(anchor ?? _board);
         }
 
-        private async Task NewSignatureAsync()
+        private async Task NewSignatureAsync(bool initials = false)
         {
-            var window = new SignatureWindow();
+            var window = new SignatureWindow(initials);
             var signature = await window.ShowDialog<HandSignature?>(Main);
             if (signature == null) return;
             if (window.Remember) SignatureStore.Add(signature);
@@ -569,6 +604,7 @@ namespace DockPDF.Views
         {
             if (SelectedComment is { } c) { DeleteComment(c.Id); return true; }
             if (SelectedLink is { } l) { DeleteLink(l.Id); return true; }
+            if (SelectedField is { Signed: false } field) { DeleteField(field.Id); return true; }
             if (SelectedIndex is not int i || i >= _items.Count) return false;
             DeleteItem(i);
             return true;
@@ -606,7 +642,7 @@ namespace DockPDF.Views
         internal static bool IsNoOp(EditItem item) => item is ImageChange { Deleted: false, Replacement: null, IsMoved: false };
 
         private void PushUndo() => _undo.Push(new Snapshot(_items.ToList(), new Dictionary<string, string>(_fieldValues), _digital, _comments.ToList(),
-            _links.ToList(), _file?.Working));
+            _links.ToList(), _file?.Working, _design.ToList()));
 
         public bool CanUndo => _undo.Count > 0;
 
@@ -637,9 +673,14 @@ namespace DockPDF.Views
             _comments.AddRange(s.Comments);
             _links.Clear();
             _links.AddRange(s.Links);
+            bool designChanged = !s.Design.SequenceEqual(_design);
+            _design.Clear();
+            _design.AddRange(s.Design);
             SelectedLinkId = null;
+            SelectedFieldId = null;
             SelectedIndex = null;
             if (commentsChanged) CommentsUpdated();
+            if (designChanged) SyncHiddenAnnotations();
             foreach (var page in Pages)
             {
                 page.InvalidateItems();
@@ -785,10 +826,12 @@ namespace DockPDF.Views
         internal void LayoutFields(EditorPage page, Canvas canvas)
         {
             canvas.Children.Clear();
+            // preparando il modulo i campi si spostano, non si compilano
+            if (IsFormTool(ActiveTool)) return;
             double z = Zoom;
             var fill = new SolidColorBrush(Color.FromArgb(210, 226, 235, 255));
             foreach (var field in _fields)
-                foreach (var widget in field.Widgets.Where(w => w.Page == page.Index))
+                foreach (var widget in field.Widgets.Where(w => w.Page == page.Index && IsWidgetUnchanged(w.Page, w.Box)))
                 {
                     var r = EditDrawing.Scale(widget.Box, z);
                     Control control;
@@ -885,18 +928,22 @@ namespace DockPDF.Views
         private Dictionary<string, string> ChangedFields() =>
             _fieldValues.Where(kv => _fieldOriginal.GetValueOrDefault(kv.Key) != kv.Value).ToDictionary(kv => kv.Key, kv => kv.Value);
 
-        /// <summary>Svuota tutti i campi del modulo (si può annullare).</summary>
+        /// <summary>Riporta i campi del modulo al valore iniziale (vuoti, se non ne hanno uno). Si può annullare.</summary>
         public void ClearForm()
         {
             if (_fields.Count == 0) return;
             PushUndo();
+            var defaults = _originalDesign.GroupBy(f => f.Name).ToDictionary(g => g.Key, g => g.Select(f => f.Props.Default).FirstOrDefault(d => d.Length > 0) ?? "");
             foreach (var f in _fields)
+            {
+                string d = defaults.GetValueOrDefault(f.Name, "");
                 _fieldValues[f.Name] = f.Kind switch
                 {
-                    FormFieldKind.CheckBox => "false",
-                    FormFieldKind.Radio => "Off",
-                    _ => "",
+                    FormFieldKind.CheckBox => d.Length > 0 && d != "Off" ? "true" : "false",
+                    FormFieldKind.Radio => d.Length > 0 ? d : "Off",
+                    _ => d,
                 };
+            }
             foreach (var p in Pages) LayoutFields(p, p.FieldsCanvas);
             UpdateState();
         }
@@ -1307,6 +1354,7 @@ namespace DockPDF.Views
             foreach (var f in _fields) _fieldOriginal[f.Name] = f.Value;
             await LoadCommentsAsync(opened);
             await LoadLinksAsync(opened);
+            await LoadDesignAsync(opened);
 
             _pagesPanel.Children.Clear();
             for (int i = 0; i < opened.PageCount; i++)
@@ -1321,6 +1369,8 @@ namespace DockPDF.Views
             int signatures = 0;
             try { signatures = opened.File.Signatures().Count; } catch (Exception) { /* niente */ }
             HasSignatures = signatures > 0;
+            SignatureCount = signatures;
+            SyncHiddenAnnotations();
             ShowNotice(signatures > 0 ? T("editor.alreadySigned")
                 : _fields.Count > 0 ? F("editor.formNotice", _fields.Count)
                 : null);
@@ -1332,8 +1382,11 @@ namespace DockPDF.Views
         /// <summary>True se il PDF ha già firme digitali: salvare sopra le invaliderebbe.</summary>
         public bool HasSignatures { get; private set; }
 
+        /// <summary>Quante firme digitali ha il PDF aperto.</summary>
+        public int SignatureCount { get; private set; }
+
         public bool HasChanges => _items.Any(i => !IsNoOp(i)) || ChangedFields().Count > 0 || _digital != null || CommentChanges > 0
-                                  || LinkChanges > 0 || _file?.Working != null;
+                                  || LinkChanges > 0 || DesignChanges > 0 || _file?.Working != null;
 
         private void ShowNotice(string? text, string? action = null, Action? onAction = null)
         {
@@ -1361,6 +1414,14 @@ namespace DockPDF.Views
             bool ctrl = e.KeyModifiers.HasFlag(KeyModifiers.Control);
             if (e.Key is Key.Delete or Key.Back && SelectedIndex is int i && i < _items.Count) { DeleteItem(i); e.Handled = true; }
             else if (e.Key is Key.Delete or Key.Back && SelectedLink is { } sl) { DeleteLink(sl.Id); e.Handled = true; }
+            else if (e.Key is Key.Delete or Key.Back && SelectedField is { Signed: false } sf) { DeleteField(sf.Id); e.Handled = true; }
+            else if (e.Key is Key.Left or Key.Right or Key.Up or Key.Down && SelectedField is { Signed: false } mf)
+            {
+                double step = e.KeyModifiers.HasFlag(KeyModifiers.Shift) ? 10 : 1;
+                UpdateField(mf with { Box = mf.Box with { X = mf.Box.X + (e.Key == Key.Left ? -step : e.Key == Key.Right ? step : 0), Y = mf.Box.Y + (e.Key == Key.Up ? -step : e.Key == Key.Down ? step : 0) } });
+                e.Handled = true;
+            }
+            else if (e.Key == Key.Enter && SelectedField != null) { _ = EditSelectedFieldAsync(); e.Handled = true; }
             else if (e.Key is Key.Left or Key.Right or Key.Up or Key.Down && SelectedLink is { } ml)
             {
                 double step = e.KeyModifiers.HasFlag(KeyModifiers.Shift) ? 10 : 1;
@@ -1374,9 +1435,10 @@ namespace DockPDF.Views
                 UpdateComment(mc.Moved(e.Key == Key.Left ? -step : e.Key == Key.Right ? step : 0, e.Key == Key.Up ? -step : e.Key == Key.Down ? step : 0));
                 e.Handled = true;
             }
+            else if (e.Key == Key.Escape && SelectedFieldId != null) { SelectField(null); e.Handled = true; }
             else if (e.Key == Key.Escape && (ActiveTool != EditTool.Select || Selection != null || SelectedIndex != null || SelectedCommentId != null || SelectedLinkId != null))
             {
-                SetTool(EditTool.Select);
+                SetTool(IsFieldTool(ActiveTool) ? EditTool.FormSelect : EditTool.Select);
                 Select(null);
                 SelectComment(null);
                 SelectLink(null);
@@ -1413,7 +1475,7 @@ namespace DockPDF.Views
         public string Summary()
         {
             if (_file == null) return "";
-            int changes = _items.Count(i => !IsNoOp(i)) + ChangedFields().Count + CommentChanges + LinkChanges + _bakedChanges;
+            int changes = _items.Count(i => !IsNoOp(i)) + ChangedFields().Count + CommentChanges + LinkChanges + DesignChanges + _bakedChanges;
             var parts = new List<string> { F("editor.summaryPages", _file.PageCount) };
             if (changes > 0) parts.Add(F("editor.summaryChanges", changes));
             if (_digital != null)
@@ -1431,6 +1493,8 @@ namespace DockPDF.Views
             edits.Comments = _comments.ToList();
             edits.OriginalLinks = _originalLinks;
             edits.Links = _links.ToList();
+            edits.OriginalDesign = _originalDesign;
+            edits.Design = _design.ToList();
             return edits;
         }
 

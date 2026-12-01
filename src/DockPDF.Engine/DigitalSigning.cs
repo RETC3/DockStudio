@@ -17,7 +17,7 @@ namespace DockPDF.Engine
     /// <paramref name="Page"/>; senza riquadro la firma è invisibile (si vede nel pannello delle firme dei lettori).
     /// </summary>
     public sealed record DigitalSignRequest(X509Certificate2 Certificate, string? Reason = null, string? Location = null,
-        string? ContactInfo = null, int Page = 0, PageRect? Box = null);
+        string? ContactInfo = null, int Page = 0, PageRect? Box = null, string? FieldName = null);
 
     /// <summary>Esito della verifica di una firma digitale presente nel PDF.</summary>
     public sealed record SignatureCheck(string Signer, DateTime? SigningTime, bool Valid, bool CoversWholeFile, string SubFilter);
@@ -85,6 +85,33 @@ namespace DockPDF.Engine
             return cert;
         }
 
+        /// <summary>
+        /// Crea un ID digitale fatto da sé (certificato con chiave RSA a 2048 bit) e lo salva in un file .pfx protetto
+        /// dalla password. Serve a firmare senza un certificato di un ente: chi riceve il file vede il nome, ma
+        /// l'identità non è garantita da nessuno.
+        /// </summary>
+        public static X509Certificate2 CreateId(string name, string? email, string? organization, string password, string path, int years = 5)
+        {
+            using var rsa = RSA.Create(2048);
+            var dn = new X500DistinguishedNameBuilder();
+            dn.AddCommonName(name);
+            if (!string.IsNullOrWhiteSpace(organization)) dn.AddOrganizationName(organization);
+            if (!string.IsNullOrWhiteSpace(email)) dn.AddEmailAddress(email);
+            var request = new CertificateRequest(dn.Build(), rsa, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+            request.CertificateExtensions.Add(new X509KeyUsageExtension(X509KeyUsageFlags.DigitalSignature | X509KeyUsageFlags.NonRepudiation, true));
+            request.CertificateExtensions.Add(new X509EnhancedKeyUsageExtension(new OidCollection
+            {
+                new Oid("1.3.6.1.5.5.7.3.4"),     // protezione della posta
+                new Oid("1.3.6.1.4.1.311.10.3.12"), // firma dei documenti
+            }, false));
+            request.CertificateExtensions.Add(new X509SubjectKeyIdentifierExtension(request.PublicKey, false));
+            var now = DateTimeOffset.Now;
+            using var cert = request.CreateSelfSigned(now.AddMinutes(-5), now.AddYears(Math.Clamp(years, 1, 30)));
+            var data = cert.Export(X509ContentType.Pkcs12, password);
+            File.WriteAllBytes(path, data);
+            return X509CertificateLoader.LoadPkcs12(data, password, X509KeyStorageFlags.EphemeralKeySet);
+        }
+
         /// <summary>Nome leggibile del titolare (CN, altrimenti il soggetto intero).</summary>
         public static string DisplayName(X509Certificate2 cert)
         {
@@ -99,7 +126,14 @@ namespace DockPDF.Engine
             int pageIndex = Math.Clamp(request.Page, 0, Math.Max(0, document.PageCount - 1));
             XRect rectangle = default;
             IAnnotationAppearanceHandler? appearance = null;
-            if (request.Box is { } box)
+            if (request.FieldName != null && PdfFormDesign.TakeSignatureField(document, request.FieldName) is { } empty)
+            {
+                // si firma nel campo firma vuoto del modulo: prende il suo posto
+                pageIndex = empty.Page;
+                rectangle = empty.Rect;
+                appearance = new Appearance(DisplayName(request.Certificate), request.Reason, DateTime.Now);
+            }
+            else if (request.Box is { } box)
             {
                 // PDFsharp vuole il riquadro nelle coordinate del PDF (origine in basso a sinistra).
                 using var file = PdfFile.Open(currentBytes, "documento");

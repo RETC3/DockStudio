@@ -97,6 +97,10 @@ namespace DockPDF.Views
         };
 
         public static readonly FilePickerFileType PngFiles = new("PNG") { Patterns = new[] { "*.png" }, MimeTypes = new[] { "image/png" } };
+        public static readonly FilePickerFileType FormDataFiles = new(Text.T("pick.formData")) { Patterns = new[] { "*.xfdf", "*.fdf", "*.xml" } };
+        public static readonly FilePickerFileType XfdfFiles = new("XFDF") { Patterns = new[] { "*.xfdf" } };
+        public static readonly FilePickerFileType CsvFiles = new("CSV") { Patterns = new[] { "*.csv" }, MimeTypes = new[] { "text/csv" } };
+        public static readonly FilePickerFileType FilledForms = new(Text.T("pick.filledForms")) { Patterns = new[] { "*.pdf", "*.xfdf", "*.fdf" } };
 
         public static readonly string[] ImageExtensions ={ ".jpg", ".jpeg", ".png", ".bmp", ".gif", ".webp" };
 

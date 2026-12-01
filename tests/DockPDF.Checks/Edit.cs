@@ -23,6 +23,8 @@ namespace DockPDF.Checks
             Section("Firma a mano", () => CheckHandSignature(work));
             Section("Moduli compilabili", () => CheckForms(work));
             Section("Firma digitale", () => CheckDigitalSignature(work));
+            Section("Preparazione dei moduli (motore)", () => CheckFormDesignEngine(work));
+            Section("Compila e firma, ID digitale (motore)", () => CheckSignEngine(work));
         }
 
         private static bool IsInk(SKColor c) => c.Red < 200 || c.Green < 200 || c.Blue < 200;

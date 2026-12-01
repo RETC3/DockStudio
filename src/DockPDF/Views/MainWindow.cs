@@ -470,9 +470,35 @@ namespace DockPDF.Views
             if (!_toolsPanel.IsVisible && !_readMode) ToggleToolsPanel();
             if (ActiveEditor is { } editor)
             {
-                editor.Editing = mode is ToolMode.Edit or ToolMode.Sign or ToolMode.Comment || editor.ActiveTool is not (EditTool.Select or EditTool.Hand);
+                // uscendo dalla preparazione del modulo si torna a compilare
+                if (mode != ToolMode.Form && EditorWorkspace.IsFormTool(editor.ActiveTool)) editor.SetTool(EditTool.Select, ask: false);
+                editor.Editing = mode is ToolMode.Edit or ToolMode.Sign or ToolMode.Comment or ToolMode.Form || editor.ActiveTool is not (EditTool.Select or EditTool.Hand);
             }
             _toolsPanel.Rebuild(mode, _active?.Document);
+        }
+
+        /// <summary>Prepara un modulo: i campi del documento si scelgono, spostano e aggiungono.</summary>
+        public void OpenFormMode()
+        {
+            if (ActiveEditor is { HasDocument: true } editor)
+            {
+                editor.SetTool(EditTool.FormSelect, ask: false);
+                SetMode(ToolMode.Form);
+                if (!editor.HasDesignFields) ShowToast(T("form.emptyHint"));
+                return;
+            }
+            SetMode(ToolMode.Form);
+            if (_active?.Document == null) NewDocumentTab(PdfTool.Sign);
+        }
+
+        /// <summary>Crea un ID digitale fatto da sé (file .pfx con password).</summary>
+        public async System.Threading.Tasks.Task CreateDigitalIdAsync()
+        {
+            var window = new CreateIdWindow();
+            var cert = await window.ShowDialog<System.Security.Cryptography.X509Certificates.X509Certificate2?>(this);
+            if (cert == null || window.CreatedPath == null) return;
+            ShowToast(F("digitalId.created", System.IO.Path.GetFileName(window.CreatedPath)), revealPath: window.CreatedPath);
+            cert.Dispose();
         }
 
         /// <summary>Il documento ha cambiato strumento o stato: il pannello a sinistra si aggiorna.</summary>

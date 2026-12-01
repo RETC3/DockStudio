@@ -50,6 +50,24 @@ namespace DockPDF.Views
         // modifica avanzata
         Link,
         Crop,
+
+        // preparazione del modulo: scegliere e spostare i campi, aggiungerne di ogni tipo
+        FormSelect,
+        FieldText,
+        FieldDate,
+        FieldCheck,
+        FieldRadio,
+        FieldCombo,
+        FieldList,
+        FieldButton,
+        FieldSignature,
+
+        // compila e firma: segni e data
+        Check,
+        Cross,
+        Dot,
+        LineMark,
+        Date,
     }
 
     /// <summary>Disegno delle modifiche con Avalonia, uguale (a meno dei dettagli dei caratteri) a quello nel PDF.</summary>
@@ -111,6 +129,7 @@ namespace DockPDF.Views
                 case ShapeItem s: return s.Box;
                 case ImageItem i: return i.Box;
                 case SignatureItem s: return s.Box;
+                case SymbolItem s: return s.Box;
                 case LineItem l:
                 {
                     var r = PageRect.FromCorners(l.From.X, l.From.Y, l.To.X, l.To.Y);
@@ -142,6 +161,7 @@ namespace DockPDF.Views
                 ImageChange c => c with { Box = M(c.Box) },
                 TextReplacement r => r with { Dx = r.Dx + dx, Dy = r.Dy + dy },
                 SignatureItem s => s with { Box = M(s.Box) },
+                SymbolItem s => s with { Box = M(s.Box) },
                 LineItem l => l with { From = P(l.From), To = P(l.To) },
                 InkItem ink => ink with { Strokes = ink.Strokes.Select(s => (IReadOnlyList<PagePoint>)s.Select(P).ToList()).ToList() },
                 _ => item,
@@ -156,10 +176,11 @@ namespace DockPDF.Views
             ImageItem i => i with { Box = box },
             ImageChange c => c with { Box = box },
             SignatureItem s => s with { Box = box },
+            SymbolItem s => s with { Box = box },
             _ => item,
         };
 
-        public static bool CanResize(EditItem item) => item is TextItem or ShapeItem or ImageItem or SignatureItem or ImageChange { Deleted: false };
+        public static bool CanResize(EditItem item) => item is TextItem or ShapeItem or ImageItem or SignatureItem or SymbolItem or ImageChange { Deleted: false };
 
         public static void Draw(DrawingContext dc, EditItem item, double z)
         {
@@ -220,6 +241,42 @@ namespace DockPDF.Views
                     break;
                 case SignatureItem sig:
                     DrawSignature(dc, sig.Signature, Scale(sig.Box, z));
+                    break;
+                case SymbolItem symbol:
+                    DrawSymbol(dc, symbol.Kind, Brush(symbol.Color), Scale(symbol.Box, z));
+                    break;
+            }
+        }
+
+        /// <summary>Spunta, croce, punto o linea nel riquadro (come nel PDF salvato).</summary>
+        public static void DrawSymbol(DrawingContext dc, SymbolKind kind, IBrush brush, Rect b)
+        {
+            var pen = new Pen(brush, Math.Max(0.8, Math.Min(b.Width, b.Height) * 0.12), lineCap: PenLineCap.Round, lineJoin: PenLineJoin.Round);
+            switch (kind)
+            {
+                case SymbolKind.Check:
+                {
+                    var g = new StreamGeometry();
+                    using (var ctx = g.Open())
+                    {
+                        ctx.BeginFigure(new Point(b.X + b.Width * 0.08, b.Y + b.Height * 0.55), false);
+                        ctx.LineTo(new Point(b.X + b.Width * 0.38, b.Y + b.Height * 0.85));
+                        ctx.LineTo(new Point(b.X + b.Width * 0.92, b.Y + b.Height * 0.15));
+                        ctx.EndFigure(false);
+                    }
+                    dc.DrawGeometry(null, pen, g);
+                    break;
+                }
+                case SymbolKind.Cross:
+                    dc.DrawLine(pen, new Point(b.X + b.Width * 0.12, b.Y + b.Height * 0.12), new Point(b.X + b.Width * 0.88, b.Y + b.Height * 0.88));
+                    dc.DrawLine(pen, new Point(b.X + b.Width * 0.88, b.Y + b.Height * 0.12), new Point(b.X + b.Width * 0.12, b.Y + b.Height * 0.88));
+                    break;
+                case SymbolKind.Dot:
+                    dc.DrawEllipse(brush, null, b.Center, b.Width * 0.3, b.Height * 0.3);
+                    break;
+                case SymbolKind.Line:
+                    dc.DrawLine(new Pen(brush, Math.Max(0.8, b.Height * 0.3), lineCap: PenLineCap.Round),
+                        new Point(b.X, b.Y + b.Height / 2), new Point(b.Right, b.Y + b.Height / 2));
                     break;
             }
         }
@@ -410,6 +467,8 @@ namespace DockPDF.Views
         private PdfTextBlock? _pendingBlock;
         private EditableLink? _dragLink;
         private bool _drawingLink;
+        private DesignField? _dragField;
+        private bool _drawingField;
 
         private PdfLink? LinkAt(Point p)
         {
@@ -521,6 +580,17 @@ namespace DockPDF.Views
                 }
             }
 
+            // campi del modulo (preparazione del modulo)
+            if (EditorWorkspace.IsFormTool(_editor.ActiveTool)) DrawDesignFields(dc, onlyChanged: false);
+            else if (_editor.DesignChanges > 0) DrawDesignFields(dc, onlyChanged: true);
+            // campi firma vuoti: si sceglie dove firmare digitalmente
+            if (_editor.ActiveTool == EditTool.DigitalSignature)
+            {
+                var pen = new Pen(new SolidColorBrush(Color.FromRgb(27, 42, 107)), 1.2, new DashStyle(new double[] { 4, 3 }, 0));
+                foreach (var f in _editor.EmptySignatureFields(_page.Index))
+                    dc.DrawRectangle(new SolidColorBrush(Color.FromArgb(40, 126, 87, 194)), pen, EditDrawing.Scale(f.Box, Z));
+            }
+
             // firma digitale da applicare al salvataggio
             if (_editor.DigitalBox is { } digital && _editor.DigitalPage == _page.Index)
             {
@@ -573,6 +643,7 @@ namespace DockPDF.Views
                     case EditTool.Signature:
                     case EditTool.DigitalSignature:
                     case EditTool.Link when _drawingLink:
+                    case var t when EditorWorkspace.IsFieldTool(t) && _drawingField:
                         dc.DrawRectangle(null, new Pen(accent, 1.2, new DashStyle(new double[] { 4, 2 }, 0)), new Rect(s, _current).Normalize());
                         break;
                     case EditTool.Crop:
@@ -808,6 +879,46 @@ namespace DockPDF.Views
                     _drawingLink = true;
                     break;
                 }
+                case var formTool when EditorWorkspace.IsFormTool(formTool):
+                {
+                    var selected = _editor.SelectedField;
+                    if (selected != null && selected.Page == _page.Index && OnBoxHandle(p, selected.Box))
+                    {
+                        _dragField = selected;
+                        _resizing = true;
+                        return;
+                    }
+                    var pp = ToPage(p);
+                    var hit = _editor.DesignFields.LastOrDefault(f => f.Page == _page.Index && f.Box.Contains(pp.X, pp.Y));
+                    if (hit != null)
+                    {
+                        _editor.SelectField(hit.Id);
+                        if (e.ClickCount >= 2)
+                        {
+                            _start = null;
+                            _ = _editor.EditFieldAsync(hit.Id);
+                            return;
+                        }
+                        if (!hit.Signed) _dragField = hit;
+                        else _start = null;
+                        break;
+                    }
+                    _editor.SelectField(null);
+                    if (EditorWorkspace.IsFieldTool(formTool)) _drawingField = true;
+                    else _start = null;
+                    break;
+                }
+                case EditTool.Check:
+                case EditTool.Cross:
+                case EditTool.Dot:
+                case EditTool.LineMark:
+                case EditTool.Date:
+                {
+                    // un clic mette il segno (o la data) dove si è cliccato
+                    _start = null;
+                    _editor.PlaceMark(_page.Index, ToPage(p), _page);
+                    break;
+                }
                 case EditTool.Text:
                 {
                     _start = null;
@@ -861,6 +972,15 @@ namespace DockPDF.Views
                     : Cursor.Default;
                 return;
             }
+            if (_start == null && EditorWorkspace.IsFormTool(_editor.ActiveTool))
+            {
+                var pp = ToPage(p);
+                var selected = _editor.SelectedField;
+                Cursor = selected != null && selected.Page == _page.Index && OnBoxHandle(p, selected.Box) ? new Cursor(StandardCursorType.BottomRightCorner)
+                    : _editor.DesignFields.Any(f => f.Page == _page.Index && f.Box.Contains(pp.X, pp.Y)) ? new Cursor(StandardCursorType.SizeAll)
+                    : EditorWorkspace.IsFieldTool(_editor.ActiveTool) ? new Cursor(StandardCursorType.Cross) : Cursor.Default;
+                return;
+            }
             if (_start == null && _editor.ActiveTool == EditTool.Link)
             {
                 var pp = ToPage(p);
@@ -890,6 +1010,15 @@ namespace DockPDF.Views
                 _original = _editor.Items[_dragItem];
                 _dragIsNew = true;
                 _pendingBlock = null;
+            }
+            if (_dragField is { } field)
+            {
+                double dx = (_current.X - _start.Value.X) / Z, dy = (_current.Y - _start.Value.Y) / Z;
+                var b = field.Box;
+                _editor.ReplaceFieldLive(_resizing
+                    ? field with { Box = b with { Width = Math.Max(8, b.Width + dx), Height = Math.Max(8, b.Height + dy) } }
+                    : field with { Box = b with { X = b.X + dx, Y = b.Y + dy } });
+                return;
             }
             if (_dragLink is { } link)
             {
@@ -950,6 +1079,16 @@ namespace DockPDF.Views
                 _pan = null;
                 _start = null;
                 e.Pointer.Capture(null);
+                return;
+            }
+            if (_dragField is { } fieldStart)
+            {
+                _dragField = null;
+                _resizing = false;
+                _start = null;
+                e.Pointer.Capture(null);
+                if (_editor.DesignFields.FirstOrDefault(f => f.Id == fieldStart.Id) is { } now && now != fieldStart) _editor.CommitFieldLive(fieldStart);
+                InvalidateVisual();
                 return;
             }
             if (_dragLink is { } linkStart)
@@ -1075,10 +1214,53 @@ namespace DockPDF.Views
                 case EditTool.Crop when box.Width >= 36 && box.Height >= 36:
                     _ = _editor.CropAsync(page, box);
                     break;
+                case var t when EditorWorkspace.IsFieldTool(t) && _drawingField:
+                    _editor.AddField(EditorWorkspace.FieldKind(t), page, tiny ? null : box, a);
+                    break;
             }
+            _drawingField = false;
             _drawingLink = false;
             _ink = null;
             InvalidateVisual();
+        }
+
+        private bool OnBoxHandle(Point p, PageRect box)
+        {
+            var r = EditDrawing.Scale(box, Z);
+            return new Rect(r.Right - Handle, r.Bottom - Handle, Handle * 2, Handle * 2).Contains(p);
+        }
+
+        /// <summary>I campi del modulo mentre si prepara: riquadro colorato col nome, quello scelto con la maniglia.</summary>
+        private void DrawDesignFields(DrawingContext dc, bool onlyChanged)
+        {
+            var accent = new SolidColorBrush(AppInfo.Accent);
+            var fieldColor = Color.FromRgb(0x1E, 0x6F, 0xE0);
+            var tint = new SolidColorBrush(Color.FromArgb(46, fieldColor.R, fieldColor.G, fieldColor.B));
+            var line = new Pen(new SolidColorBrush(fieldColor), 1);
+            var signTint = new SolidColorBrush(Color.FromArgb(46, 126, 87, 194));
+            var label = new SolidColorBrush(Color.FromRgb(0x11, 0x3A, 0x7A));
+            foreach (var f in _editor.DesignFields)
+            {
+                if (f.Page != _page.Index || (onlyChanged && !_editor.IsFieldChanged(f))) continue;
+                var r = EditDrawing.Scale(f.Box, Z);
+                bool selected = !onlyChanged && f.Id == _editor.SelectedFieldId;
+                if (f.Kind is DesignFieldKind.Radio) dc.DrawEllipse(tint, selected ? new Pen(accent, 2) : line, r.Center, r.Width / 2, r.Height / 2);
+                else dc.DrawRectangle(f.Kind == DesignFieldKind.Signature ? signTint : tint, selected ? new Pen(accent, 2) : line, r);
+                string text = f.Kind is DesignFieldKind.Radio ? f.Props.Export : f.Name;
+                double size = Math.Clamp(r.Height * 0.55, 7, 12);
+                var ft = new FormattedText(text, CultureInfo.CurrentUICulture, FlowDirection.LeftToRight, new Typeface(FontFamily.Default, FontStyle.Normal, FontWeight.SemiBold), size, label)
+                {
+                    MaxTextWidth = Math.Max(10, f.Kind is DesignFieldKind.CheckBox or DesignFieldKind.Radio ? 160 : r.Width - 4),
+                    MaxLineCount = 1,
+                    Trimming = TextTrimming.CharacterEllipsis,
+                };
+                var at = f.Kind is DesignFieldKind.CheckBox or DesignFieldKind.Radio
+                    ? new Point(r.Right + 3, r.Y + (r.Height - ft.Height) / 2)
+                    : new Point(r.X + 2, r.Y + Math.Max(0, (r.Height - ft.Height) / 2));
+                dc.DrawText(ft, at);
+                if (selected && !f.Signed)
+                    dc.DrawRectangle(Brushes.White, new Pen(accent, 1.5), new Rect(r.Right - Handle / 2, r.Bottom - Handle / 2, Handle, Handle));
+            }
         }
 
         private bool OnLinkHandle(Point p, EditableLink link)

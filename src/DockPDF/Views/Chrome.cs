@@ -83,6 +83,25 @@ namespace DockPDF.Views
         public const string Background = "M5,3 H19 V21 H5 Z M5,9 L11,3 M5,15 L17,3 M5,21 L19,7 M11,21 L19,13";
         public const string Crop = "M7,3 V17 H21 M3,7 H17 V21";
         public const string Replace = "M4,7 H15 M12,4 L15,7 L12,10 M20,17 H9 M12,14 L9,17 L12,20";
+        public const string FieldText = "M3,7 H21 V17 H3 Z M6,10 V14";
+        public const string Calendar = "M4,6 H20 V20 H4 Z M4,10 H20 M8,3 V7 M16,3 V7 M8,14 H10 M12,14 H14 M8,17 H10";
+        public const string CheckBox = "M4,4 H20 V20 H4 Z M8,12 L11,15 L16,9";
+        public const string Radio = "M12,3 A9,9 0 1 1 11.99,3 Z M12,9 A3,3 0 1 1 11.99,9 Z";
+        public const string Dropdown = "M3,7 H21 V17 H3 Z M15,10.5 L17,13 L19,10.5 M14,7 V17";
+        public const string ListBox = "M4,3 H20 V21 H4 Z M7,7 H17 M7,11 H17 M7,15 H13";
+        public const string Button = "M3,7 H21 V17 H3 Z M8,12 H16";
+        public const string Cursor = "M6,3 L6,19 L10.2,15 L13,21 L15.4,20 L12.6,14 L18,14 Z";
+        public const string Wand = "M4,20 L15,9 M17,3 V6 M15.5,4.5 H18.5 M20,8 V10 M19,9 H21 M12,4 V5.5 M11.25,4.75 H12.75";
+        public const string Export = "M12,15 V3 M8,7 L12,3 L16,7 M4,13 V20 H20 V13";
+        public const string Import = "M12,3 V15 M8,11 L12,15 L16,11 M4,13 V20 H20 V13";
+        public const string Table = "M3,5 H21 V19 H3 Z M3,10 H21 M3,14.5 H21 M9,5 V19 M15,5 V19";
+        public const string Flatten = "M4,8 L12,4 L20,8 L12,12 Z M4,13 L12,17 L20,13 M4,18 H20";
+        public const string Initials = "M4,17 L7,7 L10,17 M5,13.5 H9 M13,7 V17 M13,7 H16.5 A2.5,2.5 0 0 1 16.5,12 H13 M3,20 H21";
+        public const string CheckMark = "M5,12.5 L10,17.5 L19,6.5";
+        public const string CrossMark = "M6,6 L18,18 M18,6 L6,18";
+        public const string DotMark = "M12,8 A4,4 0 1 1 11.99,8 Z M12,10 A2,2 0 1 1 11.99,10 Z";
+        public const string Key = "M8,15 A4,4 0 1 1 7.99,15 Z M10.8,12.2 L19,4 M16,7 L18.5,9.5 M14,9 L16,11";
+        public const string ShieldCheck = "M12,3 L19,6 V11 C19,16 16,19 12,21 C8,19 5,16 5,11 V6 Z M9,12 L11,14 L15,10";
         public const string Exit = "M15,4 H20 V20 H15 M10,8 L6,12 L10,16 M6,12 H16";
     }
 

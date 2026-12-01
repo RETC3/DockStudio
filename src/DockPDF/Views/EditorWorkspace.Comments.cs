@@ -306,6 +306,11 @@ namespace DockPDF.Views
                 if (!wanted.TryGetValue(o.Page, out var set)) wanted[o.Page] = set = new HashSet<int>();
                 set.Add(o.Source);
             }
+            foreach (var (page, source) in HiddenFieldWidgets())
+            {
+                if (!wanted.TryGetValue(page, out var set)) wanted[page] = set = new HashSet<int>();
+                set.Add(source);
+            }
             foreach (var page in wanted.Keys.Union(_hiddenAnnots.Keys).ToList())
             {
                 var want = wanted.GetValueOrDefault(page) ?? new HashSet<int>();

@@ -147,6 +147,9 @@ namespace DockPDF.Engine
 
         /// <summary>Spessore del tratto rispetto all'altezza del riquadro.</summary>
         public double StrokeRatio { get; init; } = 0.035;
+
+        /// <summary>Una sigla (le iniziali), conservata a parte rispetto alle firme.</summary>
+        public bool Initials { get; init; }
     }
 
     /// <summary>
@@ -172,6 +175,108 @@ namespace DockPDF.Engine
     public sealed record FormField(string Name, FormFieldKind Kind, string Value, IReadOnlyList<string> Options,
         IReadOnlyList<FieldWidget> Widgets, bool ReadOnly, bool Multiline);
 
+    /// <summary>I segni di Compila e firma: spunta, croce, punto e linea.</summary>
+    public enum SymbolKind
+    {
+        Check,
+        Cross,
+        Dot,
+        Line,
+    }
+
+    /// <summary>Un segno di Compila e firma, disegnato nel riquadro con il colore indicato.</summary>
+    public sealed record SymbolItem(int Page, PageRect Box, SymbolKind Kind, Argb Color) : EditItem(Page);
+
+    /// <summary>I tipi di campo che si possono creare preparando un modulo.</summary>
+    public enum DesignFieldKind
+    {
+        Text,
+        Date,
+        CheckBox,
+        Radio,
+        ComboBox,
+        ListBox,
+        Button,
+        Signature,
+    }
+
+    public enum FieldAlign
+    {
+        Left,
+        Center,
+        Right,
+    }
+
+    /// <summary>Il segno delle caselle e dei pulsanti d'opzione quando sono scelti.</summary>
+    public enum CheckStyle
+    {
+        Check,
+        Circle,
+        Cross,
+        Diamond,
+        Square,
+        Star,
+    }
+
+    /// <summary>Le proprietà di un campo del modulo (come la finestra Proprietà dei lettori di PDF).</summary>
+    public sealed record FieldProps
+    {
+        public string Tooltip { get; init; } = "";
+        public bool Required { get; init; }
+        public bool ReadOnly { get; init; }
+        public bool Multiline { get; init; }
+
+        /// <summary>Numero massimo di caratteri (0 = nessun limite).</summary>
+        public int MaxLength { get; init; }
+
+        /// <summary>Le voci degli elenchi (a discesa e di scelta).</summary>
+        public IReadOnlyList<string> Options { get; init; } = Array.Empty<string>();
+
+        /// <summary>Il valore iniziale (quello che rimette "Reimposta il modulo").</summary>
+        public string Default { get; init; } = "";
+
+        /// <summary>Dimensione del testo in punti (0 = automatica).</summary>
+        public double FontSize { get; init; }
+
+        public FieldAlign Align { get; init; }
+        public Argb Border { get; init; } = Argb.FromRgb(0x6B, 0x72, 0x80);
+        public Argb Fill { get; init; } = Argb.Transparent;
+        public Argb TextColor { get; init; } = Argb.FromRgb(0, 0, 0);
+        public CheckStyle Check { get; init; }
+
+        /// <summary>La scritta dei pulsanti.</summary>
+        public string Caption { get; init; } = "";
+
+        /// <summary>Il valore di una casella o di un pulsante d'opzione quando è scelto.</summary>
+        public string Export { get; init; } = "Sì";
+
+        /// <summary>Formato dei campi data (codici dei lettori di PDF: dd mm yyyy).</summary>
+        public string DateFormat { get; init; } = "dd/mm/yyyy";
+
+        /// <summary>Elenco a discesa in cui si può anche scrivere.</summary>
+        public bool Editable { get; init; }
+
+        /// <summary>Elenco di scelta con più voci scelte insieme.</summary>
+        public bool MultiSelect { get; init; }
+
+        public bool SameAs(FieldProps other) => this == other && Options.SequenceEqual(other.Options);
+    }
+
+    /// <summary>
+    /// Un campo del modulo mentre si prepara: un riquadro su una pagina con nome, tipo e proprietà. I pulsanti
+    /// d'opzione dello stesso gruppo hanno lo stesso nome (ognuno con il suo valore).
+    /// </summary>
+    public sealed record DesignField(string Id, string Name, DesignFieldKind Kind, int Page, PageRect Box, FieldProps Props)
+    {
+        /// <summary>Posizione nell'elenco /Annots della pagina (-1 per i campi nuovi).</summary>
+        public int Source { get; init; } = -1;
+
+        /// <summary>Per i campi firma: già firmato (non si sposta né si toglie).</summary>
+        public bool Signed { get; init; }
+
+        public static string NewId() => "dockpdf-field-" + Guid.NewGuid().ToString("N")[..12];
+    }
+
     /// <summary>Tutte le modifiche di un salvataggio.</summary>
     public sealed class EditSet
     {
@@ -192,6 +297,12 @@ namespace DockPDF.Engine
 
         public bool LinksChanged => !Links.SequenceEqual(OriginalLinks);
 
-        public bool IsEmpty => Items.Count == 0 && Fields.Count == 0 && !CommentsChanged && !LinksChanged;
+        /// <summary>I campi del modulo letti dal file e come sono ora nella preparazione del modulo (vedi <see cref="PdfFormDesign"/>).</summary>
+        public IReadOnlyList<DesignField> OriginalDesign { get; set; } = Array.Empty<DesignField>();
+        public IReadOnlyList<DesignField> Design { get; set; } = Array.Empty<DesignField>();
+
+        public bool DesignChanged => !Design.SequenceEqual(OriginalDesign);
+
+        public bool IsEmpty => Items.Count == 0 && Fields.Count == 0 && !CommentsChanged && !LinksChanged && !DesignChanged;
     }
 }

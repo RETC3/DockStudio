@@ -26,14 +26,16 @@ namespace DockPDF.Engine
             using var document = PdfReader.Open(new MemoryStream(bytes), PdfDocumentOpenMode.Modify);
             document.Info.Creator = string.IsNullOrEmpty(document.Info.Creator) ? "DockPDF" : document.Info.Creator;
             if (edits.Fields.Count > 0) PdfForms.Fill(document, edits.Fields);
-            if (edits.CommentsChanged || edits.LinksChanged)
+            if (edits.CommentsChanged || edits.LinksChanged || edits.DesignChanged)
             {
                 using var view = PdfFile.Open(bytes, "documento");
                 var geometry = Enumerable.Range(0, view.PageCount).Select(view.Geometry).ToList();
-                // i link si trovano prima che i commenti cambino l'elenco delle annotazioni
+                // link e campi si trovano prima che i commenti cambino l'elenco delle annotazioni
                 var links = edits.LinksChanged ? PdfLinks.Prepare(document, geometry, edits.OriginalLinks, edits.Links) : null;
+                var design = edits.DesignChanged ? PdfFormDesign.Prepare(document, geometry, edits.OriginalDesign, edits.Design, edits.Fields) : null;
                 if (edits.CommentsChanged) PdfComments.Apply(document, geometry, edits.OriginalComments, edits.Comments);
                 links?.Invoke();
+                design?.Invoke();
             }
             if (sign != null)
             {
@@ -186,6 +188,34 @@ namespace DockPDF.Engine
                     break;
                 case SignatureItem sig:
                     DrawSignature(gfx, sig.Signature, sig.Box);
+                    break;
+                case SymbolItem symbol:
+                    DrawSymbol(gfx, symbol);
+                    break;
+            }
+        }
+
+        /// <summary>Spunta, croce, punto o linea di Compila e firma (gli stessi tratti dell'editor).</summary>
+        private static void DrawSymbol(XGraphics gfx, SymbolItem s)
+        {
+            var color = Color(s.Color);
+            var b = s.Box;
+            double w = Math.Max(0.8, Math.Min(b.Width, b.Height) * 0.12);
+            var pen = new XPen(color, w) { LineCap = XLineCap.Round, LineJoin = XLineJoin.Round };
+            switch (s.Kind)
+            {
+                case SymbolKind.Check:
+                    gfx.DrawLines(pen, new[] { new XPoint(b.X + b.Width * 0.08, b.Y + b.Height * 0.55), new XPoint(b.X + b.Width * 0.38, b.Y + b.Height * 0.85), new XPoint(b.X + b.Width * 0.92, b.Y + b.Height * 0.15) });
+                    break;
+                case SymbolKind.Cross:
+                    gfx.DrawLine(pen, b.X + b.Width * 0.12, b.Y + b.Height * 0.12, b.X + b.Width * 0.88, b.Y + b.Height * 0.88);
+                    gfx.DrawLine(pen, b.X + b.Width * 0.88, b.Y + b.Height * 0.12, b.X + b.Width * 0.12, b.Y + b.Height * 0.88);
+                    break;
+                case SymbolKind.Dot:
+                    gfx.DrawEllipse(new XSolidBrush(color), b.X + b.Width * 0.2, b.Y + b.Height * 0.2, b.Width * 0.6, b.Height * 0.6);
+                    break;
+                case SymbolKind.Line:
+                    gfx.DrawLine(new XPen(color, Math.Max(0.8, b.Height * 0.3)) { LineCap = XLineCap.Round }, b.X, b.Y + b.Height / 2, b.Right, b.Y + b.Height / 2);
                     break;
             }
         }

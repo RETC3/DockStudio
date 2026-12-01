@@ -21,6 +21,7 @@ namespace DockPDF.Views
         Pages,
         Bookmarks,
         Attachments,
+        Signatures,
     }
 
     /// <summary>
@@ -50,6 +51,7 @@ namespace DockPDF.Views
         private ThumbnailsPanel? _thumbs;
         private BookmarksPanel? _bookmarks;
         private AttachmentsPanel? _attachments;
+        private SignaturesPanel? _signatures;
         private CommentsPanel? _comments;
         private SidePanel _panel = SidePanel.None;
         private bool _readMode;
@@ -108,6 +110,7 @@ namespace DockPDF.Views
                 _thumbs = null;
                 _bookmarks = null;
                 _attachments = null;
+                _signatures = null;
                 if (_panel != SidePanel.None) ShowPanel(_panel, toggle: false);
                 else if (!samePath && Editor.HasDocument && SuggestedPanel() is { } p) ShowPanel(p, toggle: false);
                 _pageTotal.Text = Editor.PageCount.ToString();
@@ -180,7 +183,7 @@ namespace DockPDF.Views
             _zoomButton.Content = $"{Editor.ZoomPercent:0}%";
             // la barra dello stile si vede mentre si usa uno strumento di modifica (o nella modalità Modifica)
             bool editingTool = Editor.ActiveTool is not (EditTool.Select or EditTool.Hand);
-            Editor.Editing = editingTool || _main.Mode is ToolMode.Edit or ToolMode.Sign or ToolMode.Comment;
+            Editor.Editing = editingTool || _main.Mode is ToolMode.Edit or ToolMode.Sign or ToolMode.Comment or ToolMode.Form;
             _syncing = false;
             _main.ToolsPanelChanged(this);
         }
@@ -307,6 +310,12 @@ namespace DockPDF.Views
                     _sideTitle.Text = T("reader.attachments");
                     _sideHost.Content = new ScrollViewer { Content = _attachments };
                     break;
+                case SidePanel.Signatures:
+                    _signatures ??= new SignaturesPanel(_main, Editor);
+                    _signatures.Rebuild();
+                    _sideTitle.Text = T("signatures.panel");
+                    _sideHost.Content = new ScrollViewer { Content = _signatures };
+                    break;
                 default:
                     _sideHost.Content = null;
                     break;
@@ -329,6 +338,7 @@ namespace DockPDF.Views
             Panel(SidePanel.Pages, Icons.Pages, T("reader.pages"));
             Panel(SidePanel.Bookmarks, Icons.Bookmark, T("reader.bookmarks"));
             Panel(SidePanel.Attachments, Icons.Attachment, T("reader.attachments"));
+            Panel(SidePanel.Signatures, Icons.ShieldCheck, T("signatures.panel"));
             var props = Chrome.IconButton(Icons.Properties, T("cmd.properties"), () => _main.ShowProperties(), 18, 7);
             props.HorizontalAlignment = HorizontalAlignment.Center;
             top.Children.Add(props);

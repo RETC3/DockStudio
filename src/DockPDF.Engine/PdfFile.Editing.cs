@@ -209,6 +209,8 @@ namespace DockPDF.Engine
                     fixed (byte* p = contents) Pdfium.FPDFSignatureObj_GetContents(sig, p, new((uint)contents.Length));
                     var range = new int[(int)Pdfium.FPDFSignatureObj_GetByteRange(sig, null, new(0)).Value];
                     fixed (int* p = range) Pdfium.FPDFSignatureObj_GetByteRange(sig, p, new((uint)range.Length));
+                    // un campo firma ancora vuoto non è una firma
+                    if (contents.Length == 0 || range.Length < 4) continue;
                     list.Add(new ExistingSignature(AsciiOf(sig, &Pdfium.FPDFSignatureObj_GetSubFilter), AsciiOf(sig, &Pdfium.FPDFSignatureObj_GetTime), contents, range));
                 }
             }

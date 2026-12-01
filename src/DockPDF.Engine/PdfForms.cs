@@ -178,7 +178,7 @@ namespace DockPDF.Engine
             return order;
         }
 
-        private static string FullName(PdfDictionary field)
+        internal static string FullName(PdfDictionary field)
         {
             var parts = new List<string>();
             for (var d = field; d != null && parts.Count < 32; d = Resolve(d.Elements["/Parent"]) as PdfDictionary)
@@ -187,7 +187,7 @@ namespace DockPDF.Engine
         }
 
         /// <summary>Un valore del campo o dei suoi genitori (FT, Ff, V e Opt si ereditano).</summary>
-        private static PdfItem? Inherited(PdfDictionary field, string key)
+        internal static PdfItem? Inherited(PdfDictionary field, string key)
         {
             for (int depth = 0; field != null && depth < 32; depth++)
             {
@@ -198,16 +198,16 @@ namespace DockPDF.Engine
         }
 
         /// <summary>Nome dello stato "acceso" di una casella o di un pulsante d'opzione (diverso da Off).</summary>
-        private static string? OnState(PdfDictionary widget)
+        internal static string? OnState(PdfDictionary widget)
         {
             if (Resolve(widget.Elements["/AP"]) is not PdfDictionary ap) return null;
             if (Resolve(ap.Elements["/N"]) is not PdfDictionary normal) return null;
             return normal.Elements.Keys.Select(k => k.TrimStart('/')).FirstOrDefault(k => k != "Off");
         }
 
-        private static PdfItem? Resolve(PdfItem? item) => item is PdfReference r ? r.Value : item;
+        internal static PdfItem? Resolve(PdfItem? item) => item is PdfReference r ? r.Value : item;
 
-        private static double Number(PdfItem item) => Resolve(item) switch
+        internal static double Number(PdfItem item) => Resolve(item) switch
         {
             PdfInteger i => i.Value,
             PdfReal r => r.Value,

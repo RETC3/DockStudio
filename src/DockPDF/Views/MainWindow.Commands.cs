@@ -39,7 +39,7 @@ namespace DockPDF.Views
                 new("undo", T("editor.undo"), "Ctrl+Z", () => e().Undo(), () => HasDoc && e().CanUndo),
                 new("copy", T("cmd.copy"), "Ctrl+C", () => _ = e().CopySelectionAsync(), () => HasDoc && e().Selection != null),
                 new("selectAll", T("cmd.selectAll"), "Ctrl+A", () => e().SelectAllText(), doc),
-                new("delete", T("cmd.deleteSelected"), null, () => e().DeleteSelected(), () => HasDoc && (e().SelectedIndex != null || e().SelectedLinkId != null)),
+                new("delete", T("cmd.deleteSelected"), null, () => e().DeleteSelected(), () => HasDoc && (e().SelectedIndex != null || e().SelectedLinkId != null || e().SelectedFieldId != null)),
                 new("find", T("cmd.find"), "Ctrl+F", () => ActiveDocument?.ShowFind(), doc),
                 new("findNext", T("reader.findNext"), "F3", () => e().NextMatch(1), () => HasDoc && e().Matches.Count > 0),
                 new("findPrevious", T("reader.findPrevious"), "Shift+F3", () => e().NextMatch(-1), () => HasDoc && e().Matches.Count > 0),
@@ -95,6 +95,18 @@ namespace DockPDF.Views
                 // Firma
                 new("signHand", T("editor.tool.signature"), null, () => { SetMode(ToolMode.Sign); e().ShowSignatureMenu(null); }, doc),
                 new("signDigital", T("editor.tool.digital"), null, () => { SetMode(ToolMode.Sign); _ = e().AskDigitalSignatureAsync(); }, doc),
+                new("initials", T("editor.tool.initials"), null, () => { SetMode(ToolMode.Sign); e().ShowInitialsMenu(null); }, doc),
+                new("fillDate", T("editor.tool.date"), null, () => { SetMode(ToolMode.Sign); e().SetTool(EditTool.Date); }, doc),
+                new("fillCheck", T("editor.tool.check"), null, () => { SetMode(ToolMode.Sign); e().SetTool(EditTool.Check); }, doc),
+                new("fillCross", T("editor.tool.cross"), null, () => { SetMode(ToolMode.Sign); e().SetTool(EditTool.Cross); }, doc),
+                new("createId", T("digital.createId"), null, () => _ = CreateDigitalIdAsync()),
+                new("signatures", T("signatures.panel"), null, () => ActiveDocument?.ShowPanel(SidePanel.Signatures), doc, () => ActiveDocument?.Panel == SidePanel.Signatures),
+                new("prepareForm", T("form.prepare"), null, OpenFormMode),
+                new("detectFields", T("form.detect"), null, () => { OpenFormMode(); _ = e().DetectFieldsAsync(); }, doc),
+                new("flatten", T("flatten.tool"), null, () => _ = e().AskFlattenAsync(), doc),
+                new("exportData", T("form.export"), null, () => _ = e().ExportDataAsync(), () => HasDoc && e().HasForm),
+                new("importData", T("form.import"), null, () => _ = e().ImportDataAsync(), () => HasDoc && e().HasForm),
+                new("mergeData", T("form.merge"), null, () => _ = ActiveEditor?.MergeDataAsync(), () => ActiveEditor != null),
 
                 // Finestra
                 new("home", T("tabs.home"), null, ShowHome),
@@ -105,6 +117,7 @@ namespace DockPDF.Views
                 new("modeConvert", T("mode.convert"), null, () => SetMode(ToolMode.Convert)),
                 new("modeSign", T("mode.sign"), null, () => SetMode(ToolMode.Sign)),
                 new("modeComment", T("tool.comment.name"), null, () => OpenTool(PdfTool.Comment)),
+                new("modeForm", T("form.prepare"), null, OpenFormMode),
                 new("radial", T("menu.radial"), null, () => App.Current?.ShowRadial()),
 
                 // Aiuto
@@ -134,10 +147,11 @@ namespace DockPDF.Views
             ("menu.edit", new[] { "undo", "-", "copy", "selectAll", "delete", "-", "find", "findNext", "findPrevious", "replace", "-", "editText", "addText", "addImage", "link", "linksFromUrls", "removeLinks", "-", "headerFooter", "watermark", "background", "crop", "-", "note", "highlight", "underline", "strikeOut", "squiggly", "textBox", "stamp", "pen", "-",
                 "tool.organize", "tool.split", "tool.ocr", "-", "clearForm", ">preferences" }),
             ("menu.view", new[] { "palette", "-", "single", "two", "continuous", "cover", "-", "fitWidth", "fitPage", "actualSize", "zoomIn", "zoomOut", "-",
-                "goToPage", "firstPage", "previousPage", "nextPage", "lastPage", "-", "readMode", "fullScreen", "-", "toolsPanel", "sidePanel", "comments", "thumbnails", "bookmarks", "attachments", "hideComments", "-",
+                "goToPage", "firstPage", "previousPage", "nextPage", "lastPage", "-", "readMode", "fullScreen", "-", "toolsPanel", "sidePanel", "comments", "thumbnails", "bookmarks", "attachments", "signatures", "hideComments", "-",
                 "selectTool", "handTool" }),
-            ("menu.sign", new[] { "signHand", "signDigital", "-", "clearForm", "-", "tool.protect", "tool.unlock" }),
-            ("menu.window", new[] { "home", "nextTab", "previousTab", "-", ">tabs", "-", "modeAll", "modeEdit", "modeConvert", "modeSign", "modeComment", "-", "radial" }),
+            ("menu.sign", new[] { "signHand", "initials", "fillDate", "fillCheck", "fillCross", "-", "signDigital", "createId", "signatures", "-",
+                "prepareForm", "detectFields", "clearForm", "exportData", "importData", "mergeData", "flatten", "-", "tool.protect", "tool.unlock" }),
+            ("menu.window", new[] { "home", "nextTab", "previousTab", "-", ">tabs", "-", "modeAll", "modeEdit", "modeConvert", "modeSign", "modeComment", "modeForm", "-", "radial" }),
             ("menu.help", new[] { "shortcuts", "-", "updates", "about" }),
         };
 

@@ -72,8 +72,20 @@ namespace DockPDF.Views
                     Height = 26,
                     Padding = new Thickness(0),
                     CornerRadius = new CornerRadius(13),
-                    Background = new SolidColorBrush(Color.FromArgb(255, a.R, a.G, a.B)),
+                    Background = new SolidColorBrush(a.A == 0 ? Colors.White : Color.FromArgb(255, a.R, a.G, a.B)),
                 };
+                if (a.A == 0)
+                {
+                    // nessun colore: bianco con una riga rossa di traverso
+                    button.Content = new Avalonia.Controls.Shapes.Line
+                    {
+                        StartPoint = new Point(5, 19),
+                        EndPoint = new Point(19, 5),
+                        Stroke = new SolidColorBrush(Color.FromRgb(0xD3, 0x2F, 0x2F)),
+                        StrokeThickness = 2,
+                    };
+                    ToolTip.SetTip(button, L("common.none"));
+                }
                 button.Click += (_, _) => { Mark(color); changed(color); };
                 buttons.Add((button, color));
                 row.Children.Add(button);

@@ -21,6 +21,9 @@ namespace DockPDF.Views
 
         /// <summary>Commenti: si apre da "Aggiungi commenti" (non ha una scheda in alto).</summary>
         Comment,
+
+        /// <summary>Preparare un modulo: si apre da Firma elettronica o da Tutti gli strumenti.</summary>
+        Form,
     }
 
     /// <summary>
@@ -82,7 +85,45 @@ namespace DockPDF.Views
                 case ToolMode.AllTools:
                     _title.Text = T("mode.allTools");
                     foreach (var tool in new[] { PdfTool.PdfToImages, PdfTool.Sign, PdfTool.Edit, PdfTool.ImagesToPdf, PdfTool.Merge, PdfTool.Organize, PdfTool.Comment, PdfTool.Split, PdfTool.Ocr, PdfTool.Protect, PdfTool.Unlock, PdfTool.Compress })
+                    {
                         Add(ToolButton(tool));
+                        if (tool == PdfTool.Sign)
+                            Add(Chrome.ListButton(Icons.Form, T("form.prepare"), _main.OpenFormMode, Color(PdfTool.Sign), T("form.prepareTip")));
+                    }
+                    break;
+
+                case ToolMode.Form:
+                    _title.Text = T("mode.formTitle");
+                    if (!loaded)
+                    {
+                        AddOpenHint(T("tools.openToForm"));
+                        break;
+                    }
+                    Add(Chrome.Section(T("tools.addFields")));
+                    AddEditTool(editor!, EditTool.FieldText, Icons.FieldText, "editor.tool.fieldText");
+                    AddEditTool(editor!, EditTool.FieldDate, Icons.Calendar, "editor.tool.fieldDate");
+                    AddEditTool(editor!, EditTool.FieldCheck, Icons.CheckBox, "editor.tool.fieldCheck");
+                    AddEditTool(editor!, EditTool.FieldRadio, Icons.Radio, "editor.tool.fieldRadio");
+                    AddEditTool(editor!, EditTool.FieldCombo, Icons.Dropdown, "editor.tool.fieldCombo");
+                    AddEditTool(editor!, EditTool.FieldList, Icons.ListBox, "editor.tool.fieldList");
+                    AddEditTool(editor!, EditTool.FieldButton, Icons.Button, "editor.tool.fieldButton");
+                    AddEditTool(editor!, EditTool.FieldSignature, Icons.Signature, "editor.tool.fieldSignature");
+                    Add(Chrome.Section(T("tools.formFields")));
+                    AddEditTool(editor!, EditTool.FormSelect, Icons.Cursor, "editor.tool.formSelect");
+                    Add(Chrome.ListButton(Icons.Wand, T("form.detect"), () => _ = editor!.DetectFieldsAsync(), null, T("form.detectTip")));
+                    if (editor!.SelectedField != null)
+                        Add(Chrome.ListButton(Icons.Properties, T("field.properties") + "…", () => _ = editor.EditSelectedFieldAsync()));
+                    if (editor.HasDesignFields)
+                        Add(Chrome.ListButton(Icons.Eraser, T("form.removeAll"), () => editor.RemoveAllFields(), null, T("form.removeAllTip")));
+                    Add(Chrome.Section(T("tools.formData")));
+                    Add(Chrome.ListButton(Icons.Export, T("form.export"), () => _ = editor.ExportDataAsync(), null, T("form.exportTip")));
+                    Add(Chrome.ListButton(Icons.Import, T("form.import"), () => _ = editor.ImportDataAsync(), null, T("form.importTip")));
+                    Add(Chrome.ListButton(Icons.Table, T("form.merge"), () => _ = editor.MergeDataAsync(), null, T("form.mergeTip")));
+                    if (editor.HasForm) Add(Chrome.ListButton(Icons.Undo, T("cmd.clearForm"), editor.ClearForm, null, T("form.resetTip")));
+                    Add(Chrome.Section(T("tools.more")));
+                    Add(Chrome.ListButton(Icons.Flatten, T("flatten.tool"), () => _ = editor.AskFlattenAsync(), null, T("flatten.tip")));
+                    Add(Chrome.ListButton(Icons.Signature, T("form.backToSign"), () => _main.SetMode(ToolMode.Sign)));
+                    if (editor.CanUndo) Add(Chrome.ListButton(Icons.Undo, T("editor.undo") + "  (Ctrl+Z)", editor.Undo));
                     break;
 
                 case ToolMode.Edit:
@@ -184,14 +225,32 @@ namespace DockPDF.Views
                     Button? hand = null;
                     hand = Chrome.ListButton(Icons.Signature, T("editor.tool.signature") + " ▾", () => editor!.ShowSignatureMenu(hand), ToolsPanel.Color(PdfTool.Sign), T("editor.tool.signatureTip"));
                     Add(hand);
+                    Button? initials = null;
+                    initials = Chrome.ListButton(Icons.Initials, T("editor.tool.initials") + " ▾", () => editor!.ShowInitialsMenu(initials), ToolsPanel.Color(PdfTool.Sign), T("editor.tool.initialsTip"));
+                    Add(initials);
                     AddEditTool(editor!, EditTool.Text, Icons.TextT, "editor.tool.text");
+                    AddEditTool(editor!, EditTool.Date, Icons.Calendar, "editor.tool.date");
+                    AddEditTool(editor!, EditTool.Check, Icons.CheckMark, "editor.tool.check");
+                    AddEditTool(editor!, EditTool.Cross, Icons.CrossMark, "editor.tool.cross");
+                    AddEditTool(editor!, EditTool.Dot, Icons.DotMark, "editor.tool.dot");
+                    AddEditTool(editor!, EditTool.LineMark, Icons.Line, "editor.tool.lineMark");
                     if (editor!.HasForm)
                     {
-                        var clear = Chrome.ListButton(Icons.Eraser, T("cmd.clearForm"), editor.ClearForm);
+                        var clear = Chrome.ListButton(Icons.Eraser, T("cmd.clearForm"), editor.ClearForm, null, T("form.resetTip"));
                         Add(clear);
                     }
+                    Add(Chrome.Section(T("tools.forms")));
+                    Add(Chrome.ListButton(Icons.Form, T("form.prepare"), _main.OpenFormMode, null, T("form.prepareTip")));
+                    if (editor.HasForm)
+                    {
+                        Add(Chrome.ListButton(Icons.Export, T("form.export"), () => _ = editor.ExportDataAsync(), null, T("form.exportTip")));
+                        Add(Chrome.ListButton(Icons.Import, T("form.import"), () => _ = editor.ImportDataAsync(), null, T("form.importTip")));
+                    }
+                    Add(Chrome.ListButton(Icons.Flatten, T("flatten.tool"), () => _ = editor.AskFlattenAsync(), null, T("flatten.tip")));
                     Add(Chrome.Section(T("tools.certificate")));
                     Add(Chrome.ListButton(Icons.Shield, T("editor.tool.digital"), () => _ = editor.AskDigitalSignatureAsync(), ToolsPanel.Color(PdfTool.Sign), T("editor.tool.digitalTip")));
+                    Add(Chrome.ListButton(Icons.Key, T("digital.createId") , () => _ = _main.CreateDigitalIdAsync(), null, T("digital.createIdTip")));
+                    Add(Chrome.ListButton(Icons.ShieldCheck, T("signatures.panel"), () => doc!.ShowPanel(SidePanel.Signatures, toggle: false), null, T("signatures.panelTip")));
                     Add(Chrome.Section(T("tools.protect")));
                     Add(ToolButton(PdfTool.Protect));
                     Add(ToolButton(PdfTool.Unlock));

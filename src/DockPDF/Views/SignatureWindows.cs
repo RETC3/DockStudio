@@ -43,7 +43,16 @@ namespace DockPDF.Views
             }
         }
 
-        public static void Add(HandSignature signature) => Save(Load().Append(signature).TakeLast(8).ToList());
+        /// <summary>Le firme (oppure le sigle) salvate.</summary>
+        public static IReadOnlyList<HandSignature> Load(bool initials) => Load().Where(s => s.Initials == initials).ToList();
+
+        /// <summary>Aggiunge la firma: se ne tengono al massimo 8 per tipo (firme e sigle).</summary>
+        public static void Add(HandSignature signature)
+        {
+            var all = Load().Append(signature).ToList();
+            var keep = all.Where(s => s.Initials).TakeLast(8).Concat(all.Where(s => !s.Initials).TakeLast(8)).ToHashSet();
+            Save(all.Where(keep.Contains).ToList());
+        }
 
         public static void Remove(HandSignature signature) => Save(Load().Where(s => !Same(s, signature)).ToList());
 
@@ -65,6 +74,7 @@ namespace DockPDF.Views
             public uint Color { get; set; }
             public double Aspect { get; set; }
             public double Stroke { get; set; }
+            public bool Initials { get; set; }
 
             public static StoredSignature From(HandSignature s) => new()
             {
@@ -74,6 +84,7 @@ namespace DockPDF.Views
                 Color = s.Color.Value,
                 Aspect = s.AspectRatio,
                 Stroke = s.StrokeRatio,
+                Initials = s.Initials,
             };
 
             public HandSignature ToSignature() => new()
@@ -84,6 +95,7 @@ namespace DockPDF.Views
                 Color = new Argb(Color),
                 AspectRatio = Aspect > 0 ? Aspect : 3,
                 StrokeRatio = Stroke > 0 ? Stroke : 0.035,
+                Initials = Initials,
             };
         }
     }
@@ -215,10 +227,13 @@ namespace DockPDF.Views
         private byte[]? _image;
         private Argb _color = Blue;
         private HandSignature _typed = new() { TypedName = "" };
+        private readonly bool _initials;
 
-        public SignatureWindow() : base(AppInfo.Branding)
+        /// <param name="initials">True per la sigla (le iniziali) invece della firma.</param>
+        public SignatureWindow(bool initials = false) : base(AppInfo.Branding)
         {
-            Title = DockPDF.Text.T("signature.title");
+            _initials = initials;
+            Title = DockPDF.Text.T(initials ? "initials.title" : "signature.title");
             Icon = AppInfo.Icon;
             Width = 640;
 
@@ -228,7 +243,7 @@ namespace DockPDF.Views
             clear.HorizontalAlignment = HorizontalAlignment.Left;
 
             // Scrivi
-            _name.PlaceholderText = DockPDF.Text.T("signature.namePlaceholder");
+            _name.PlaceholderText = DockPDF.Text.T(initials ? "initials.namePlaceholder" : "signature.namePlaceholder");
             _typedPreview = new SignaturePreviewHost(() => _typed) { Height = 120 };
             _name.TextChanged += (_, _) =>
             {
@@ -267,7 +282,7 @@ namespace DockPDF.Views
             _ok = ButtonFor(DockPDF.Text.T("signature.ok"), Confirm, accent: true);
             _ok.IsEnabled = false;
             SetBody(
-                Text(DockPDF.Text.T("signature.title"), "heading"),
+                Text(DockPDF.Text.T(initials ? "initials.title" : "signature.title"), "heading"),
                 _tabs,
                 new StackPanel { Orientation = Orientation.Horizontal, Spacing = 16, Children = { blue, black } },
                 _remember,
@@ -297,13 +312,20 @@ namespace DockPDF.Views
             _ => _image != null,
         };
 
-        internal HandSignature? Result() => _tabs.SelectedIndex switch
+        internal HandSignature? Result() => (_tabs.SelectedIndex switch
         {
             0 when !_pad.IsEmpty => _pad.ToSignature(),
             1 when !string.IsNullOrWhiteSpace(_name.Text) => new HandSignature { TypedName = _name.Text!.Trim(), Color = _color },
             2 when _image != null => new HandSignature { Image = _image },
             _ => null,
-        };
+        }) is { } signature ? signature with { Initials = _initials } : null;
+
+        /// <summary>Per i controlli automatici: la scheda Scrivi con il testo indicato.</summary>
+        internal void TypeName(string text)
+        {
+            _tabs.SelectedIndex = 1;
+            _name.Text = text;
+        }
 
         private void Confirm()
         {
@@ -392,6 +414,7 @@ namespace DockPDF.Views
             _visible.Content = DockPDF.Text.T("digital.visible");
             var pfx = ButtonFor(DockPDF.Text.T("digital.pfx"), async () => await LoadPfxAsync());
             var refresh = ButtonFor(DockPDF.Text.T("digital.refresh"), Refresh);
+            var create = ButtonFor(DockPDF.Text.T("digital.createId"), async () => await CreateIdAsync());
             _ok = ButtonFor(DockPDF.Text.T("digital.ok"), Confirm, accent: true);
             _list.SelectionChanged += (_, _) => _ok.IsEnabled = _list.SelectedIndex >= 0;
             Refresh();
@@ -400,7 +423,7 @@ namespace DockPDF.Views
                 Text(DockPDF.Text.T("digital.title"), "heading"),
                 Text(DockPDF.Text.T("digital.body"), "muted"),
                 _list,
-                new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { pfx, refresh } },
+                new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { pfx, create, refresh } },
                 _error,
                 Text(DockPDF.Text.T("digital.reason"), "heading"), _reason,
                 Text(DockPDF.Text.T("digital.location"), "heading"), _location,
@@ -438,6 +461,16 @@ namespace DockPDF.Views
             }).ToList();
             _list.SelectedIndex = _certificates.Count > 0 ? 0 : -1;
             _ok.IsEnabled = _list.SelectedIndex >= 0;
+        }
+
+        /// <summary>Un ID digitale nuovo, fatto da sé: compare in cima all'elenco, già scelto.</summary>
+        private async System.Threading.Tasks.Task CreateIdAsync()
+        {
+            var cert = await new CreateIdWindow().ShowDialog<X509Certificate2?>(this);
+            if (cert == null) return;
+            _certificates.Insert(0, cert);
+            ShowList();
+            _error.IsVisible = false;
         }
 
         private async System.Threading.Tasks.Task LoadPfxAsync()
