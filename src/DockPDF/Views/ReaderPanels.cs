@@ -229,6 +229,13 @@ namespace DockPDF.Views
             if (_editor.HasDocument)
                 try { list = _editor.Document.Attachments(); } catch (Exception) { /* niente */ }
             Count = list.Count;
+            if (_editor.HasDocument)
+            {
+                var add = Ui.Button(T("attachments.add"), () => _ = _editor.AddAttachmentsAsync());
+                add.Margin = new Thickness(8, 2, 8, 6);
+                add.HorizontalAlignment = HorizontalAlignment.Left;
+                Children.Add(add);
+            }
             if (list.Count == 0)
             {
                 Children.Add(BookmarksPanel.Empty(T("reader.noAttachments")));
@@ -240,6 +247,9 @@ namespace DockPDF.Views
                 var size = new TextBlock { Text = Chrome.Size(a.Size), Classes = { "muted" }, FontSize = 12 };
                 var save = Chrome.IconButton(Icons.Save, T("reader.saveAttachment"), async () => await SaveAsync(a), 16, 5);
                 var row = new DockPanel { Margin = new Thickness(8, 4) };
+                var remove = Chrome.IconButton(Icons.Trash, T("attachments.remove"), () => _ = _editor.RemoveAttachmentAsync(a.Index), 16, 5);
+                DockPanel.SetDock(remove, Dock.Right);
+                row.Children.Add(remove);
                 DockPanel.SetDock(save, Dock.Right);
                 row.Children.Add(save);
                 if (Pick.IsPdf(a.Name))

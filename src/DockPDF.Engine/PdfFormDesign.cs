@@ -599,6 +599,34 @@ namespace DockPDF.Engine
             return null;
         }
 
+        /// <summary>
+        /// Toglie dal modulo i campi che non hanno più riquadri sulle pagine (per esempio dopo un oscuramento):
+        /// così i loro valori non restano nascosti nel file.
+        /// </summary>
+        internal static void RemoveOrphanFields(PdfDocument document)
+        {
+            if (Acro(document, create: false) is not { } acro || R(acro.Elements["/Fields"]) is not PdfArray fields) return;
+            var onPages = new HashSet<PdfDictionary>(ReferenceEqualityComparer.Instance);
+            for (int p = 0; p < document.PageCount; p++)
+                if (R(document.Pages[p].Elements["/Annots"]) is PdfArray annots)
+                    foreach (var item in annots.Elements)
+                        if (R(item) is PdfDictionary d) onPages.Add(d);
+            // true se il nodo (o qualcuno sotto) ha ancora un riquadro su una pagina
+            bool Keep(PdfDictionary node, int depth)
+            {
+                if (depth > 32) return true;
+                if (R(node.Elements["/Kids"]) is PdfArray kids && kids.Elements.Count > 0)
+                {
+                    for (int i = kids.Elements.Count - 1; i >= 0; i--)
+                        if (R(kids.Elements[i]) is not PdfDictionary kid || !Keep(kid, depth + 1)) kids.Elements.RemoveAt(i);
+                    return kids.Elements.Count > 0;
+                }
+                return onPages.Contains(node);
+            }
+            for (int i = fields.Elements.Count - 1; i >= 0; i--)
+                if (R(fields.Elements[i]) is not PdfDictionary f || !Keep(f, 0)) fields.Elements.RemoveAt(i);
+        }
+
         // ---- Aspetto ------------------------------------------------------------------------------------
 
         /// <summary>Disegna l'aspetto del riquadro (/AP) per il valore indicato.</summary>

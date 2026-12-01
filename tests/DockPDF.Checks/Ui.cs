@@ -84,6 +84,7 @@ namespace DockPDF.Checks
                     CheckCommentsUi(window, work, suffix);
                     CheckAdvancedUi(window, work, suffix);
                     CheckFormsSignUi(window, work, suffix);
+                    CheckProtectionUi(window, work, suffix);
 
                     // Unisci: due PDF, una pagina girata e una spostata
                     window.OpenTool(PdfTool.Merge);

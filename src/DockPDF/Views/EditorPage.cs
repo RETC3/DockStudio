@@ -68,6 +68,9 @@ namespace DockPDF.Views
         Dot,
         LineMark,
         Date,
+
+        // proteggi: zona da oscurare
+        Redact,
     }
 
     /// <summary>Disegno delle modifiche con Avalonia, uguale (a meno dei dettagli dei caratteri) a quello nel PDF.</summary>
@@ -130,6 +133,7 @@ namespace DockPDF.Views
                 case ImageItem i: return i.Box;
                 case SignatureItem s: return s.Box;
                 case SymbolItem s: return s.Box;
+                case RedactionItem r: return r.Box;
                 case LineItem l:
                 {
                     var r = PageRect.FromCorners(l.From.X, l.From.Y, l.To.X, l.To.Y);
@@ -162,6 +166,7 @@ namespace DockPDF.Views
                 TextReplacement r => r with { Dx = r.Dx + dx, Dy = r.Dy + dy },
                 SignatureItem s => s with { Box = M(s.Box) },
                 SymbolItem s => s with { Box = M(s.Box) },
+                RedactionItem r => r with { Box = M(r.Box) },
                 LineItem l => l with { From = P(l.From), To = P(l.To) },
                 InkItem ink => ink with { Strokes = ink.Strokes.Select(s => (IReadOnlyList<PagePoint>)s.Select(P).ToList()).ToList() },
                 _ => item,
@@ -177,10 +182,11 @@ namespace DockPDF.Views
             ImageChange c => c with { Box = box },
             SignatureItem s => s with { Box = box },
             SymbolItem s => s with { Box = box },
+            RedactionItem r => r with { Box = box },
             _ => item,
         };
 
-        public static bool CanResize(EditItem item) => item is TextItem or ShapeItem or ImageItem or SignatureItem or SymbolItem or ImageChange { Deleted: false };
+        public static bool CanResize(EditItem item) => item is TextItem or ShapeItem or ImageItem or SignatureItem or SymbolItem or RedactionItem or ImageChange { Deleted: false };
 
         public static void Draw(DrawingContext dc, EditItem item, double z)
         {
@@ -245,6 +251,13 @@ namespace DockPDF.Views
                 case SymbolItem symbol:
                     DrawSymbol(dc, symbol.Kind, Brush(symbol.Color), Scale(symbol.Box, z));
                     break;
+                case RedactionItem redaction:
+                {
+                    // da oscurare: si vede ancora sotto (scuro), con il bordo rosso; al salvataggio diventa nero pieno
+                    var r = Scale(redaction.Box, z);
+                    dc.DrawRectangle(new SolidColorBrush(Color.FromArgb(150, 0, 0, 0)), new Pen(new SolidColorBrush(Color.FromRgb(0xD3, 0x2F, 0x2F)), 1.5), r);
+                    break;
+                }
             }
         }
 
@@ -637,6 +650,9 @@ namespace DockPDF.Views
                     }
                     case EditTool.Whiteout:
                         dc.DrawRectangle(Brushes.White, new Pen(Brushes.LightGray, 1), new Rect(s, _current).Normalize());
+                        break;
+                    case EditTool.Redact:
+                        dc.DrawRectangle(new SolidColorBrush(Color.FromArgb(150, 0, 0, 0)), new Pen(new SolidColorBrush(Color.FromRgb(0xD3, 0x2F, 0x2F)), 1.5), new Rect(s, _current).Normalize());
                         break;
                     case EditTool.Rectangle:
                     case EditTool.Image:
@@ -1189,6 +1205,9 @@ namespace DockPDF.Views
                     break;
                 case EditTool.Whiteout when !tiny:
                     _editor.Add(ShapeItem.Whiteout(page, box));
+                    break;
+                case EditTool.Redact when !tiny:
+                    _editor.Add(new RedactionItem(page, box), select: false);
                     break;
                 case EditTool.Rectangle when !tiny:
                     _editor.Add(new ShapeItem(page, box, style.Color, Argb.Transparent, style.StrokeWidth));

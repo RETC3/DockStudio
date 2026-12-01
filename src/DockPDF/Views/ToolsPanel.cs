@@ -252,6 +252,12 @@ namespace DockPDF.Views
                     Add(Chrome.ListButton(Icons.Key, T("digital.createId") , () => _ = _main.CreateDigitalIdAsync(), null, T("digital.createIdTip")));
                     Add(Chrome.ListButton(Icons.ShieldCheck, T("signatures.panel"), () => doc!.ShowPanel(SidePanel.Signatures, toggle: false), null, T("signatures.panelTip")));
                     Add(Chrome.Section(T("tools.protect")));
+                    AddEditTool(editor, EditTool.Redact, Icons.Redact, "editor.tool.redact");
+                    Add(Chrome.ListButton(Icons.Search, T("redact.search"), () => _ = editor.AskRedactSearchAsync(), null, T("redact.searchTip")));
+                    if (editor.PendingRedactions > 0)
+                        Add(Chrome.ListButton(Icons.CheckMark, F("redact.apply", editor.PendingRedactions), () => _ = editor.ApplyRedactionsAsync(), null, T("redact.applyTip")));
+                    Add(Chrome.ListButton(Icons.Sanitize, T("sanitize.tool"), () => _ = editor.AskSanitizeAsync(), null, T("sanitize.tip")));
+                    Add(Chrome.ListButton(Icons.Attachment, T("attachments.add"), () => _ = editor.AddAttachmentsAsync(), null, T("attachments.addTip")));
                     Add(ToolButton(PdfTool.Protect));
                     Add(ToolButton(PdfTool.Unlock));
                     break;

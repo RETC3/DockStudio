@@ -192,6 +192,26 @@ namespace DockPDF.Engine
         [DllImport(Lib)] public static extern int FPDFAnnot_GetFlags(IntPtr annot);
         [DllImport(Lib)] public static extern int FPDFAnnot_SetFlags(IntPtr annot, int flags);
 
+        // Oscuramento (redazione) e allegati nuovi
+        public const int FPDF_PAGEOBJ_PATH = 2;
+        public const int FPDF_FILLMODE_WINDING = 2;
+        [DllImport(Lib)] public static extern int FPDFAnnot_GetRect(IntPtr annot, FsRectF* rect);
+        [DllImport(Lib)] public static extern int FPDFPage_RemoveAnnot(IntPtr page, int index);
+        [DllImport(Lib)] public static extern IntPtr FPDFText_GetTextObject(IntPtr textPage, int index);
+        [DllImport(Lib)] public static extern uint FPDFText_GetUnicode(IntPtr textPage, int index);
+        [DllImport(Lib)] public static extern int FPDFText_GetCharOrigin(IntPtr textPage, int index, double* x, double* y);
+        [DllImport(Lib)] public static extern IntPtr FPDFPageObj_CreateTextObj(IntPtr document, IntPtr font, float size);
+        [DllImport(Lib)] public static extern int FPDFTextObj_GetTextRenderMode(IntPtr textObject);
+        [DllImport(Lib)] public static extern int FPDFPageObj_SetFillColor(IntPtr obj, uint r, uint g, uint b, uint a);
+        [DllImport(Lib)] public static extern int FPDFPageObj_GetStrokeColor(IntPtr obj, uint* r, uint* g, uint* b, uint* a);
+        [DllImport(Lib)] public static extern int FPDFPageObj_SetStrokeColor(IntPtr obj, uint r, uint g, uint b, uint a);
+        [DllImport(Lib)] public static extern IntPtr FPDFPageObj_CreateNewRect(float x, float y, float w, float h);
+        [DllImport(Lib)] public static extern int FPDFPath_SetDrawMode(IntPtr path, int fillMode, int stroke);
+        [DllImport(Lib)] public static extern IntPtr FPDFDoc_AddAttachment(IntPtr document, ushort* name);
+        [DllImport(Lib)] public static extern int FPDFAttachment_SetFile(IntPtr attachment, IntPtr document, void* contents, CULong length);
+        [DllImport(Lib)] public static extern int FPDFDoc_DeleteAttachment(IntPtr document, int index);
+        [DllImport(Lib)] public static extern uint FPDF_GetDocPermissions(IntPtr document);
+
         // Allegati, proprietà, etichette delle pagine
         [DllImport(Lib)] public static extern int FPDFDoc_GetAttachmentCount(IntPtr document);
         [DllImport(Lib)] public static extern IntPtr FPDFDoc_GetAttachment(IntPtr document, int index);

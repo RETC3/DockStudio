@@ -234,6 +234,12 @@ namespace DockPDF.Views
         private readonly TextBox _confirm = new() { PasswordChar = '•', Width = 300, HorizontalAlignment = HorizontalAlignment.Left };
         private readonly CheckBox _print = new() { IsChecked = true };
         private readonly CheckBox _copy = new() { IsChecked = true };
+        private readonly CheckBox _askOpen = new() { IsChecked = true };
+        private readonly CheckBox _edit = new() { IsChecked = false };
+        private readonly CheckBox _comments = new() { IsChecked = true };
+        private readonly CheckBox _forms = new() { IsChecked = true };
+        private readonly CheckBox _assemble = new() { IsChecked = false };
+        private readonly TextBox _owner = new() { PasswordChar = '•', Width = 300, HorizontalAlignment = HorizontalAlignment.Left };
         private readonly TextBlock _error = new() { Classes = { "error" }, IsVisible = false };
         private readonly TextBlock _state = new() { TextWrapping = TextWrapping.Wrap };
 
@@ -247,12 +253,22 @@ namespace DockPDF.Views
                 _confirm.PlaceholderText = T("protect.confirm");
                 _print.Content = T("protect.allowPrint");
                 _copy.Content = T("protect.allowCopy");
+                _askOpen.Content = T("protect.askOpen");
+                _edit.Content = T("protect.allowEdit");
+                _comments.Content = T("protect.allowComments");
+                _forms.Content = T("protect.allowForms");
+                _assemble.Content = T("protect.allowAssemble");
+                _owner.PlaceholderText = T("protect.ownerPassword");
+                _askOpen.IsCheckedChanged += (_, _) => _password.IsEnabled = _confirm.IsEnabled = _askOpen.IsChecked == true;
                 BuildSingle(Ui.Column(12,
                     Ui.Label(T("protect.heading"), "heading"),
                     Ui.Label(T("protect.body"), "muted"),
+                    _askOpen,
                     _password, _confirm, _error,
                     Ui.Label(T("protect.limits"), "heading"),
-                    _print, _copy,
+                    _print, _copy, _edit, _comments, _forms, _assemble,
+                    Ui.Label(T("protect.ownerHint"), "muted"),
+                    _owner,
                     Ui.Label(T("protect.note"), "muted")));
             }
             else
@@ -283,24 +299,29 @@ namespace DockPDF.Views
         {
             _error.IsVisible = false;
             string password = _password.Text ?? "";
+            bool askOpen = _askOpen.IsChecked == true;
+            bool print = _print.IsChecked == true, copy = _copy.IsChecked == true, edit = _edit.IsChecked == true;
+            bool comments = _comments.IsChecked == true, forms = _forms.IsChecked == true, assemble = _assemble.IsChecked == true;
             if (_protect)
             {
-                if (password.Length == 0) { ShowError(T("protect.empty")); return; }
-                if (password != (_confirm.Text ?? "")) { ShowError(T("protect.mismatch")); return; }
+                if (askOpen && password.Length == 0) { ShowError(T("protect.empty")); return; }
+                if (askOpen && password != (_confirm.Text ?? "")) { ShowError(T("protect.mismatch")); return; }
+                if (!askOpen && print && copy && edit && comments && forms && assemble) { ShowError(T("protect.nothing")); return; }
             }
+            string owner = _owner.Text ?? "";
             var name = Path.GetFileNameWithoutExtension(file.Path);
             var output = await Pick.SaveFile(this, T(_protect ? "protect.saveTitle" : "unlock.saveTitle"),
                 F(_protect ? "protect.name" : "unlock.name", name), Pick.PdfFiles, Path.GetDirectoryName(file.Path));
             if (output == null) return;
-            bool print = _print.IsChecked == true, copy = _copy.IsChecked == true;
             bool ok = await RunAsync(T(_protect ? "protect.running" : "unlock.running"), () => Task.Run(() =>
             {
-                if (_protect) PdfTools.Protect(file.Path, file.Password, output, password, allowPrint: print, allowCopy: copy);
+                if (_protect) PdfTools.Protect(file.Path, file.Password, output, askOpen ? password : null, owner.Length > 0 ? owner : null,
+                    allowPrint: print, allowCopy: copy, allowEdit: edit, allowComments: comments, allowForms: forms, allowAssemble: assemble);
                 else PdfTools.Unlock(file.Path, file.Password, output);
             }), Action);
             if (!ok) return;
             ShowResult(F(_protect ? "protect.done" : "unlock.done", Path.GetFileName(output)), output);
-            if (_protect) _password.Text = _confirm.Text = "";
+            if (_protect) _password.Text = _confirm.Text = _owner.Text = "";
         }
 
         private void ShowError(string text)

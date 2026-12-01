@@ -76,25 +76,28 @@ namespace DockPDF.Engine
         // ---- Password -------------------------------------------------------------------------------------
 
         /// <summary>
-        /// Salva una copia protetta: serve <paramref name="userPassword"/> per aprirla. Con i limiti attivi si
-        /// può impedire la stampa e la copia del testo (la password del proprietario li toglie).
+        /// Salva una copia protetta. Con <paramref name="userPassword"/> serve una password per aprirla; senza, si
+        /// apre liberamente ma valgono i limiti (stampa, copia, modifica, commenti, moduli, pagine), che si tolgono
+        /// solo con la password del proprietario (<paramref name="ownerPassword"/>, altrimenti una casuale).
         /// </summary>
-        public static void Protect(string path, string? currentPassword, string output, string userPassword,
-            string? ownerPassword = null, bool allowPrint = true, bool allowCopy = true)
+        public static void Protect(string path, string? currentPassword, string output, string? userPassword,
+            string? ownerPassword = null, bool allowPrint = true, bool allowCopy = true, bool allowEdit = false,
+            bool allowComments = true, bool allowForms = true, bool allowAssemble = false)
         {
-            if (string.IsNullOrEmpty(userPassword)) throw new ArgumentException("Password vuota", nameof(userPassword));
+            bool restricted = !(allowPrint && allowCopy && allowEdit && allowComments && allowForms && allowAssemble);
+            if (string.IsNullOrEmpty(userPassword) && !restricted) throw new ArgumentException("Né password né limiti", nameof(userPassword));
             using var document = OpenForChange(path, currentPassword);
             var security = document.SecuritySettings;
-            security.UserPassword = userPassword;
+            security.UserPassword = userPassword ?? "";
             // Senza una password del proprietario se ne crea una casuale: i limiti non si tolgono con quella di apertura.
             security.OwnerPassword = string.IsNullOrEmpty(ownerPassword) ? RandomPassword() : ownerPassword;
             security.PermitPrint = allowPrint;
             security.PermitFullQualityPrint = allowPrint;
             security.PermitExtractContent = allowCopy;
-            security.PermitModifyDocument = false;
-            security.PermitAnnotations = allowCopy;
-            security.PermitFormsFill = true;
-            security.PermitAssembleDocument = false;
+            security.PermitModifyDocument = allowEdit;
+            security.PermitAnnotations = allowComments;
+            security.PermitFormsFill = allowForms || allowComments;
+            security.PermitAssembleDocument = allowAssemble;
             document.SecurityHandler.SetEncryptionToV5();
             PdfSources.SaveSafely(document, output);
         }

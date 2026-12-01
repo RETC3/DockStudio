@@ -23,7 +23,21 @@ namespace DockPDF.Engine
             PdfFonts.Install();
             byte[] bytes = Rewrite(source, edits);
 
-            using var document = PdfReader.Open(new MemoryStream(bytes), PdfDocumentOpenMode.Modify);
+            var document = PdfReader.Open(new MemoryStream(bytes), PdfDocumentOpenMode.Modify);
+            try
+            {
+                Finish(ref document, ref bytes, edits);
+                Save(document, bytes, output, sign);
+            }
+            finally
+            {
+                document.Dispose();
+            }
+        }
+
+        /// <summary>Le modifiche fatte con PDFsharp (modulo, commenti, link, campi) e, per ultimo, l'oscuramento.</summary>
+        private static void Finish(ref PdfDocument document, ref byte[] bytes, EditSet edits)
+        {
             document.Info.Creator = string.IsNullOrEmpty(document.Info.Creator) ? "DockPDF" : document.Info.Creator;
             if (edits.Fields.Count > 0) PdfForms.Fill(document, edits.Fields);
             if (edits.CommentsChanged || edits.LinksChanged || edits.DesignChanged)
@@ -37,6 +51,20 @@ namespace DockPDF.Engine
                 links?.Invoke();
                 design?.Invoke();
             }
+            var redactions = edits.Items.OfType<RedactionItem>().ToList();
+            if (redactions.Count > 0)
+            {
+                // l'oscuramento toglie anche i commenti e i campi appena aggiunti nella zona: si fa per ultimo
+                using var ms = new MemoryStream();
+                document.Save(ms, false);
+                document.Dispose();
+                bytes = PdfRedaction.Apply(ms.ToArray(), redactions, edits.RedactionFill).Pdf;
+                document = PdfReader.Open(new MemoryStream(bytes), PdfDocumentOpenMode.Modify);
+            }
+        }
+
+        private static void Save(PdfDocument document, byte[] bytes, string output, DigitalSignRequest? sign)
+        {
             if (sign != null)
             {
                 DigitalSigning.Prepare(document, sign, bytes);
@@ -87,7 +115,7 @@ namespace DockPDF.Engine
         {
             var hidden = edits.Items.OfType<HiddenTextItem>().ToList();
             var images = edits.Items.OfType<ImageChange>().ToList();
-            var drawn = edits.Items.Where(i => i is not (HiddenTextItem or ImageChange) && (i is not TextReplacement || ((TextReplacement)i).NewText.Length > 0)).ToList();
+            var drawn = edits.Items.Where(i => i is not (HiddenTextItem or ImageChange or RedactionItem) && (i is not TextReplacement || ((TextReplacement)i).NewText.Length > 0)).ToList();
             var remove = edits.Items.OfType<TextReplacement>()
                 .GroupBy(r => r.Page)
                 .ToDictionary(g => g.Key, g => (IReadOnlyCollection<int>)g.SelectMany(r => r.Block.Objects).ToList());

@@ -1493,6 +1493,7 @@ namespace DockPDF.Views
             edits.Comments = _comments.ToList();
             edits.OriginalLinks = _originalLinks;
             edits.Links = _links.ToList();
+            edits.RedactionFill = Argb.Black;
             edits.OriginalDesign = _originalDesign;
             edits.Design = _design.ToList();
             return edits;

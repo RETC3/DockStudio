@@ -282,6 +282,9 @@ namespace DockPDF.Engine
     {
         public List<EditItem> Items { get; } = new();
 
+        /// <summary>Il colore dei riquadri degli oscuramenti.</summary>
+        public Argb RedactionFill { get; set; } = Argb.Black;
+
         /// <summary>Valori dei campi del modulo per nome completo; per le caselle "true"/"false", per i pulsanti d'opzione lo stato scelto.</summary>
         public Dictionary<string, string> Fields { get; } = new(StringComparer.Ordinal);
 

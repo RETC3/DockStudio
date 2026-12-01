@@ -102,6 +102,8 @@ namespace DockPDF.Views
         public const string DotMark = "M12,8 A4,4 0 1 1 11.99,8 Z M12,10 A2,2 0 1 1 11.99,10 Z";
         public const string Key = "M8,15 A4,4 0 1 1 7.99,15 Z M10.8,12.2 L19,4 M16,7 L18.5,9.5 M14,9 L16,11";
         public const string ShieldCheck = "M12,3 L19,6 V11 C19,16 16,19 12,21 C8,19 5,16 5,11 V6 Z M9,12 L11,14 L15,10";
+        public const string Redact = "M3,6 H21 V11 H3 Z M3,14 H11 M14,14 H21 M3,18 H8 M11,18 H21";
+        public const string Sanitize = "M12,3 L19,6 V11 C19,16 16,19 12,21 C8,19 5,16 5,11 V6 Z M9,10 L15,16 M15,10 L9,16";
         public const string Exit = "M15,4 H20 V20 H15 M10,8 L6,12 L10,16 M6,12 H16";
     }
 
