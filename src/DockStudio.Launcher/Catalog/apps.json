@@ -58,10 +58,10 @@
     {
       "slug": "dockpost",
       "nome": "DockPost",
-      "colore": "#2447F5",
+      "colore": "#0897A8",
       "icona": "Po",
-      "breve": "Tutte le caselle di posta in un'unica app, con calendario e contatti.",
-      "stato": "arrivo",
+      "breve": "Tutte le caselle di posta in un'app sola, con la posta salvata sul tuo computer.",
+      "stato": "disponibile",
       "pagina": "https://getdockstudio.it/dockpost/"
     },
     {

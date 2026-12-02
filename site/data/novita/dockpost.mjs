@@ -1,0 +1,33 @@
+// Novità di DockPost: la pagina https://getdockstudio.it/dockpost/novita/ e il riquadro "Novità" della pagina dell'app.
+// Stesso formato di web/lib/novita.js (ScreenLove).
+//
+// Prima di pubblicare una versione (tag dockpost-vX.Y.Z), aggiungila IN CIMA a `versioni`. Tipi delle voci:
+//   nuovo · migliorato · corretto
+// `inArrivo`: quello che stiamo preparando. Stato: sviluppo · programma.
+// Quando una novità esce, toglila da qui e mettila nella versione.
+
+export const versioni = [
+  {
+    versione: '1.0.0',
+    data: '2026-12-02',
+    titolo: 'Prima versione',
+    voci: [
+      ['nuovo', "**Tutte le caselle in un'app**: Microsoft 365, Outlook.com, Gmail, Yahoo, iCloud, Aruba, Libero e qualsiasi casella IMAP. Si sceglie il tipo e DockPost trova da solo le impostazioni."],
+      ['nuovo', "**Accesso Microsoft nel browser**, senza dare la password a DockPost. La posta parte anche dove l'SMTP è spento, come in molte aziende con Microsoft 365."],
+      ['nuovo', "**Tre riquadri** come Outlook: cartelle con i Preferiti di tutte le caselle, elenco raggruppato per data e lettura accanto. Le immagini dal web si caricano solo se lo chiedi."],
+      ['nuovo', "**Scrittura con l'editor completo**: grassetto, colori, elenchi, link, immagini, firma, priorità e conferma di lettura. Risposte e inoltri con il messaggio originale sotto."],
+      ['nuovo', "**Ricerca veloce anche senza connessione**, nel testo dei messaggi: `da:`, `a:`, `oggetto:`, `ha:allegato`, `dopo:`. Le ricerche si salvano come cartelle."],
+      ['nuovo', "**Suggerimenti dei destinatari** dalle persone a cui scrivi e che ti scrivono."],
+      ['nuovo', "**Programma di posta di Windows**: i link per scrivere un'email dai siti e dagli altri programmi aprono DockPost. Se vuoi, parte con Windows nell'area di notifica."],
+      ['nuovo', "**Salva, stampa ed esporta**: messaggi in .eml, tutti gli allegati in una cartella, stampa dal browser. Tema chiaro e scuro e un colore principale a scelta."],
+      ['nuovo', "**La posta resta tua**: è salvata sul tuo computer e le password stanno nel Gestore credenziali di Windows. Statistiche anonime e segnalazioni degli errori solo se le scegli."],
+    ],
+  },
+];
+
+export const inArrivo = [
+  { stato: 'programma', titolo: 'Calendario e contatti', testo: 'Appuntamenti, inviti dalle email e una rubrica unica per tutte le caselle, accanto alla posta.' },
+  { stato: 'programma', titolo: 'Gmail senza password per le app', testo: "Accesso a Gmail con l'account Google nel browser, come per Microsoft." },
+  { stato: 'programma', titolo: 'DockPost per Mac', testo: 'La stessa app anche su macOS.' },
+  { stato: 'programma', titolo: 'Niente più avviso di Windows', testo: "Installer con firma digitale: al primo avvio SmartScreen non mostrerà più \"App non riconosciuta\"." },
+];

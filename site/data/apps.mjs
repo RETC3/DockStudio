@@ -14,6 +14,7 @@
 import * as screenlove from '../../web/lib/novita.js';
 import * as dockspace from './novita/dockspace.mjs';
 import * as dockpdf from './novita/dockpdf.mjs';
+import * as dockpost from './novita/dockpost.mjs';
 
 export const apps = [
   {
@@ -160,17 +161,27 @@ export const apps = [
     num: '07',
     colore: '#0897A8',
     icona: 'Po',
-    categoria: 'Posta e calendario',
-    breve: "Tutte le caselle di posta in un'unica app, con calendario e contatti.",
-    lead: "Le tue caselle di posta in un'unica app, con calendario e rubrica. Funziona con qualsiasi casella IMAP.",
-    stato: 'arrivo',
-    piattaforme: ['Windows', 'Mac'],
+    logo: '/apps/dockpost/logo.svg',
+    copertina: { src: '/apps/dockpost/copertina.png', larghezza: 1200, altezza: 760,
+      alt: "DockPost: la posta in arrivo a tre riquadri, con le cartelle, l'elenco raggruppato per data e il messaggio aperto." },
+    categoria: 'Posta',
+    breve: "Tutte le caselle di posta in un'app sola, con la posta salvata sul tuo computer.",
+    lead: "Microsoft 365, Outlook.com, Gmail, Aruba e qualsiasi casella IMAP in un'unica app a tre riquadri. La posta resta sul tuo computer e la trovi in un attimo, anche senza connessione.",
+    stato: 'disponibile',
+    // Download dal sito (site/lib/downloads.js): la sezione "Scarica" legge /dockpost/latest.json.
+    scaricabile: true,
+    piattaforme: ['Windows 10 e 11', 'Mac in arrivo'],
     funzioni: [
-      ['Tutte le caselle', 'Più indirizzi nella stessa app, ognuno con le sue cartelle, oppure tutti insieme.'],
-      ['Calendario', 'Appuntamenti e promemoria accanto alla posta.'],
-      ['Contatti', 'Una rubrica unica per tutte le caselle.'],
-      ['La posta resta tua', 'I messaggi sono salvati sul computer e si leggono anche senza connessione.'],
+      ['Tutte le caselle', "Microsoft 365, Outlook.com, Gmail, Yahoo, iCloud, Aruba e qualsiasi casella **IMAP**: scegli il tipo e DockPost trova da solo le impostazioni."],
+      ['Accesso Microsoft', "Per Outlook e Microsoft 365 entri **nel browser**, senza dare la password a DockPost. La posta parte anche dove l'SMTP è spento."],
+      ['Tre riquadri', "Cartelle con i **Preferiti di tutte le caselle**, elenco raggruppato per data e lettura accanto, come in Outlook."],
+      ['Scrivi bene', "Editor completo con stili, colori, elenchi, link e immagini. Firma, priorità, conferma di lettura e **suggerimenti dei destinatari**."],
+      ['Trova tutto', "Ricerca nel testo dei messaggi, anche senza connessione, con `da:`, `oggetto:`, `ha:allegato`. Le ricerche si salvano come cartelle."],
+      ['Al sicuro', "Le **immagini dal web** si caricano solo se lo chiedi, i link pericolosi sono bloccati, le password stanno nel Gestore credenziali di Windows."],
+      ['Programma di posta', "I link per scrivere un'email dai siti e dagli altri programmi aprono DockPost. Se vuoi, parte con Windows nell'area di notifica."],
+      ['La posta resta tua', "I messaggi sono salvati sul computer: si leggono, si salvano in .eml e si stampano anche offline."],
     ],
+    novita: { versioni: dockpost.versioni, inArrivo: dockpost.inArrivo },
   },
   {
     slug: 'dockvoice',

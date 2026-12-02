@@ -55,6 +55,11 @@ in questo repository. Servono solo i secret `CLOUDFLARE_API_TOKEN` e `CLOUDFLARE
 Prova in locale senza pubblicare: la variabile `DOCKSPACE_UPDATE_FEED` indica un `latest.json` sul disco
 (con il link `file:///` dell'installer) al posto di quello del sito.
 
+### DockPost
+
+Si pubblica come DockSpace e DockPDF: tag `dockpost-vX.Y.Z` e workflow `release-dockpost.yml`, file nella cartella
+`dockpost/` del bucket, serviti da `https://getdockstudio.it/dockpost/...`. Novità in `site/data/novita/dockpost.mjs`.
+
 ### DockPost: aggiornamenti di prova
 
 Finché DockPost non esce, le prove si fanno con l'app installata e un feed sul disco, senza pubblicare nulla:
