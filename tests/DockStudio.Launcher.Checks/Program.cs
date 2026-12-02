@@ -129,7 +129,8 @@ namespace DockStudio.Launcher.Checks
         private static void CheckInstalls()
         {
             var own = typeof(AppInfo).Assembly.Location;
-            Check(Installs.ExeVersion(own) == new Version(0, 1, 0), $"versione letta dal file ({Installs.ExeVersion(own)})");
+            var expected = new Version(AppInfo.Version.Major, AppInfo.Version.Minor, Math.Max(0, AppInfo.Version.Build));
+            Check(Installs.ExeVersion(own) == expected, $"versione letta dal file ({Installs.ExeVersion(own)}, attesa {expected})");
             var fake = new CatalogApp("dockprova", "DockProva" + Guid.NewGuid().ToString("N")[..6], "#000000", "P", "", "disponibile", "https://getdockstudio.it/dockprova/");
             Check(!Installs.IsRunning(fake), "app chiusa: nessun segnale");
             using (new Mutex(false, fake.RunningMutex))
