@@ -86,8 +86,14 @@ namespace DockStudio.Launcher
         /// <summary>True dopo aver spiegato, la prima volta, che chiudere la finestra lascia DockStudio nell'area di notifica.</summary>
         public bool TrayHintShown { get; set; }
 
-        /// <summary>Ultimo controllo automatico degli aggiornamenti di tutte le app (UTC): al massimo uno ogni 20 ore.</summary>
+        /// <summary>Ultimo controllo degli aggiornamenti di tutte le app (UTC): all'avvio e poi ogni ora.</summary>
         public DateTime? LastUpdateCheck { get; set; }
+
+        /// <summary>Ultimo invio delle statistiche d'uso (UTC): al massimo uno ogni 20 ore.</summary>
+        public DateTime? LastUsagePing { get; set; }
+
+        /// <summary>Le versioni già segnalate con l'avviso ("slug@versione"), per non ripeterlo a ogni controllo.</summary>
+        public System.Collections.Generic.List<string> NotifiedUpdates { get; set; } = new();
         public double? Width { get; set; }
         public double? Height { get; set; }
     }

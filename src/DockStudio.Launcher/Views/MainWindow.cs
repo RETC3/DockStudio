@@ -150,7 +150,7 @@ namespace DockStudio.Launcher.Views
         {
             var flyout = new MenuFlyout();
             var check = new MenuItem { Header = T("menu.checkUpdates") };
-            check.Click += (_, _) => CheckForUpdates(manual: true);
+            check.Click += (_, _) => CheckForUpdates();
             flyout.Items.Add(check);
             flyout.Items.Add(new Separator());
 
@@ -277,34 +277,37 @@ namespace DockStudio.Launcher.Views
                 else await AskPrivacy();
             }
             await _library.RefreshCatalogAsync();
-            CheckForUpdates(manual: false);
-            StartUsageTimer();
-        }
-
-        /// <summary>
-        /// Cerca le nuove versioni di tutte le app e del launcher. Automatico: al massimo ogni 20 ore, in
-        /// silenzio. Dal menu: sempre, con l'esito nella barra di stato.
-        /// </summary>
-        private async void CheckForUpdates(bool manual)
-        {
-            if (!manual && LauncherApp.Settings.LastUpdateCheck is DateTime last && DateTime.UtcNow - last < TimeSpan.FromHours(20)) return;
-            if (manual) SetStatus(T("update.checking"));
-            int found = await _library.CheckUpdatesAsync();
-            LauncherApp.Settings.LastUpdateCheck = DateTime.UtcNow;
-            LauncherApp.SettingsStore.Save(LauncherApp.Settings);
-            if (!manual) _ = SendUsageStatsAsync();
-            if (_library.LauncherUpdate is { } self && (manual || !_selfUpdateShown))
+            if (LauncherApp.Current is { } app) await app.CheckUpdatesAutomaticAsync();
+            if (_library.LauncherUpdate is { } self && !_selfUpdateShown)
             {
                 _selfUpdateShown = true;
                 ShowSelfUpdate(self);
             }
-            if (manual) SetStatus(found == 0 ? T("update.none") : F("update.found", found));
+            StartUsageTimer();
+        }
+
+        /// <summary>
+        /// "Controlla gli aggiornamenti" dal menu: subito, con l'esito nella barra di stato. Quelli automatici
+        /// (all'avvio e poi ogni ora, con l'avviso in basso a destra) li fa <see cref="LauncherApp"/>.
+        /// </summary>
+        private async void CheckForUpdates()
+        {
+            SetStatus(T("update.checking"));
+            int found = await _library.CheckUpdatesAsync();
+            LauncherApp.Settings.LastUpdateCheck = DateTime.UtcNow;
+            LauncherApp.Current?.MarkUpdatesSeen();
+            if (_library.LauncherUpdate is { } self)
+            {
+                _selfUpdateShown = true;
+                ShowSelfUpdate(self);
+            }
+            SetStatus(found == 0 ? T("update.none") : F("update.found", found));
         }
 
         private bool _selfUpdateShown;
 
         /// <summary>Nuova versione del launcher: la finestra comune degli aggiornamenti.</summary>
-        private void ShowSelfUpdate(UpdateInfo update)
+        internal void ShowSelfUpdate(UpdateInfo update)
         {
             Action<string>? launch = Shell.IsInstalled
                 ? setup =>
@@ -320,6 +323,7 @@ namespace DockStudio.Launcher.Views
         {
             var hadId = LauncherApp.Settings.InstallId;
             bool sent = await AppInfo.Usage.SendAsync(LauncherApp.Settings, Shell.IsInstalled);
+            if (sent) LauncherApp.Settings.LastUsagePing = DateTime.UtcNow;
             if (sent || LauncherApp.Settings.InstallId != hadId) LauncherApp.SettingsStore.Save(LauncherApp.Settings);
         }
 

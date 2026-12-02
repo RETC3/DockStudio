@@ -62,5 +62,10 @@
   "tray.pdfRadial": "Strumenti PDF",
   "tray.updateAll": "Aggiorna le app ({0})",
   "tray.updates": "DockStudio: aggiornamenti disponibili ({0})",
-  "tray.exit": "Esci"
+  "tray.exit": "Esci",
+  "toast.one": "È disponibile un aggiornamento",
+  "toast.many": "Sono disponibili {0} aggiornamenti",
+  "toast.update": "Aggiorna",
+  "toast.later": "Dopo",
+  "toast.close": "Chiudi"
 }

@@ -68,7 +68,7 @@ namespace DockStudio.Launcher.Checks
         {
             var apps = Catalog.Embedded();
             Check(apps.Count == 11, $"elenco incluso: 11 app ({apps.Count})");
-            Check(apps.Count(a => a.IsAvailable) == 3, "disponibili: ScreenLove, DockSpace e DockPDF");
+            Check(apps.Count(a => a.IsAvailable) == 4, "disponibili: ScreenLove, DockSpace, DockPDF e DockPost");
             Check(apps[0].Slug == "screenlove" && apps[0].Identity.SiteUrl == "https://screenlove.it" && apps[0].Identity.GitHubRepo == "RETC3/ScreenLove",
                 "ScreenLove si scarica da screenlove.it (riserva GitHub)");
             var pdf = apps.First(a => a.Slug == "dockpdf");
@@ -129,7 +129,8 @@ namespace DockStudio.Launcher.Checks
         private static void CheckInstalls()
         {
             var own = typeof(AppInfo).Assembly.Location;
-            Check(Installs.ExeVersion(own) == new Version(0, 1, 0), $"versione letta dal file ({Installs.ExeVersion(own)})");
+            var expected = new Version(AppInfo.Version.Major, AppInfo.Version.Minor, Math.Max(0, AppInfo.Version.Build));
+            Check(Installs.ExeVersion(own) == expected, $"versione letta dal file ({Installs.ExeVersion(own)}, attesa {expected})");
             var fake = new CatalogApp("dockprova", "DockProva" + Guid.NewGuid().ToString("N")[..6], "#000000", "P", "", "disponibile", "https://getdockstudio.it/dockprova/");
             Check(!Installs.IsRunning(fake), "app chiusa: nessun segnale");
             using (new Mutex(false, fake.RunningMutex))
@@ -207,6 +208,23 @@ namespace DockStudio.Launcher.Checks
                         empty.Close();
                     }
                     window.Close();
+
+                    // Avviso degli aggiornamenti (in basso a destra, sopra l'orologio).
+                    foreach (var names in new[] { new[] { "DockPDF 0.2.1" }, new[] { "DockPDF 0.2.1", "DockPost 1.0.1", "DockStudio 0.4.0" } })
+                    {
+                        var toast = new UpdateToast(names);
+                        bool opened = false, update = false;
+                        toast.OpenChosen += () => opened = true;
+                        toast.UpdateChosen += () => update = true;
+                        toast.Show();
+                        Pump();
+                        toast.Opacity = 1;
+                        Pump();
+                        Check(toast.Bounds.Width >= 300 && toast.Bounds.Height is > 80 and < 260, $"avviso {names.Length}: {toast.Bounds.Width:0}×{toast.Bounds.Height:0}");
+                        Save(toast, $"avviso-{names.Length}-{suffix}");
+                        toast.Close();
+                        Check(!opened && !update, "l'avviso non agisce da solo");
+                    }
                 }
             Languages.Set("it");
         }

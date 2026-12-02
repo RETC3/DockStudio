@@ -588,13 +588,16 @@ const asset = { "/style.css": impronta("style.css"), "/site.js": impronta("site.
   }
 })(DIST);
 
+// Il launcher mostra il testo così com'è: niente **grassetto** né `tasti`.
+const semplice = (t) => String(t || '').replace(/\*\*(.+?)\*\*/g, '$1').replace(/`([^`]+)`/g, '$1');
+
 // Elenco delle app per il launcher DockStudio (src/DockStudio.Launcher): legge /apps.json per sapere quali app
 // esistono, quali si installano già e come presentarle. Una copia di riserva sta nel launcher
 // (src/DockStudio.Launcher/Catalog/apps.json): dopo aver cambiato nomi, colori o stati, ricopiarla da site/dist.
 writeFileSync(join(DIST, 'apps.json'), JSON.stringify({
   versione: 1,
   app: apps.map(a => ({
-    slug: a.slug, nome: a.nome, colore: a.colore, icona: a.icona, breve: a.breve, stato: a.stato,
+    slug: a.slug, nome: a.nome, colore: a.colore, icona: a.icona, breve: semplice(a.breve), stato: a.stato,
     pagina: `${SITE}/${a.slug}/`,
   })),
 }, null, 2) + '\n');
