@@ -64,6 +64,26 @@ namespace DockPost.Checks
             window.SelectMessage(0);
             pump();
 
+            // Sposta: scelta di una cartella dal menu
+            if (Find(window, "Sposta") is { } moveButton)
+            {
+                Click(window, moveButton, pump);
+                var target = (moveButton.Flyout as MenuFlyout)?.Items.OfType<MenuItem>()
+                    .FirstOrDefault(i => (i.Header as string)?.Trim() == "Archivio");
+                check(target != null, "Sposta: c'è la cartella Archivio nel menu");
+                if (target != null)
+                {
+                    int inArchive = Total(DockPost.Engine.FolderKind.Archive), listed = window.MessageCount;
+                    target.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(MenuItem.ClickEvent));
+                    moveButton.Flyout?.Hide();
+                    pump();
+                    check(window.MessageCount == listed - 1 && Total(DockPost.Engine.FolderKind.Archive) == inArchive + 1,
+                        $"Sposta → Archivio: il messaggio si sposta ({window.MessageCount}/{listed}, archivio {Total(DockPost.Engine.FolderKind.Archive)})");
+                }
+                window.SelectMessage(0);
+                pump();
+            }
+
             foreach (var name in new[] { "Sposta", "Regole", "Categorizza", "Completa", "Pulisci", "Posta indesiderata", "Nuovi elementi", "Altro", "Filtra posta" })
             {
                 var b = Find(window, name);
