@@ -11,7 +11,7 @@
     <DebugType>embedded</DebugType>
     <RootNamespace>DockStudio.Launcher</RootNamespace>
     <AssemblyName>DockStudio</AssemblyName>
-    <Version>0.1.0</Version>
+    <Version>0.2.0</Version>
     <Product>DockStudio</Product>
     <Company>DockStudio</Company>
     <ApplicationManifest>app.manifest</ApplicationManifest>
