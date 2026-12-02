@@ -327,5 +327,37 @@
   "about.local": "Prima in locale: la posta resta su questo computer, per cercarla velocemente anche senza connessione.",
   "about.servers": "DockPost comunica solo con i tuoi server di posta, con connessioni cifrate. Le immagini dal web si caricano solo quando lo chiedi.",
   "about.passwords": "Le password restano nel Gestore credenziali di Windows, mai nei file di DockPost.",
-  "about.components": "Componenti open source"
+  "about.components": "Componenti open source",
+
+  // Windows: avvio e programma di posta
+  "options.windows": "Windows",
+  "options.startup": "Avvia DockPost con Windows",
+  "options.startupDetail": "Parte nascosto nell'area di notifica e controlla la posta; un clic sull'icona apre la finestra",
+  "options.defaultMail": "Programma di posta predefinito",
+  "options.defaultMailDetail": "I link per scrivere un'email (mailto:) dai siti e dagli altri programmi aprono DockPost se lo scegli in Impostazioni di Windows › App predefinite › Posta elettronica",
+  "options.defaultMailMissing": "Per usarlo per i link mailto:, reinstalla DockPost con l'opzione \"Programma di posta\" attiva",
+  "options.defaultMailOpen": "App predefinite…",
+  "mailto.noAccount": "Per scrivere il messaggio aggiungi prima un account.",
+
+  // Aggiungi account: tipo di account
+  "account.kindIntro": "Scegli dove sta la tua posta. Per tutte le altre caselle (Aruba, Libero, il dominio della tua azienda…) scegli IMAP: DockPost trova da solo le impostazioni.",
+  "account.introKnown": "Scrivi il tuo indirizzo: le impostazioni dei server le conosce già DockPost.",
+  "account.kind.microsoft365": "Microsoft 365",
+  "account.kind.outlook": "Outlook.com",
+  "account.kind.google": "Google",
+  "account.kind.yahoo": "Yahoo",
+  "account.kind.icloud": "iCloud",
+  "account.kind.imap": "IMAP (altre caselle)",
+  "account.emailHint.microsoft365": "nome@azienda.it",
+  "account.emailHint.outlook": "nome@outlook.it",
+  "account.emailHint.google": "nome@gmail.com",
+  "account.emailHint.yahoo": "nome@yahoo.it",
+  "account.emailHint.icloud": "nome@icloud.com",
+  "account.emailHint.imap": "nome@esempio.it",
+
+  // Accesso Microsoft rifiutato dal server della posta
+  "account.microsoftDenied": "Microsoft ti ha fatto entrare, ma il server della posta ({1}, {0}) ha rifiutato l'accesso. Nelle caselle aziendali di Microsoft 365 succede quando IMAP o \"SMTP autenticato\" sono disattivati: li attiva l'amministratore in Interfaccia di amministrazione di Microsoft 365 › Utenti › Utenti attivi › la tua casella › Posta › Gestisci app di posta elettronica. Dopo la modifica possono servire fino a 60 minuti.",
+  "account.microsoftOtherUser": "Attenzione: nel browser sei entrato come {0}, non come {1}.",
+  "account.serverReply": "Risposta del server: {0}",
+  "account.graphDenied": "Microsoft ti ha fatto entrare, ma non ha dato a DockPost il permesso di inviare la posta (Mail.Send). Riprova con \"Accedi con Microsoft\" e accetta tutti i permessi; se la casella è aziendale e chiede l'approvazione di un amministratore, l'amministratore deve approvare DockPost in Interfaccia di amministrazione di Microsoft Entra › Applicazioni aziendali."
 }

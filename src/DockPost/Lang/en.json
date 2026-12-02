@@ -327,5 +327,37 @@
   "about.local": "Local first: your mail stays on this computer, so you can search it quickly even offline.",
   "about.servers": "DockPost talks only to your mail servers, over encrypted connections. Pictures from the web load only when you ask.",
   "about.passwords": "Passwords stay in Windows Credential Manager, never in DockPost's files.",
-  "about.components": "Open-source components"
+  "about.components": "Open-source components",
+
+  // Windows: avvio e programma di posta
+  "options.windows": "Windows",
+  "options.startup": "Start DockPost with Windows",
+  "options.startupDetail": "Starts hidden in the notification area and checks your mail; one click on the icon opens the window",
+  "options.defaultMail": "Default mail app",
+  "options.defaultMailDetail": "Links to write an email (mailto:) from websites and other apps open DockPost if you choose it in Windows Settings › Default apps › Email",
+  "options.defaultMailMissing": "To use it for mailto: links, reinstall DockPost with the \"Mail app\" option on",
+  "options.defaultMailOpen": "Default apps…",
+  "mailto.noAccount": "Add an account first to write the message.",
+
+  // Aggiungi account: tipo di account
+  "account.kindIntro": "Choose where your mail is. For any other mailbox (your company's domain, your provider…) choose IMAP: DockPost finds the settings by itself.",
+  "account.introKnown": "Enter your address: DockPost already knows the server settings.",
+  "account.kind.microsoft365": "Microsoft 365",
+  "account.kind.outlook": "Outlook.com",
+  "account.kind.google": "Google",
+  "account.kind.yahoo": "Yahoo",
+  "account.kind.icloud": "iCloud",
+  "account.kind.imap": "IMAP (other mailboxes)",
+  "account.emailHint.microsoft365": "name@company.com",
+  "account.emailHint.outlook": "name@outlook.com",
+  "account.emailHint.google": "name@gmail.com",
+  "account.emailHint.yahoo": "name@yahoo.com",
+  "account.emailHint.icloud": "name@icloud.com",
+  "account.emailHint.imap": "name@example.com",
+
+  // Accesso Microsoft rifiutato dal server della posta
+  "account.microsoftDenied": "Microsoft signed you in, but the mail server ({1}, {0}) refused access. On Microsoft 365 work mailboxes this happens when IMAP or \"Authenticated SMTP\" is turned off: an administrator turns them on in Microsoft 365 admin center › Users › Active users › your mailbox › Mail › Manage email apps. The change can take up to 60 minutes.",
+  "account.microsoftOtherUser": "Note: in the browser you signed in as {0}, not as {1}.",
+  "account.serverReply": "Server reply: {0}",
+  "account.graphDenied": "Microsoft signed you in, but did not give DockPost permission to send mail (Mail.Send). Try \"Sign in with Microsoft\" again and accept all permissions; if it's a work mailbox that asks for an administrator's approval, an administrator must approve DockPost in Microsoft Entra admin center › Enterprise applications."
 }

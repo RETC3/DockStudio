@@ -5,7 +5,9 @@ using System.Threading.Tasks;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Layout;
+using Avalonia.Automation;
 using Avalonia.Media;
+using Avalonia.Threading;
 using DockPost.Engine;
 using DockPost.Mail;
 using DockStudio.UI.Windows;
@@ -43,6 +45,8 @@ namespace DockPost.Views
         private readonly ProgressBar _busy = new() { IsIndeterminate = true, IsVisible = false, Height = 4, MinHeight = 4 };
         private ProviderGuess? _guess;
         private string? _guessedFor;
+        /// <summary>Tipo scelto nella prima pagina (Providers.Kinds); "imap" riconosce il provider dall'indirizzo.</summary>
+        private string _kind = "imap";
         private CancellationTokenSource? _work;
 
         private static string P(string key) => DockPost.Text.T(key);
@@ -60,7 +64,7 @@ namespace DockPost.Views
             _email.PlaceholderText = "nome@esempio.it";
             _passwordLabel = Label(P("account.password"));
             _email.LostFocus += async (_, _) => await Detect(force: false);
-            _email.TextChanged += (_, _) => { if (_guessedFor != null && _guessedFor != _email.Text?.Trim()) ShowGuess(null); };
+            _email.TextChanged += (_, _) => { if (_guessedFor != null && _guessedFor != _email.Text?.Trim()) ShowGuess(Providers.ForKind(_kind, _email.Text ?? "")); };
 
             _manual.Header = P("account.manual");
             _manual.Content = BuildManual();
@@ -69,18 +73,112 @@ namespace DockPost.Views
             _connect = ButtonFor(P("account.connect"), async () => await Connect(), accent: true);
             _cancel = ButtonFor(P("common.cancel"), () => { _work?.Cancel(); Close(null); });
 
+            ShowKinds();
+        }
+
+        /// <summary>Prima pagina: dove sta la posta (Microsoft 365, Outlook.com, Google, Yahoo, iCloud o un'altra casella IMAP).</summary>
+        private void ShowKinds()
+        {
+            var tiles = new WrapPanel { Orientation = Orientation.Horizontal, ItemSpacing = 10, LineSpacing = 10 };
+            foreach (var kind in Providers.Kinds)
+            {
+                var tile = new Button
+                {
+                    Width = 140, Height = 96, Padding = new Thickness(6),
+                    HorizontalContentAlignment = HorizontalAlignment.Center, VerticalContentAlignment = VerticalAlignment.Center,
+                    Content = new StackPanel
+                    {
+                        Spacing = 8,
+                        Children =
+                        {
+                            KindMark(kind),
+                            new UiTextBlock { Text = P("account.kind." + kind), HorizontalAlignment = HorizontalAlignment.Center, TextAlignment = TextAlignment.Center, TextWrapping = TextWrapping.Wrap },
+                        },
+                    },
+                };
+                tile.BorderThickness = new Thickness(1);
+                tile.CornerRadius = new CornerRadius(8);
+                tile.Bind(Button.BackgroundProperty, tile.GetResourceObservable("DockSurface"));
+                tile.Bind(Button.BorderBrushProperty, tile.GetResourceObservable("DockLine"));
+                AutomationProperties.SetName(tile, P("account.kind." + kind));
+                tile.Click += (_, _) => ShowForm(kind);
+                tiles.Children.Add(tile);
+            }
             SetBody(
                 Text(P("account.heading"), "heading"),
-                Text(P("account.intro"), "muted"),
+                Text(P("account.kindIntro"), "muted"),
+                tiles,
+                Buttons(ButtonFor(P("common.cancel"), () => Close(null))));
+        }
+
+        /// <summary>Simbolo del riquadro: icone di sistema e lettere, nei colori del tema (niente marchi altrui).</summary>
+        private static Control KindMark(string kind)
+        {
+            var accent = new SolidColorBrush(AppInfo.Accent);
+            return kind switch
+            {
+                "google" => new UiTextBlock { Text = "G", FontSize = 26, FontWeight = FontWeight.Bold, Foreground = accent, HorizontalAlignment = HorizontalAlignment.Center },
+                "yahoo" => new UiTextBlock { Text = "Y!", FontSize = 24, FontWeight = FontWeight.Bold, Foreground = accent, HorizontalAlignment = HorizontalAlignment.Center },
+                "microsoft365" => Icons.Glyph("", 26, accent),
+                "outlook" => Icons.Glyph(Icons.Mail, 26, accent),
+                "icloud" => Icons.Glyph("", 26, accent),
+                _ => Icons.Glyph("", 26, accent),
+            };
+        }
+
+        /// <summary>Seconda pagina: nome, indirizzo e password (o accesso Microsoft), già impostata per il tipo scelto.</summary>
+        private void ShowForm(string kind)
+        {
+            _kind = kind;
+            Error(null);
+            _guessedFor = null;
+            _email.PlaceholderText = P("account.emailHint." + kind);
+            // tipo scelto: impostazioni note subito (accesso Microsoft o password per le app), senza cercarle in rete
+            ShowGuess(Providers.ForKind(kind, _email.Text ?? ""));
+            _manual.IsExpanded = false;
+            var back = ButtonFor(P("file.back"), () => { _work?.Cancel(); ShowKinds(); });
+            // i campi restano gli stessi tra un passaggio e l'altro (quello che si è scritto non si perde): si staccano
+            // dalla pagina di prima
+            foreach (Control c in new Control[] { _name, _email, _passwordLabel, _password, _provider, _note, _manual, _busy, _error, _cancel, _connect })
+                if (c.Parent is Panel parent) parent.Children.Remove(c);
+            SetBody(
+                Text(P("account.kind." + kind), "heading"),
+                Text(P(kind == "imap" ? "account.intro" : "account.introKnown"), "muted"),
                 Label(P("account.name")), _name,
                 Label(P("account.email")), _email,
                 _passwordLabel, _password,
                 _provider, _note,
                 _manual,
                 _busy, _error,
-                Buttons(_cancel, _connect));
-            Opened += (_, _) => _name.Focus();
+                Buttons(back, _cancel, _connect));
+            Dispatcher.UIThread.Post(() => _name.Focus(), DispatcherPriority.Background);
         }
+
+        /// <summary>
+        /// Accesso Microsoft riuscito nel browser ma rifiutato dal server della posta: quale (IMAP o SMTP), la risposta
+        /// del server (Microsoft scrive il motivo, per esempio "SmtpClientAuthentication is disabled") e cosa fare.
+        /// </summary>
+        internal static string MicrosoftDenied(MailException error, Account account)
+        {
+            var server = error.Server.Equals(account.Smtp.Host, StringComparison.OrdinalIgnoreCase) ? "SMTP" : "IMAP";
+            var text = error.Server == GraphMail.Host
+                ? P("account.graphDenied")
+                : PF("account.microsoftDenied", server, error.Server);
+            if (!account.UserName.Equals(account.Email, StringComparison.OrdinalIgnoreCase))
+                text += " " + PF("account.microsoftOtherUser", account.UserName, account.Email);
+            var reply = error.InnerException?.Message ?? error.Message;
+            if (!string.IsNullOrWhiteSpace(reply)) text += "\n\n" + PF("account.serverReply", reply.Trim());
+            return text;
+        }
+
+        /// <summary>Per i controlli automatici: la seconda pagina con un tipo scelto e un indirizzo.</summary>
+        internal void ShowFormForChecks(string kind, string email)
+        {
+            _email.Text = email;
+            ShowForm(kind);
+        }
+
+        internal bool PasswordVisibleForChecks => _password.IsVisible;
 
         private static UiTextBlock Label(string text) => new() { Text = text, Margin = new Thickness(0, 4, 0, -4), FontSize = 13 };
 
@@ -119,6 +217,12 @@ namespace DockPost.Views
             var email = _email.Text?.Trim() ?? "";
             if (Providers.DomainOf(email) == null) return false;
             if (!force && _guessedFor == email) return true;
+            if (Providers.ForKind(_kind, email) is { } chosen)
+            {
+                ShowGuess(chosen);
+                _guessedFor = email;
+                return true;
+            }
             _work?.Cancel();
             _work = new CancellationTokenSource();
             Busy(true);
@@ -138,7 +242,7 @@ namespace DockPost.Views
         {
             _guess = guess;
             _guessedFor = null;
-            _provider.IsVisible = guess != null;
+            _provider.IsVisible = guess != null && guess.Source != "chosen";
             _note.IsVisible = guess?.NoteKey != null;
             bool microsoft = guess?.Auth == AuthKind.Microsoft;
             _password.IsVisible = _passwordLabel.IsVisible = !microsoft;
@@ -222,7 +326,10 @@ namespace DockPost.Views
             catch (OperationCanceledException) { }
             catch (Exception ex)
             {
-                Error(MainWindow.Explain(ex is MailException ? ex : MailException.Wrap(ex, account.Imap.Host)));
+                var wrapped = ex is MailException m ? m : MailException.Wrap(ex, account.Imap.Host);
+                Error(account.Auth == AuthKind.Microsoft && (wrapped.Kind == MailErrorKind.Authentication || wrapped.Server == GraphMail.Host)
+                    ? MicrosoftDenied(wrapped, account)
+                    : MainWindow.Explain(wrapped));
                 if (ex is MailException { Kind: MailErrorKind.Network or MailErrorKind.Certificate }) _manual.IsExpanded = true;
             }
             finally { Busy(false); }

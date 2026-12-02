@@ -49,6 +49,7 @@ namespace DockPost.Engine
             SslHandshakeException => new(MailErrorKind.Certificate, server, ex),
             System.Security.Authentication.AuthenticationException => new(MailErrorKind.Certificate, server, ex),
             ImapCommandException or SmtpCommandException => new(MailErrorKind.Server, server, ex),
+            GraphException g => new(g.NeedsSignIn ? MailErrorKind.SignIn : MailErrorKind.Server, server, ex),
             _ => new(MailErrorKind.Network, server, ex),
         };
     }
@@ -105,6 +106,9 @@ namespace DockPost.Engine
             return new SaslMechanismOAuth2(Account.UserName, token);
         }
 
+        private Task<string> GraphToken(CancellationToken cancel) =>
+            _microsoft?.GraphTokenAsync(Account.UserName, cancel) ?? throw new SignInRequiredException("Microsoft sign-in unavailable");
+
         private string Password() =>
             _secrets.Read(Account.SecretKey) ?? throw new MailKit.Security.AuthenticationException("No saved password");
 
@@ -158,6 +162,14 @@ namespace DockPost.Engine
         public async Task TestAsync(CancellationToken cancel)
         {
             await WithImap(async c => { await c.Inbox.StatusAsync(StatusItems.Count, cancel); return 0; }, cancel);
+            if (Account.Auth == AuthKind.Microsoft)
+            {
+                // con Microsoft si invia con Graph: basta che ci sia il permesso di invio
+                try { await GraphToken(cancel); }
+                catch (OperationCanceledException) { throw; }
+                catch (Exception ex) { throw MailException.Wrap(ex, GraphMail.Host); }
+                return;
+            }
             try
             {
                 using var smtp = await Smtp(cancel);
@@ -538,6 +550,14 @@ namespace DockPost.Engine
         /// <summary>Invia e, se il server non lo fa da sé, mette una copia nella cartella Inviati.</summary>
         public async Task SendAsync(MimeMessage message, CancellationToken cancel)
         {
+            if (Account.Auth == AuthKind.Microsoft)
+            {
+                // Microsoft Graph invece di SMTP (spesso spento nei tenant Microsoft 365); la copia in Inviati la fa Graph
+                try { await GraphMail.SendAsync(message, GraphToken, cancel); }
+                catch (OperationCanceledException) { throw; }
+                catch (Exception ex) { throw MailException.Wrap(ex, GraphMail.Host); }
+                return;
+            }
             try
             {
                 using var smtp = await Smtp(cancel);

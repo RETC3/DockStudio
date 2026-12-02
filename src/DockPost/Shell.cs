@@ -19,10 +19,15 @@ namespace DockPost
         public static bool IsDangerous(string fileName) =>
             Dangerous.Contains(Path.GetExtension(fileName).ToLowerInvariant());
 
+        /// <summary>Chi scrive il messaggio di un link mailto: (la finestra principale); senza, decide Windows.</summary>
+        public static Action<string>? MailtoHandler { get; set; }
+
         /// <summary>Apre un link (solo http, https, mailto: gli altri sono già stati scartati dalla lettura).</summary>
         public static void OpenLink(string url)
         {
             if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) || uri.Scheme is not ("http" or "https" or "mailto")) return;
+            // un indirizzo nel messaggio: si scrive direttamente in DockPost
+            if (uri.Scheme == "mailto" && MailtoHandler is { } write) { write(url); return; }
             Process.Start(new ProcessStartInfo(uri.AbsoluteUri) { UseShellExecute = true });
         }
 

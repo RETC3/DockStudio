@@ -22,15 +22,21 @@ namespace DockPost.Engine
     /// </summary>
     public sealed class MicrosoftSignIn
     {
-        /// <summary>ID dell'app DockPost registrata in Microsoft Entra. Vuoto finché non c'è la registrazione.</summary>
-        public const string DefaultClientId = "";
+        /// <summary>ID (pubblico) dell'app DockPost registrata in Microsoft Entra: client pubblico, account aziendali e personali, URI http://localhost.</summary>
+        public const string DefaultClientId = "e6a44a67-c777-4263-a694-f392c109e11e";
 
+        /// <summary>Lettura della posta con IMAP (e rinnovo dei token senza rientrare).</summary>
         public static readonly string[] Scopes =
         {
             "https://outlook.office.com/IMAP.AccessAsUser.All",
-            "https://outlook.office.com/SMTP.Send",
             "offline_access",
         };
+
+        /// <summary>
+        /// Invio con Microsoft Graph invece che con SMTP: funziona anche dove l'SMTP autenticato è spento (molti tenant
+        /// Microsoft 365) e Graph salva da sé la copia in Posta inviata. Si chiede insieme all'accesso.
+        /// </summary>
+        public static readonly string[] GraphScopes = { "https://graph.microsoft.com/Mail.Send" };
 
         private readonly IPublicClientApplication? _app;
 
@@ -66,6 +72,7 @@ namespace DockPost.Engine
         {
             var app = _app ?? throw new InvalidOperationException("Microsoft sign-in is not configured (client ID).");
             var builder = app.AcquireTokenInteractive(Scopes)
+                .WithExtraScopesToConsent(GraphScopes)
                 .WithUseEmbeddedWebView(false)
                 .WithPrompt(Prompt.SelectAccount);
             if (!string.IsNullOrWhiteSpace(loginHint)) builder = builder.WithLoginHint(loginHint);
@@ -74,7 +81,12 @@ namespace DockPost.Engine
         }
 
         /// <summary>Token per IMAP/SMTP senza chiedere nulla; <see cref="SignInRequiredException"/> se serve rientrare.</summary>
-        public async Task<string> AccessTokenAsync(string email, CancellationToken cancel)
+        public Task<string> AccessTokenAsync(string email, CancellationToken cancel) => TokenAsync(email, Scopes, cancel);
+
+        /// <summary>Token per l'invio con Microsoft Graph; <see cref="SignInRequiredException"/> se manca il consenso (accessi fatti prima di questa versione).</summary>
+        public Task<string> GraphTokenAsync(string email, CancellationToken cancel) => TokenAsync(email, GraphScopes, cancel);
+
+        private async Task<string> TokenAsync(string email, string[] scopes, CancellationToken cancel)
         {
             var app = _app ?? throw new SignInRequiredException("Microsoft sign-in is not configured.");
             var accounts = await app.GetAccountsAsync();
@@ -82,7 +94,7 @@ namespace DockPost.Engine
             if (account == null) throw new SignInRequiredException("No saved sign-in for " + email);
             try
             {
-                var result = await app.AcquireTokenSilent(Scopes, account).ExecuteAsync(cancel);
+                var result = await app.AcquireTokenSilent(scopes, account).ExecuteAsync(cancel);
                 return result.AccessToken;
             }
             catch (MsalUiRequiredException ex)

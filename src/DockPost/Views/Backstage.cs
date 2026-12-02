@@ -429,6 +429,16 @@ namespace DockPost.Views
                     App.Reopen("options");
                 }, 200))));
 
+            // Windows: avvio all'accesso e programma di posta per i link mailto: (solo con DockPost installato)
+            if (OperatingSystem.IsWindows() && Shell.IsInstalled)
+            {
+                bool registered = Platform.WindowsIntegration.IsRegisteredForMailto;
+                body.Children.Add(Card(T("options.windows"), null,
+                    Row(T("options.startup"), T("options.startupDetail"), Switch(Platform.WindowsIntegration.StartsWithWindows, Platform.WindowsIntegration.SetStartsWithWindows)),
+                    Row(T("options.defaultMail"), T(registered ? "options.defaultMailDetail" : "options.defaultMailMissing"),
+                        Command(T("options.defaultMailOpen"), Platform.WindowsIntegration.OpenDefaultApps))));
+            }
+
             var every = new (string, int)[] { (T("every.never"), 0), (F("every.minutes", 5), 5), (F("every.minutes", 15), 15), (F("every.minutes", 30), 30) };
             var reading = new (string, string)[] { (T("view.right"), "Right"), (T("view.bottom"), "Bottom"), (T("view.off"), "Off") };
             body.Children.Add(Card(T("options.mail"), null,

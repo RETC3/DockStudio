@@ -72,6 +72,7 @@ namespace DockPost.Views
             _editor.SetCaret(new Pos(0, 0));
             _editor.TextChanged += () => { _dirty = true; _words.Text = F("compose.words", _editor.Document.WordCount); };
             _editor.SelectionChanged += UpdateBar;
+            _words.Text = F("compose.words", _editor.Document.WordCount);
 
             _from.ItemsSource = mail.Accounts.Items.Select(a => a.Title).ToList();
             _from.SelectedIndex = Math.Max(0, mail.Accounts.Items.ToList().FindIndex(a => a.Id == draft.AccountId));

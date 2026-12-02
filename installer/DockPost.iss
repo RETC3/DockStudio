@@ -14,6 +14,7 @@
 #define AppExe "DockPost.exe"
 #define AppMutexName "DockPost.Running"
 #define PrivacyKey "Software\DockPost\Privacy"
+#define MailtoProgId "DockPost.mailto"
 
 [Setup]
 AppId={{EF1EF9A8-B0EC-4492-BB39-2AFCC6EA2E91}
@@ -46,12 +47,22 @@ SolidCompression=yes
 ; se DockPost è aperto durante un'installazione manuale, l'installer propone di chiuderlo
 CloseApplications=yes
 RestartApplications=no
+; i link mailto: cambiano programma: Esplora file lo deve sapere
+ChangesAssociations=yes
 
 [Languages]
 Name: "italian"; MessagesFile: "compiler:Languages\Italian.isl"
 Name: "english"; MessagesFile: "compiler:Default.isl"
 
 [CustomMessages]
+italian.MailApp=Usa DockPost per i link di posta (mailto:) e mettilo tra i programmi di posta di Windows
+english.MailApp=Use DockPost for email links (mailto:) and list it among the Windows mail apps
+italian.Startup=Avvia DockPost all'accesso a Windows, nell'area di notifica, per controllare la posta
+english.Startup=Start DockPost when signing in to Windows, in the notification area, to check your mail
+italian.MailtoName=Link di posta elettronica (mailto)
+english.MailtoName=Email link (mailto)
+italian.AppDescription=Posta elettronica: tutte le caselle IMAP in un'unica app, con la posta sul tuo computer.
+english.AppDescription=Email: all your IMAP mailboxes in one app, with your mail on your computer.
 ; pagina "Aiutaci a migliorare": stesso testo della finestra dell'app (src/DockStudio.Core/Lang)
 italian.PrivacyTitle=Aiutaci a migliorare DockPost
 english.PrivacyTitle=Help us improve DockPost
@@ -68,6 +79,8 @@ english.StillRunning=DockPost is open.%n%nClose it (also from the notification a
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
+Name: "mailapp"; Description: "{cm:MailApp}"; GroupDescription: "{cm:AdditionalIcons}"
+Name: "startup"; Description: "{cm:Startup}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
 
 [Files]
 ; Exe nativo per il processore del computer: ARM64 sui PC con Snapdragon, x64 altrimenti.
@@ -77,6 +90,21 @@ Source: "dist\dockpost\win-arm64\{#AppExe}"; DestDir: "{app}"; Flags: ignorevers
 [Icons]
 Name: "{autoprograms}\DockPost"; Filename: "{app}\{#AppExe}"
 Name: "{autodesktop}\DockPost"; Filename: "{app}\{#AppExe}"; Tasks: desktopicon
+
+[Registry]
+; Link mailto: un ProgID di DockPost e le "Capabilities" con cui compare in Impostazioni › App predefinite › Posta
+; elettronica. Non diventa il programma predefinito da solo: lo sceglie l'utente (anche da File › Opzioni).
+Root: HKCU; Subkey: "Software\Classes\{#MailtoProgId}"; ValueType: string; ValueName: ""; ValueData: "{cm:MailtoName}"; Flags: uninsdeletekey; Tasks: mailapp
+Root: HKCU; Subkey: "Software\Classes\{#MailtoProgId}"; ValueType: string; ValueName: "URL Protocol"; ValueData: ""; Tasks: mailapp
+Root: HKCU; Subkey: "Software\Classes\{#MailtoProgId}\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: """{app}\{#AppExe}"",0"; Tasks: mailapp
+Root: HKCU; Subkey: "Software\Classes\{#MailtoProgId}\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\{#AppExe}"" ""%1"""; Tasks: mailapp
+Root: HKCU; Subkey: "Software\DockPost\Capabilities"; ValueType: string; ValueName: "ApplicationName"; ValueData: "DockPost"; Flags: uninsdeletekey; Tasks: mailapp
+Root: HKCU; Subkey: "Software\DockPost\Capabilities"; ValueType: string; ValueName: "ApplicationDescription"; ValueData: "{cm:AppDescription}"; Tasks: mailapp
+Root: HKCU; Subkey: "Software\DockPost\Capabilities"; ValueType: string; ValueName: "ApplicationIcon"; ValueData: """{app}\{#AppExe}"",0"; Tasks: mailapp
+Root: HKCU; Subkey: "Software\DockPost\Capabilities\URLAssociations"; ValueType: string; ValueName: "mailto"; ValueData: "{#MailtoProgId}"; Tasks: mailapp
+Root: HKCU; Subkey: "Software\RegisteredApplications"; ValueType: string; ValueName: "DockPost"; ValueData: "Software\DockPost\Capabilities"; Flags: uninsdeletevalue; Tasks: mailapp
+; Avvio all'accesso: solo l'icona nell'area di notifica, nessuna finestra (si cambia anche da File › Opzioni).
+Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "DockPost"; ValueData: """{app}\{#AppExe}"" --tray"; Flags: uninsdeletevalue; Tasks: startup
 
 [Run]
 ; installazione normale: casella "Avvia DockPost" nell'ultima pagina

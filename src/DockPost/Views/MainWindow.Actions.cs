@@ -170,6 +170,43 @@ namespace DockPost.Views
             return true;
         }
 
+        /// <summary>
+        /// Nuovo messaggio da un link mailto:. Da un altro programma (<paramref name="external"/>) si apre in una
+        /// finestra a sé, in primo piano, anche con DockPost nascosto nell'area di notifica; dai messaggi, come
+        /// "Nuovo messaggio".
+        /// </summary>
+        internal void ComposeMailto(string link, bool external)
+        {
+            if (MailtoLink.Parse(link) is not { } mailto) return;
+            if (_mail.Accounts.Items.Count == 0)
+            {
+                if (external) (Application.Current as App)?.ShowMain();
+                _status.Text = T("mailto.noAccount");
+                return;
+            }
+            var account = _source?.AccountId is { } id && _mail.Accounts.Find(id) is { } a ? a : _mail.Accounts.Items[0];
+            var draft = new Draft
+            {
+                AccountId = account.Id, To = mailto.To, Cc = mailto.Cc, Bcc = mailto.Bcc, Subject = mailto.Subject,
+                Body = mailto.Body + (account.Signature.Length > 0 ? "\n\n-- \n" + account.Signature : ""),
+            };
+            if (external || App.Settings.ReadingPane == "Off" || _composer is { HasWork: true })
+            {
+                var window = new ComposeWindow(_mail, draft, null);
+                window.Sent += () => _status.Text = T("status.sent");
+                if (IsVisible) window.Show(this); else window.Show();
+                window.Activate();
+                return;
+            }
+            _ = ShowInlineDraft(draft);
+        }
+
+        private async Task ShowInlineDraft(Draft draft)
+        {
+            if (_composer != null && !await CloseComposer()) return;
+            ShowComposer(new InlineComposer(_mail, draft));
+        }
+
         private void OpenComposeWindow(Draft draft, InlineComposer? existing)
         {
             var window = new ComposeWindow(_mail, draft, existing);

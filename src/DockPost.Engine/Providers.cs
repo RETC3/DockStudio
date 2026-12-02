@@ -75,6 +75,30 @@ namespace DockPost.Engine
             return known == null ? null : ToGuess(known, email.Trim(), "known");
         }
 
+        /// <summary>Tipi di account tra cui si sceglie aggiungendo un account (l'ultimo, "imap", riconosce da sé).</summary>
+        public static readonly string[] Kinds = { "microsoft365", "outlook", "google", "yahoo", "icloud", "imap" };
+
+        /// <summary>
+        /// Impostazioni del tipo di account scelto dall'utente, qualunque sia il dominio dell'indirizzo (per esempio
+        /// Microsoft 365 o Google Workspace con il dominio dell'azienda). Null per "imap": lì si riconosce dall'indirizzo.
+        /// </summary>
+        public static ProviderGuess? ForKind(string kind, string email)
+        {
+            email = email.Trim();
+            Known Find(string id) => Table.First(k => k.Id == id);
+            return kind switch
+            {
+                "microsoft365" => Microsoft365(email, "chosen"),
+                "outlook" => ToGuess(Find("microsoft"), email, "chosen"),
+                "google" => DomainOf(email) is "gmail.com" or "googlemail.com" || DomainOf(email) == null
+                    ? ToGuess(Find("gmail"), email, "chosen")
+                    : GoogleWorkspace(email, "chosen"),
+                "yahoo" => ToGuess(Find("yahoo"), email, "chosen"),
+                "icloud" => ToGuess(Find("icloud"), email, "chosen"),
+                _ => null,
+            };
+        }
+
         private static ProviderGuess ToGuess(Known k, string email, string source) =>
             new(k.Id, k.Name, k.Imap, k.Smtp, k.Auth, email, k.SavesSent, source, k.NoteKey);
 

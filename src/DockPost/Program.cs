@@ -18,14 +18,17 @@ namespace DockPost
     /// Opzioni da riga di comando. "--sample" apre una casella di prova senza server (in una cartella temporanea):
     /// per provare l'interfaccia e per le immagini del sito. <paramref name="Automatic"/> false (solo nei controlli
     /// automatici) evita la domanda sulla privacy, il controllo degli aggiornamenti e le statistiche.
+    /// "--tray" (avvio con Windows) parte nascosto nell'area di notifica; un link "mailto:..." (DockPost programma di
+    /// posta predefinito) apre un nuovo messaggio già compilato.
     /// </summary>
-    public sealed record StartOptions(bool Sample, bool Automatic = true)
+    public sealed record StartOptions(bool Sample, bool Automatic = true, bool Tray = false, string? Mailto = null)
     {
-        public static StartOptions Parse(string[] args) =>
-            Array.Exists(args, a => a == "--sample")
-                // la casella di prova non chiede la privacy, non cerca aggiornamenti e non conta il tempo d'uso
-                ? new(true, Automatic: false)
-                : new(false);
+        public static StartOptions Parse(string[] args)
+        {
+            // la casella di prova non chiede la privacy, non cerca aggiornamenti e non conta il tempo d'uso
+            if (Array.Exists(args, a => a == "--sample")) return new(true, Automatic: false, Mailto: Array.Find(args, MailtoLink.IsMailto));
+            return new(false, Tray: Array.Exists(args, a => a == "--tray"), Mailto: Array.Find(args, MailtoLink.IsMailto));
+        }
     }
 
     public sealed class App : Application
@@ -108,7 +111,11 @@ namespace DockPost
             if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
             {
                 var session = Session = CreateSession(Start);
-                desktop.MainWindow = new MainWindow(session, Start);
+                var main = new MainWindow(session, Start);
+                desktop.MainWindow = main;
+                // i link mailto: nei messaggi si scrivono in DockPost
+                Shell.MailtoHandler = link => (desktop.MainWindow as MainWindow)?.ComposeMailto(link, external: false);
+                if (Start.Mailto is { } link) main.Opened += (_, _) => Dispatcher.UIThread.Post(() => main.ComposeMailto(link, external: true));
                 UpdateTray();
                 desktop.ShutdownRequested += (_, _) =>
                 {
@@ -135,7 +142,7 @@ namespace DockPost
         {
             if (Current?.ApplicationLifetime is not IClassicDesktopStyleApplicationLifetime { MainWindow: MainWindow old } desktop || Session == null) return;
             DockTheme.SetAccent(Current, AppInfo.Accent);
-            var next = new MainWindow(Session, Start with { Automatic = false })
+            var next = new MainWindow(Session, Start with { Automatic = false, Tray = false, Mailto = null })
             {
                 Width = old.Width, Height = old.Height, Position = old.Position, WindowState = old.WindowState,
                 WindowStartupLocation = WindowStartupLocation.Manual,
@@ -147,11 +154,17 @@ namespace DockPost
             UpdateTray();
         }
 
+        /// <summary>
+        /// DockPost resta in esecuzione a finestra chiusa: con l'opzione nelle Opzioni o quando è partito con Windows
+        /// ("--tray"), sempre con l'icona nell'area di notifica.
+        /// </summary>
+        public static bool StaysInTray => (Settings.KeepRunningInTray || Start.Tray) && !Start.Sample;
+
         /// <summary>Icona nell'area di notifica quando DockPost deve restare in esecuzione a finestra chiusa.</summary>
         public static void UpdateTray()
         {
             if (Current == null) return;
-            if (!Settings.KeepRunningInTray || Start.Sample)
+            if (!StaysInTray)
             {
                 if (_tray != null) { _tray.IsVisible = false; _tray.Dispose(); _tray = null; }
                 return;
@@ -173,6 +186,19 @@ namespace DockPost
             menu.Items.Add(exit);
             _tray = new TrayIcon { Icon = AppInfo.Icon, ToolTipText = "DockPost", Menu = menu, IsVisible = true };
             _tray.Clicked += (_, _) => (Current as App)?.ShowMain();
+        }
+
+        /// <summary>
+        /// Richiesta da una seconda copia avviata (icona, menu Start, link mailto: da un altro programma): con un link
+        /// si apre il messaggio da scrivere, altrimenti la finestra; "--tray" da solo non mostra nulla.
+        /// </summary>
+        public void HandleRequest(string[] args)
+        {
+            var request = StartOptions.Parse(args);
+            if (request.Mailto is { } link && ApplicationLifetime is IClassicDesktopStyleApplicationLifetime { MainWindow: MainWindow main })
+                main.ComposeMailto(link, external: true);
+            else if (!request.Tray)
+                ShowMain();
         }
 
         /// <summary>Riporta in primo piano la finestra (seconda copia avviata).</summary>
@@ -201,10 +227,11 @@ namespace DockPost
                 single = DockStudio.Core.Windows.SingleInstance.TryAcquire(AppInfo.Identity);
                 if (single == null)
                 {
-                    DockStudio.Core.Windows.SingleInstance.RequestShow(AppInfo.Identity);
+                    // gli argomenti (un link mailto:) passano alla copia già aperta
+                    DockStudio.Core.Windows.SingleInstance.RequestShow(AppInfo.Identity, args);
                     return 0;
                 }
-                single.ListenForShowRequests(() => Dispatcher.UIThread.Post(() => (Application.Current as App)?.ShowMain()));
+                single.ListenForShowRequests(received => Dispatcher.UIThread.Post(() => (Application.Current as App)?.HandleRequest(received)), AppInfo.Identity);
             }
             using var running = new System.Threading.Mutex(false, RunningMutexName);
             try

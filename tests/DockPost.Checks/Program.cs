@@ -44,6 +44,9 @@ namespace DockPost.Checks
             Section("Gruppi per data e avatar", CheckGroups);
             Section("Stampa e allegati", CheckExport);
             Section("Suggerimenti dei destinatari", CheckAddressBook);
+            Section("Link mailto", CheckMailto);
+            Section("Tipi di account", CheckAccountKinds);
+            Section("Invio con Microsoft Graph", CheckGraphSend);
             Section("Aggiornamenti di prova", CheckLocalFeed);
             if (OperatingSystem.IsWindows()) Section("Gestore credenziali di Windows", CheckCredentials);
             Section("Finestre", CheckWindows);
@@ -397,6 +400,111 @@ namespace DockPost.Checks
             finally { try { Directory.Delete(folder, true); } catch { } }
         }
 
+        private static void CheckGraphSend()
+        {
+            // Graph finto in locale: registra le richieste e risponde come Microsoft
+            var probe = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
+            probe.Start();
+            int port = ((System.Net.IPEndPoint)probe.LocalEndpoint).Port;
+            probe.Stop();
+            var prefix = $"http://127.0.0.1:{port}/";
+            var listener = new System.Net.HttpListener();
+            listener.Prefixes.Add(prefix);
+            listener.Start();
+            var log = new System.Collections.Concurrent.ConcurrentQueue<(string Method, string Path, string Auth, string Range, byte[] Body)>();
+            var serving = System.Threading.Tasks.Task.Run(async () =>
+            {
+                while (listener.IsListening)
+                {
+                    System.Net.HttpListenerContext ctx;
+                    try { ctx = await listener.GetContextAsync(); } catch { return; }
+                    using var ms = new MemoryStream();
+                    ctx.Request.InputStream.CopyTo(ms);
+                    var path = ctx.Request.Url!.AbsolutePath;
+                    log.Enqueue((ctx.Request.HttpMethod, path, ctx.Request.Headers["Authorization"] ?? "", ctx.Request.Headers["Content-Range"] ?? "", ms.ToArray()));
+                    string reply = "";
+                    if (path.EndsWith("/me/messages")) reply = "{\"id\":\"BOZZA1\"}";
+                    else if (path.EndsWith("/createUploadSession")) reply = "{\"uploadUrl\":\"" + prefix + "upload/1\"}";
+                    ctx.Response.StatusCode = path.EndsWith("/sendMail") || path.EndsWith("/send") ? 202 : 200;
+                    var bytes = System.Text.Encoding.UTF8.GetBytes(reply);
+                    ctx.Response.OutputStream.Write(bytes);
+                    ctx.Response.Close();
+                }
+            });
+            try
+            {
+                var me = prefix + "v1.0/me";
+                MimeMessage Message(int attachmentBytes)
+                {
+                    var m = new MimeMessage();
+                    m.From.Add(new MailboxAddress("Mario", "mario@azienda.it"));
+                    m.To.Add(new MailboxAddress("Anna", "anna@example.com"));
+                    m.Bcc.Add(new MailboxAddress("", "nascosto@example.com"));
+                    m.Subject = "Prova";
+                    var body = new BodyBuilder { TextBody = "Ciao" };
+                    if (attachmentBytes > 0) body.Attachments.Add("grande.bin", new byte[attachmentBytes], new ContentType("application", "octet-stream"));
+                    m.Body = body.ToMessageBody();
+                    return m;
+                }
+
+                GraphMail.SendAsync(Message(0), _ => System.Threading.Tasks.Task.FromResult("TOKEN"), CancellationToken.None, me).GetAwaiter().GetResult();
+                var direct = log.ToArray();
+                var mime = System.Text.Encoding.ASCII.GetString(Convert.FromBase64String(System.Text.Encoding.ASCII.GetString(direct.Single().Body)));
+                Check(direct.Single() is { Method: "POST", Path: "/v1.0/me/sendMail", Auth: "Bearer TOKEN" }, "messaggio piccolo: una sola richiesta sendMail con il token");
+                Check(mime.Contains("Bcc: nascosto@example.com") && mime.Contains("Subject: Prova"), "il MIME porta anche i destinatari nascosti");
+
+                while (log.TryDequeue(out _)) { }
+                int size = GraphMail.DirectLimit + 5 * 1024 * 1024;
+                GraphMail.SendAsync(Message(size), _ => System.Threading.Tasks.Task.FromResult("TOKEN"), CancellationToken.None, me).GetAwaiter().GetResult();
+                var big = log.ToArray();
+                var draftMime = System.Text.Encoding.ASCII.GetString(Convert.FromBase64String(System.Text.Encoding.ASCII.GetString(big[0].Body)));
+                Check(big[0].Path == "/v1.0/me/messages" && !draftMime.Contains("grande.bin"), "messaggio grande: prima la bozza, senza l'allegato");
+                Check(big.Any(r => r.Path.EndsWith("/attachments/createUploadSession")), "allegato grande: sessione di caricamento");
+                var pieces = big.Where(r => r.Method == "PUT").ToList();
+                Check(pieces.Count > 1 && pieces.All(r => r.Auth == "") && pieces.Sum(r => r.Body.Length) == size
+                      && pieces[^1].Range.EndsWith("/" + size), $"allegato caricato a pezzi senza il token ({pieces.Count} pezzi)");
+                Check(big[^1] is { Method: "POST", Path: "/v1.0/me/messages/BOZZA1/send" }, "poi la bozza parte");
+            }
+            finally { listener.Stop(); listener.Close(); }
+        }
+
+        private static void CheckAccountKinds()
+        {
+            Check(Providers.ForKind("microsoft365", "mario@azienda.it") is { Auth: AuthKind.Microsoft, Imap.Host: "outlook.office365.com" }, "Microsoft 365 anche con un dominio proprio");
+            Check(Providers.ForKind("outlook", "") is { Auth: AuthKind.Microsoft }, "Outlook.com: accesso Microsoft");
+            Check(Providers.ForKind("google", "mario@azienda.it") is { Name: "Google Workspace", Auth: AuthKind.Password }, "Google con un dominio proprio: Workspace");
+            Check(Providers.ForKind("google", "mario@gmail.com") is { Name: "Gmail" }, "Google: Gmail");
+            Check(Providers.ForKind("imap", "mario@aruba.it") == null, "IMAP: si riconosce dall'indirizzo");
+            Check(Providers.Kinds.All(k => Text.T("account.kind." + k) != "account.kind." + k), "nomi dei tipi di account");
+            var ms = new Account { Email = "mario@azienda.it", UserName = "mario@azienda.onmicrosoft.com", Auth = AuthKind.Microsoft,
+                Imap = new ServerSettings("outlook.office365.com", 993, Security.Tls), Smtp = new ServerSettings("smtp.office365.com", 587, Security.StartTls) };
+            var denied = new MailException(MailErrorKind.Authentication, "smtp.office365.com",
+                new MailKit.Security.AuthenticationException("5.7.139 Authentication unsuccessful, SmtpClientAuthentication is disabled for the Tenant."));
+            var explained = AccountWindow.MicrosoftDenied(denied, ms);
+            Check(explained.Contains("SMTP") && explained.Contains("SmtpClientAuthentication") && explained.Contains("onmicrosoft"),
+                "accesso Microsoft rifiutato: quale server, la sua risposta e con che utente");
+        }
+
+        private static void CheckMailto()
+        {
+            var m = MailtoLink.Parse("mailto:anna@example.com,marco%40example.com?cc=luca@example.com&subject=Ciao%20a%20tutti&body=Riga%201%0D%0ARiga%202");
+            Check(m?.To == "anna@example.com, marco@example.com", $"destinatari ({m?.To})");
+            Check(m?.Cc == "luca@example.com", "copia");
+            Check(m?.Subject == "Ciao a tutti", "oggetto decodificato");
+            Check(m?.Body == "Riga 1\nRiga 2", "testo su più righe");
+            var plus = MailtoLink.Parse("MAILTO:nome+filtro@example.com");
+            Check(plus?.To == "nome+filtro@example.com", "il + resta un + (e MAILTO in maiuscolo)");
+            var evil = MailtoLink.Parse("mailto:a@example.com?subject=x%0D%0ABcc:%20spia@example.com&attach=C:%5CWindows%5Cwin.ini&attachment=x");
+            Check(evil?.Subject == "xBcc: spia@example.com" && evil.Bcc == "", "niente a capo nell'oggetto: non diventa un'intestazione");
+            Check(evil != null && !evil.Body.Contains("win.ini"), "allegati dal link ignorati");
+            Check(MailtoLink.Parse("https://example.com") == null, "non mailto: niente");
+            var start = StartOptions.Parse(new[] { "--tray" });
+            Check(start.Tray && start.Mailto == null && !start.Sample, "avvio con Windows: --tray");
+            var withLink = StartOptions.Parse(new[] { "mailto:anna@example.com" });
+            Check(withLink.Mailto == "mailto:anna@example.com" && !withLink.Tray, "avvio da un link mailto:");
+            Check(StartOptions.Parse(new[] { "--sample", "--tray" }) is { Sample: true, Tray: false }, "la casella di prova non parte nascosta");
+        }
+
         private static void CheckAddressBook()
         {
             var book = AddressBook.Build(
@@ -549,6 +657,13 @@ namespace DockPost.Checks
                     account.Show();
                     Pump();
                     Save(account, "account-" + suffix);
+                    account.ShowFormForChecks("microsoft365", "mario@azienda.it");
+                    Pump();
+                    Check(!account.PasswordVisibleForChecks, "Microsoft 365 con il dominio dell'azienda: accesso nel browser, niente password");
+                    Save(account, "account-microsoft-" + suffix);
+                    account.ShowFormForChecks("imap", "mario@aruba.it");
+                    Pump();
+                    Check(account.PasswordVisibleForChecks, "IMAP: con la password");
                     account.Close();
 
                     var original = MessageContent.From(SampleMessage());

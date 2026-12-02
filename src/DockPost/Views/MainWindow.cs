@@ -174,6 +174,20 @@ namespace DockPost.Views
                 // e spazio a destra largo quanto i pulsanti della finestra
                 LayoutUpdated += (_, _) => FitDrawnDecorations();
             }
+            // avvio con Windows: la finestra parte nascosta (la posta si sincronizza lo stesso) e si apre dall'icona
+            if (start.Tray && !start.Sample)
+            {
+                Opacity = 0;
+                ShowInTaskbar = false;
+                ShowActivated = false;
+                Opened += (_, _) =>
+                {
+                    Hide();
+                    Opacity = 1;
+                    ShowInTaskbar = true;
+                    ShowActivated = true;
+                };
+            }
             // una finestra più grande dello schermo (portatili, risoluzioni basse) finirebbe con la barra fuori
             Opened += (_, _) => FitToScreen();
             AddFlatStyles();
@@ -242,7 +256,7 @@ namespace DockPost.Views
             Closing += async (_, e) =>
             {
                 // con l'opzione attiva la finestra si nasconde e DockPost resta nell'area di notifica
-                if (App.Settings.KeepRunningInTray && !_exiting && !_reopening && !_mail.Offline)
+                if (App.StaysInTray && !_exiting && !_reopening && !_mail.Offline)
                 {
                     e.Cancel = true;
                     Hide();
