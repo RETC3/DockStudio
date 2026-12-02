@@ -399,6 +399,7 @@ function paginaApp(a, i) {
       <div class="phero-id">${icona(a, 'app-icon xl')}<span class="mono">${a.num} · ${esc(a.categoria)}</span></div>
       <h1>${esc(a.nome)}</h1>
       <p class="lead">${testo(a.lead)}</p>
+      ${a.avviso ? `<p class="phero-note">${testo(a.avviso)}</p>` : ''}
       <div class="app-foot">${tagStato(a)}${a.piattaforme.map((p) => `<span class="tag">${esc(p)}</span>`).join('')}</div>
       <div class="cta left">
         ${azioni}

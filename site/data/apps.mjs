@@ -6,6 +6,7 @@
 // funzioni: per le app non ancora uscite sono quelle previste e possono cambiare.
 // logo:      icona dell'app (SVG in site/public/apps/<app>/), al posto della lettera colorata.
 // copertina: immagine grande accanto al titolo nella pagina dell'app.
+// avviso:    riquadro sotto il sottotitolo della pagina dell'app (per esempio l'invito a fare da beta tester).
 // scaricabile: l'app si scarica da getdockstudio.it (site/lib/downloads.js); la pagina ha la sezione "Scarica"
 //            che legge /<app>/latest.json e si riempie da sola alla prima uscita.
 //
@@ -167,6 +168,8 @@ export const apps = [
     categoria: 'Posta',
     breve: "Tutte le caselle di posta in un'app sola, con la posta salvata sul tuo computer.",
     lead: "Microsoft 365, Outlook.com, Gmail, Aruba e qualsiasi casella IMAP in un'unica app a tre riquadri. La posta resta sul tuo computer e la trovi in un attimo, anche senza connessione.",
+    // Avviso sotto il sottotitolo della pagina dell'app (campo facoltativo `avviso`).
+    avviso: '**Diventa beta tester** per un programma di posta libero e open source.',
     stato: 'disponibile',
     // Download dal sito (site/lib/downloads.js): la sezione "Scarica" legge /dockpost/latest.json.
     scaricabile: true,
