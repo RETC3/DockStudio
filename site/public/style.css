@@ -366,3 +366,57 @@ section.block.meet { background: var(--ink); color: var(--bg); border-bottom-col
 .meet-note { margin: 16px 0 0; font-size: 13px; color: color-mix(in srgb, var(--bg) 55%, transparent); }
 @media (max-width: 960px) { .meet-grid { grid-template-columns: 1fr; gap: 40px; } }
 @media (max-width: 760px) { .meet-promises { grid-template-columns: 1fr; } }
+
+/* ---------- blog ---------- */
+.ver-post { color: var(--ink-2); text-decoration: none; border-bottom: 1px solid var(--line); }
+.ver-post:hover { color: var(--ink); border-color: var(--ink-2); }
+.post-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; color: var(--muted); margin: 0 0 18px; }
+.post-kind { padding: 3px 7px; border-radius: 6px; font-size: 10px; color: var(--ink-2); background: var(--bg-2); }
+.post-kind.uscita { color: var(--ok); background: var(--ok-soft); }
+.post-kind.correzione { color: var(--warn); background: var(--warn-soft); }
+.phero h1.post-title { font-size: clamp(32px, 5vw, 60px); line-height: 1.05; max-width: 22ch; text-wrap: balance; }
+
+.posts { display: grid; gap: 16px; }
+.post-card { position: relative; padding: 26px 28px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius);
+  border-left: 4px solid var(--c, var(--accent)); }
+.post-card:hover { border-color: var(--ink-2); border-left-color: var(--c, var(--accent)); }
+.post-card .post-meta { margin-bottom: 12px; }
+.post-card h2 { font: 640 clamp(22px, 2.6vw, 30px)/1.15 var(--display); font-stretch: 100%; letter-spacing: -.02em; margin: 0 0 10px;
+  max-width: none; text-wrap: balance; }
+.post-card h2 a { text-decoration: none; }
+.post-card h2 a::after { content: ""; position: absolute; inset: 0; border-radius: var(--radius); }
+.post-card p { color: var(--ink-2); margin: 0 0 18px; max-width: 72ch; }
+.post-count { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; color: var(--muted); }
+.post-count span::before { content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 7px; background: currentColor; }
+.post-count .done { color: var(--ink-2); }
+.post-count .better { color: var(--ok); }
+.post-count .worse { color: var(--warn); }
+.post-count a { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; color: var(--ink); text-decoration: none; }
+.post-count a svg { width: 14px; height: 14px; }
+
+.balance { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-bottom: 72px; }
+.bal { padding: 22px 24px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); border-top: 3px solid var(--ink-2); min-width: 0; }
+.bal.better { border-top-color: var(--ok); }
+.bal.worse { border-top-color: var(--warn); }
+.bal h3 { margin: 0 0 14px; color: var(--ink-2); }
+.bal.better h3 { color: var(--ok); }
+.bal.worse h3 { color: var(--warn); }
+.bal ul { margin: 0; padding-left: 18px; display: grid; gap: 10px; color: var(--ink-2); }
+.bal p { margin: 0; color: var(--muted); }
+@media (max-width: 900px) { .balance { grid-template-columns: 1fr; } }
+
+.post-body { display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: 56px; align-items: start; }
+.prose { max-width: 68ch; color: var(--ink-2); font-size: 17px; line-height: 1.7; }
+.prose p { margin: 0 0 18px; }
+.prose h2 { font: 640 clamp(22px, 2.4vw, 28px)/1.2 var(--display); font-stretch: 100%; letter-spacing: -.02em; color: var(--ink);
+  margin: 36px 0 12px; max-width: none; }
+.prose ul { margin: 0 0 18px; padding-left: 22px; display: grid; gap: 8px; }
+.prose b { color: var(--ink); }
+.prose kbd, .bal kbd, .post-card kbd { font-family: var(--mono); font-size: .85em; padding: 1px 6px; border: 1px solid var(--line); border-radius: 5px; background: var(--bg-2); }
+.post-side { position: sticky; top: 84px; display: grid; gap: 12px; justify-items: start; padding: 24px; background: var(--surface);
+  border: 1px solid var(--line); border-radius: var(--radius); }
+.post-side b { font: 640 20px/1.1 var(--display); }
+.post-side p { margin: 0 0 6px; color: var(--ink-2); font-size: 14.5px; }
+.post-side .btn { width: 100%; justify-content: center; }
+@media (max-width: 900px) { .post-body { grid-template-columns: 1fr; gap: 36px; } .post-side { position: static; } }
+@media (max-width: 600px) { .post-card { padding: 22px 20px; } .post-count a { margin-left: 0; } }

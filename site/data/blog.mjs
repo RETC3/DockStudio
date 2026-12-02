@@ -1,0 +1,198 @@
+// Blog di DockStudio: https://getdockstudio.it/blog/ — un articolo per ogni pubblicazione, con quello che
+// abbiamo fatto, cosa è migliorato e cosa è peggiorato (o non va ancora), detto onestamente.
+//
+// Per ogni nuova versione aggiungi un articolo IN CIMA a `articoli`:
+//   slug       indirizzo dell'articolo: /blog/<slug>/ (minuscole, numeri e trattini)
+//   data       AAAA-MM-GG
+//   app        slug dell'app (screenlove, dockpdf, dockpost, dockspace...) oppure 'dockstudio' per il launcher
+//   versione   la versione uscita (facoltativa: per esempio un articolo su una correzione del sito)
+//   tipo       uscita · correzione · annuncio
+//   titolo, sommario (una o due frasi: la usano l'elenco, l'anteprima dei link e il feed RSS)
+//   fatto, meglio, peggio   elenchi brevi del bilancio; `peggio` può restare vuoto, ma solo se è vero
+//   testo      il racconto. Paragrafi separati da una riga vuota, "## " per un titoletto, "- " per un elenco.
+// Nei testi si possono usare **grassetto** e `tasti`.
+
+export const articoli = [
+  {
+    slug: 'dockstudio-0-2-0-aggiornamenti-subito',
+    data: '2026-12-02',
+    app: 'dockstudio',
+    versione: '0.2.0',
+    tipo: 'uscita',
+    titolo: 'DockStudio ti avvisa appena esce un aggiornamento',
+    sommario: "Il launcher cerca le nuove versioni all'avvio e poi ogni ora, e te lo dice con un avviso in basso a destra, come quello delle email.",
+    fatto: [
+      "Controllo degli aggiornamenti all'avvio, anche quando DockStudio parte con Windows nell'area di notifica.",
+      'Poi un controllo ogni ora, finché DockStudio resta aperto.',
+      "Un avviso in basso a destra, sopra l'orologio, con **Aggiorna** e **Dopo**.",
+    ],
+    meglio: [
+      "Prima DockStudio controllava al massimo una volta al giorno: una correzione poteva aspettare fino a 20 ore. Ora arriva entro un'ora.",
+      "L'avviso compare una volta sola per ogni versione e non ti toglie il primo piano mentre lavori.",
+    ],
+    peggio: [
+      "L'avviso è di DockStudio, non di Windows: non resta nel Centro notifiche. Se lo chiudi, l'aggiornamento resta nella finestra di DockStudio.",
+      'Chi ha la 0.1.0 riceve questa versione ancora con il vecchio ritmo, quindi entro un giorno.',
+    ],
+    testo: `Finora DockStudio cercava le nuove versioni delle app al massimo una volta ogni 20 ore, e lo faceva in silenzio: l'aggiornamento c'era, ma lo scoprivi solo aprendo la finestra.
+
+Con la 0.2.0 il controllo parte appena DockStudio si avvia, anche quando resta solo nell'area di notifica, e poi si ripete ogni ora. Quando trova una versione nuova mostra un piccolo avviso in basso a destra, come quello delle email in arrivo.
+
+## Cosa fa l'avviso
+
+- **Aggiorna** installa subito tutte le nuove versioni, una dopo l'altra.
+- **Dopo** lo chiude: l'aggiornamento resta nella finestra di DockStudio.
+- Un clic sull'avviso apre DockStudio.
+
+Si chiude da solo dopo qualche secondo e resta aperto se ci passi sopra con il mouse. Non compare se la finestra di DockStudio è già davanti a te, perché lì c'è già il pulsante **Aggiorna**.
+
+Le statistiche d'uso, se le hai scelte, partono ancora al massimo una volta al giorno: controllare più spesso gli aggiornamenti non vuol dire mandare più dati.`,
+  },
+  {
+    slug: 'screenlove-download-incompleto',
+    data: '2026-12-02',
+    app: 'screenlove',
+    tipo: 'correzione',
+    titolo: "L'aggiornamento di ScreenLove si fermava: cosa è successo",
+    sommario: 'Passando alla 0.7.0 qualcuno ha visto "Download incompleto". Il problema era sul nostro sito, non sul tuo computer: ora è corretto.',
+    fatto: [
+      'Trovata la causa: un vecchio processo automatico di pubblicazione, rimasto acceso, rimetteva sul sito un installer sbagliato subito dopo quello giusto.',
+      "Tolto quel processo e rimessi online i file giusti della 0.7.0, controllati uno per uno con l'impronta.",
+    ],
+    meglio: [
+      "Il controllo dell'impronta ha fatto il suo lavoro: ScreenLove ha rifiutato il file sbagliato e non ha installato niente di diverso da quello che abbiamo pubblicato.",
+      'Il problema non può più ripetersi alle prossime versioni.',
+    ],
+    peggio: [
+      "Per due giorni l'aggiornamento dalla 0.6.0 alla 0.7.0 non è andato a buon fine.",
+      'Era già successo con la 0.6.0 il 21 novembre: allora avevamo corretto i file ma non trovato la causa.',
+    ],
+    testo: `Se aggiornando ScreenLove hai visto **Download incompleto**, adesso basta premere **Riprova**: l'aggiornamento va a buon fine.
+
+## Cosa è successo
+
+Quando pubblichiamo una versione, l'installer viene caricato sul sito insieme alla sua impronta, una specie di codice che cambia se cambia anche un solo byte del file. Un vecchio processo automatico, che usavamo prima di spostare tutto su DockStudio, era rimasto acceso: a ogni nuova versione ripartiva da solo e rimetteva sul sito un installer compilato dal codice vecchio, sopra quello giusto.
+
+ScreenLove, prima di installare un aggiornamento, controlla dimensione e impronta del file scaricato. Le due cose non tornavano, quindi si è fermato e ha mostrato l'errore invece di installare il file sbagliato.
+
+## Cosa abbiamo fatto
+
+- Spento per sempre il vecchio processo.
+- Rimessi online i file giusti della 0.7.0 e svuotata la cache, così nessuno riceve più la copia sbagliata.
+- Riscaricati tutti i file dal sito e confrontate le impronte con quelle pubblicate.
+
+Ci dispiace per il fastidio. Se qualcosa non va ancora, scrivici a info@getdockstudio.it.`,
+  },
+  {
+    slug: 'dockpost-1-0-0',
+    data: '2026-12-02',
+    app: 'dockpost',
+    versione: '1.0.0',
+    tipo: 'uscita',
+    titolo: 'Esce DockPost 1.0: tutta la tua posta, sul tuo computer',
+    sommario: "Il programma di posta della suite: tutte le caselle in un'app sola, con la posta salvata sul computer e la ricerca che funziona anche senza internet.",
+    fatto: [
+      "Tutte le caselle in un'app: Microsoft 365, Outlook.com, Gmail, Yahoo, iCloud, Aruba, Libero e qualsiasi casella IMAP.",
+      'Tre riquadri come Outlook, scrittura con grassetto, colori, elenchi, immagini e firma.',
+      "Accesso Microsoft dal browser, senza dare la password a DockPost.",
+      'Ricerca veloce anche offline, con ricerche salvate come cartelle.',
+    ],
+    meglio: [
+      'La posta è salvata sul tuo computer e le password stanno nel Gestore credenziali di Windows.',
+      "Le immagini dal web si caricano solo se lo chiedi: i pixel che spiano l'apertura restano fuori.",
+    ],
+    peggio: [
+      'Per ora solo posta: calendario e contatti arriveranno più avanti.',
+      'Gmail chiede ancora una password per le app; l\'accesso con l\'account Google è in programma.',
+      "L'installer non ha ancora la firma digitale: al primo avvio Windows mostra \"App non riconosciuta\".",
+    ],
+    testo: `DockPost è la quarta app della suite ed è il programma di posta che volevamo: tutte le caselle in un posto solo, veloce, e con la posta che resta sul tuo computer invece che sul server di qualcun altro.
+
+## Come si usa
+
+Scegli il tipo di casella e DockPost trova da solo le impostazioni. Con Microsoft 365 e Outlook.com accedi dal browser, come sul sito di Microsoft, e DockPost non vede mai la tua password. La posta parte anche dove l'invio classico è spento, come in molte aziende.
+
+La finestra è divisa in tre: cartelle con i **Preferiti** di tutte le caselle, l'elenco dei messaggi raggruppato per data e la lettura accanto. Rispondi e scrivi nello stesso riquadro, con l'editor completo.
+
+## La ricerca
+
+DockPost cerca nel testo dei messaggi già salvati, quindi funziona anche senza connessione. Puoi scrivere \`da:\`, \`a:\`, \`oggetto:\`, \`ha:allegato\` o \`dopo:\` per restringere, e salvare una ricerca come cartella.
+
+DockPost è nuovo: se lo provi, raccontaci come va. Stiamo cercando beta tester per un programma di posta libero e open source.`,
+  },
+  {
+    slug: 'dockpdf-0-2-0-lettore',
+    data: '2026-12-01',
+    app: 'dockpdf',
+    versione: '0.2.0',
+    tipo: 'uscita',
+    titolo: 'DockPDF diventa un vero lettore di PDF',
+    sommario: 'Schede, commenti veri del PDF, modifica avanzata, moduli, firma e oscuramento: tutto quello che serve per leggere e lavorare sui PDF, sul tuo computer.',
+    fatto: [
+      'Lettore con le schede, ricerca, miniature, segnalibri, una o due pagine e stampa.',
+      'Commenti veri del PDF: note, evidenziatore, timbri, penna e forme, leggibili in tutti i lettori.',
+      'Modifica di testo e immagini già presenti, link, intestazione, filigrana, sfondo e ritaglio.',
+      'Moduli da preparare e compilare, firma digitale, oscuramento e pulizia delle informazioni nascoste.',
+    ],
+    meglio: [
+      "La 0.1.0 era una cassetta di strumenti: ora DockPDF si apre come un lettore, con la modifica attorno.",
+      "**Oscura** toglie davvero dal file il testo e i pezzi di immagine sotto la zona, non mette solo un riquadro nero sopra.",
+    ],
+    peggio: [
+      'La modifica del testo non funziona ancora sulle pagine ruotate.',
+      'In alcuni PDF il testo dentro elementi raggruppati non si toglie con Oscura: resta coperto, ma è ancora nel file.',
+      'Niente conversioni verso Word e gli altri formati: arriveranno con DockConvert.',
+    ],
+    testo: `Con la 0.2.0 abbiamo rifatto DockPDF da capo intorno a un'idea semplice: prima di tutto si legge, poi si lavora sul documento.
+
+## Leggere
+
+Più PDF aperti insieme nelle schede, la ricerca nel testo, le miniature, i segnalibri e gli allegati di lato. Una o due pagine, scorrimento continuo, modalità lettura e schermo intero.
+
+## Commentare e modificare
+
+I commenti sono quelli veri del formato PDF: chi apre il file con un altro programma li vede uguali. Nella modalità **Modifica** sposti e sostituisci il testo e le immagini che ci sono già, aggiungi link, numeri di pagina, filigrana e sfondo.
+
+## Moduli, firma e protezione
+
+**Rileva i campi** trova da solo le righe da riempire di un modulo stampato. Puoi firmare con la firma disegnata o con un ID digitale, anche creato da DockPDF. **Oscura** cerca anche e-mail, telefoni, codici fiscali e IBAN e li toglie tutti insieme.
+
+Le pagine ruotate e i PDF con il testo raggruppato hanno ancora dei limiti, li trovi qui sopra: ci stiamo lavorando.`,
+  },
+  {
+    slug: 'screenlove-0-7-0-trascrizione',
+    data: '2026-11-30',
+    app: 'screenlove',
+    versione: '0.7.0',
+    tipo: 'uscita',
+    titolo: 'ScreenLove trascrive le tue riunioni, senza mandare l\'audio a nessuno',
+    sommario: "Dal video registrato ScreenLove ricava il testo di quello che si dice, frase per frase con il minuto. Tutto sul tuo computer, anche senza internet.",
+    fatto: [
+      '**Trascrivi audio**: il parlato del video diventa testo, frase per frase con il minuto.',
+      "**Estrai audio**: salva solo l'audio di un video in MP3, M4A o WAV.",
+      'Tre modelli tra cui scegliere, lingua automatica o scelta da te.',
+    ],
+    meglio: [
+      "La trascrizione avviene sul computer: l'audio della riunione non va a nessun servizio esterno.",
+      'Dopo il primo download funziona anche senza internet, senza account e senza minuti contati.',
+    ],
+    peggio: [
+      'La prima trascrizione scarica il modello di riconoscimento: 190 MB con Small, fino a 570 MB con Large.',
+      'Sui computer meno potenti il modello più preciso è lento: per questo di base usiamo Small.',
+      "Nei primi due giorni l'aggiornamento dalla 0.6.0 si fermava con \"Download incompleto\". Lo spieghiamo in un articolo a parte.",
+    ],
+    testo: `Registrare una riunione con ScreenLove era già facile: \`Ctrl+Alt+R\`, e insieme allo schermo vengono registrate le voci degli altri e il tuo microfono. Con la 0.7.0 il video diventa anche testo.
+
+## Come funziona
+
+Clic destro sul video nella finestra delle catture, poi **Trascrivi audio**. ScreenLove estrae l'audio e lo passa a un modello di riconoscimento del parlato che gira sul tuo computer. Le frasi compaiono una dopo l'altra, ognuna con il minuto in cui è stata detta.
+
+Un clic su una frase la copia. **Copia tutto** e **Salva TXT** ti danno il testo intero, con o senza i tempi, per il verbale o per gli appunti.
+
+## Perché sul computer
+
+Le parole di una riunione sono spesso le più riservate di un'azienda. Gli strumenti che trascrivono online mandano l'audio su un server, spesso con un bot che entra nella chiamata. Qui no: l'audio non lascia il computer.
+
+Prima di registrare una riunione, avvisa chi partecipa.`,
+  },
+];
