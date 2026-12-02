@@ -1,4 +1,4 @@
-// Genera il sito DockStudio in site/dist: copia site/public e crea la home, /novita/, /<app>/ e /<app>/novita/
+// Genera il sito DockStudio in site/dist: copia site/public e crea la home, /novita/, /blog/, /<app>/ e /<app>/novita/
 // dai dati di site/data/apps.mjs (le novità di ScreenLove vengono da web/lib/novita.js).
 //   node site/build.mjs
 // Nessuna dipendenza: basta Node 22 o successivo.
@@ -7,6 +7,7 @@ import { cpSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } f
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { apps, launcher, suite } from './data/apps.mjs';
+import { articoli } from './data/blog.mjs';
 
 const ROOT = dirname(fileURLToPath(import.meta.url));
 const DIST = join(ROOT, 'dist');
@@ -74,6 +75,7 @@ function header(attiva) {
       ${voce('/#principi', 'Principi')}
       ${voce('/#aziende', 'Aziende')}
       ${voce('/novita/', 'Novità', 'novita')}
+      ${voce('/blog/', 'Blog', 'blog')}
     </nav>
     <div class="top-actions">
       <button class="icon-btn" id="theme" type="button" aria-label="Tema chiaro o scuro">
@@ -92,6 +94,7 @@ const FOOTER = `<footer>
       <a href="/dockstudio/">Scarica DockStudio</a>
       <a href="/screenlove/">ScreenLove</a>
       <a href="/novita/">Novità</a>
+      <a href="/blog/">Blog</a>
       <a href="/privacy">Privacy</a>
       <a href="mailto:info@getdockstudio.it">info@getdockstudio.it</a>
     </nav>
@@ -110,6 +113,7 @@ function pagina({ titolo, descrizione, percorso, attiva, corpo, immagine }) {
   <link rel="canonical" href="${SITE}${percorso}">
   ${social({ titolo, descrizione, percorso, immagine })}
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="alternate" type="application/rss+xml" title="Blog di DockStudio" href="/blog/feed.xml">
   <link rel="stylesheet" href="/style.css">
   <script>
     // Tema scelto dall'utente (chiaro/scuro), altrimenti quello del sistema.
@@ -151,12 +155,14 @@ function vociInArrivo(lista) {
       </ul>`;
 }
 
-function versione(v, { voci = v.voci, app } = {}) {
+function versione(v, { voci = v.voci, app, slug = app?.slug } = {}) {
+  const post = slug && articoloDi(slug, v.versione);
   return `<article class="ver" id="v${esc(v.versione)}">
           <div class="ver-head">
             ${app ? `<a class="ver-app" href="/${app.slug}/novita/">${icona(app, 'app-icon sm')}${esc(app.nome)}</a>` : ''}
             <span class="ver-num mono">Versione ${esc(v.versione)}</span>
             <time class="mono" datetime="${esc(v.data)}">${data(v.data)}</time>
+            ${post ? `<a class="ver-post mono" href="/blog/${post.slug}/">Il racconto nel blog →</a>` : ''}
           </div>
           <h3>${testo(v.titolo)}</h3>
           <ul class="changes">${voci.map(([tipo, t]) => `
@@ -458,7 +464,7 @@ ${versioni.length ? `
       <div class="kicker mono"><b>${inArrivo.length ? '02' : '01'}</b> Versioni</div>
       <h2>Cosa è cambiato.</h2>
       <div class="timeline">${versioni.map((v) => `
-        ${versione(v)}`).join('')}
+        ${versione(v, { slug: a.slug })}`).join('')}
       </div>
     </div>
   </section>` : ''}`;
@@ -533,6 +539,156 @@ ${uscite.length ? `
   });
 }
 
+// ---------- /blog/ ----------
+const TIPI_ARTICOLO = { uscita: 'Nuova versione', correzione: 'Correzione', annuncio: 'Annuncio' };
+const appArticolo = (art) => (art.app === launcher.slug ? launcher : apps.find((a) => a.slug === art.app));
+function articoloDi(slug, versione) {
+  return articoli.find((art) => art.app === slug && art.versione === versione);
+}
+
+// Il racconto: paragrafi separati da una riga vuota, "## " titoletto, "- " elenco.
+function racconto(t) {
+  return t.trim().split(/\n\s*\n/).map((blocco) => {
+    const righe = blocco.split('\n').map((r) => r.trim());
+    if (righe[0].startsWith('## ')) return `<h2>${testo(righe[0].slice(3))}</h2>`;
+    if (righe.every((r) => r.startsWith('- '))) return `<ul>${righe.map((r) => `<li>${testo(r.slice(2))}</li>`).join('')}</ul>`;
+    return `<p>${testo(righe.join(' '))}</p>`;
+  }).join('\n          ');
+}
+
+const metaArticolo = (art, a) => `<div class="post-meta">
+        <a class="ver-app" href="/${a.slug}/">${icona(a, 'app-icon sm')}${esc(a.nome)}</a>
+        ${art.versione ? `<span class="ver-num mono">Versione ${esc(art.versione)}</span>` : ''}
+        <span class="post-kind mono ${esc(art.tipo)}">${esc(TIPI_ARTICOLO[art.tipo] ?? art.tipo)}</span>
+        <time class="mono" datetime="${esc(art.data)}">${data(art.data)}</time>
+      </div>`;
+
+function bilancio(art) {
+  const colonna = (cls, titolo, voci, vuoto) => `
+        <div class="bal ${cls}">
+          <h3 class="mono">${titolo}</h3>
+          ${voci.length ? `<ul>${voci.map((v) => `<li>${testo(v)}</li>`).join('')}</ul>` : `<p>${vuoto}</p>`}
+        </div>`;
+  return `<div class="balance">${colonna('done', 'Cosa abbiamo fatto', art.fatto ?? [], '')}${colonna('better', 'Cosa è migliorato', art.meglio ?? [], 'Niente da segnalare.')}${colonna('worse', 'Cosa è peggiorato o non va ancora', art.peggio ?? [], 'Niente che sappiamo. Se trovi qualcosa, scrivici.')}
+      </div>`;
+}
+
+function paginaBlog() {
+  const corpo = `
+  <section class="phero">
+    <div class="wrap">
+      ${briciole(['/', 'DockStudio'], [null, 'Blog'])}
+      <h1>Com'è andata, versione per versione.</h1>
+      <p class="lead">Un articolo per ogni pubblicazione: cosa abbiamo fatto, cosa è migliorato e cosa è peggiorato o non funziona
+        ancora. Detto come sta, anche quando qualcosa va storto.</p>
+      <div class="cta left">
+        <a class="btn btn-ghost" href="/blog/feed.xml">Feed RSS</a>
+        <a class="btn btn-ghost" href="/novita/">Tutte le novità</a>
+      </div>
+    </div>
+  </section>
+
+  <section class="block">
+    <div class="wrap">
+      <div class="posts">${articoli.map((art) => {
+        const a = appArticolo(art);
+        return `
+        <article class="post-card" style="--c:${a.colore}">
+          ${metaArticolo(art, a)}
+          <h2><a href="/blog/${art.slug}/">${testo(art.titolo)}</a></h2>
+          <p>${testo(art.sommario)}</p>
+          <div class="post-count mono">
+            <span class="done">${(art.fatto ?? []).length} fatte</span>
+            <span class="better">${(art.meglio ?? []).length} migliorate</span>
+            <span class="worse">${(art.peggio ?? []).length} da sapere</span>
+            <a href="/blog/${art.slug}/">Leggi <svg><use href="#i-arrow"/></svg></a>
+          </div>
+        </article>`;
+      }).join('')}
+      </div>
+    </div>
+  </section>`;
+
+  return pagina({
+    titolo: 'Blog · DockStudio',
+    descrizione: 'Il blog di DockStudio: per ogni pubblicazione cosa abbiamo fatto, cosa è migliorato e cosa è peggiorato.',
+    percorso: '/blog/',
+    attiva: 'blog',
+    corpo,
+  });
+}
+
+function paginaArticolo(art, i) {
+  const a = appArticolo(art);
+  const dopo = articoli[i - 1], prima = articoli[i + 1];
+  const scarica = a.scaricabile || a === launcher ? `/${a.slug}/#scarica` : a.scarica;
+  const corpo = `
+  <section class="phero" style="--c:${a.colore}">
+    <div class="wrap">
+      ${briciole(['/', 'DockStudio'], ['/blog/', 'Blog'], [null, a.nome + (art.versione ? ' ' + art.versione : '')])}
+      ${metaArticolo(art, a)}
+      <h1 class="post-title">${testo(art.titolo)}</h1>
+      <p class="lead">${testo(art.sommario)}</p>
+    </div>
+  </section>
+
+  <section class="block post">
+    <div class="wrap">
+      <div class="kicker mono"><b>01</b> Il bilancio</div>
+      ${bilancio(art)}
+      <div class="kicker mono"><b>02</b> Il racconto</div>
+      <div class="post-body">
+        <div class="prose">
+          ${racconto(art.testo)}
+        </div>
+        <aside class="post-side">
+          ${icona(a, 'app-icon xl')}
+          <b>${esc(a.nome)}</b>
+          <p>${testo(a.breve ?? a.lead ?? '')}</p>
+          ${scarica ? `<a class="btn btn-primary" href="${scarica}"><svg><use href="#i-download"/></svg>Scarica ${esc(a.nome)}</a>` : ''}
+          ${conNovita(a) ? `<a class="btn btn-ghost" href="/${a.slug}/novita/">Tutte le novità</a>` : `<a class="btn btn-ghost" href="/${a.slug}/">Pagina di ${esc(a.nome)}</a>`}
+        </aside>
+      </div>
+    </div>
+  </section>
+
+  <nav class="wrap pager" aria-label="Altri articoli">
+    ${prima ? `<a href="/blog/${prima.slug}/"><span class="mono">← Articolo precedente</span><b>${testo(prima.titolo)}</b></a>` : '<span></span>'}
+    ${dopo ? `<a href="/blog/${dopo.slug}/"><span class="mono">Articolo successivo →</span><b>${testo(dopo.titolo)}</b></a>` : '<span></span>'}
+  </nav>`;
+
+  return pagina({
+    titolo: `${piano(art.titolo)} · Blog di DockStudio`,
+    descrizione: piano(art.sommario),
+    percorso: `/blog/${art.slug}/`,
+    attiva: 'blog',
+    immagine: a.copertina,
+    corpo,
+  });
+}
+
+function feedBlog() {
+  const rfc = (iso) => new Date(iso + 'T09:00:00Z').toUTCString();
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">
+<channel>
+  <title>Blog di DockStudio</title>
+  <link>${SITE}/blog/</link>
+  <atom:link href="${SITE}/blog/feed.xml" rel="self" type="application/rss+xml"/>
+  <description>Per ogni pubblicazione delle app DockStudio: cosa abbiamo fatto, cosa è migliorato e cosa è peggiorato.</description>
+  <language>it</language>
+${articoli.map((art) => `  <item>
+    <title>${esc(piano(art.titolo))}</title>
+    <link>${SITE}/blog/${art.slug}/</link>
+    <guid>${SITE}/blog/${art.slug}/</guid>
+    <pubDate>${rfc(art.data)}</pubDate>
+    <description>${esc(piano(art.sommario))}</description>
+  </item>`).join('\n')}
+</channel>
+</rss>
+`;
+}
+
 // ---------- scrittura ----------
 function scrivi(percorso, html) {
   const file = join(DIST, percorso, percorso.endsWith('.html') || percorso.endsWith('.xml') || percorso.endsWith('.txt') ? '' : 'index.html');
@@ -563,6 +719,20 @@ apps.forEach((a, i) => {
     pagine.push(`/${a.slug}/novita/`);
   }
 });
+// Blog: elenco, un articolo per pubblicazione e feed RSS.
+const slugArticoli = new Set();
+articoli.forEach((art, i) => {
+  if (!/^[a-z0-9-]+$/.test(art.slug) || slugArticoli.has(art.slug)) throw new Error(`blog: slug non valido o ripetuto "${art.slug}"`);
+  slugArticoli.add(art.slug);
+  if (!appArticolo(art)) throw new Error(`blog ${art.slug}: app sconosciuta "${art.app}"`);
+  if (!TIPI_ARTICOLO[art.tipo]) throw new Error(`blog ${art.slug}: tipo sconosciuto "${art.tipo}"`);
+  if (i > 0 && art.data > articoli[i - 1].data) throw new Error(`blog ${art.slug}: gli articoli vanno dal più recente`);
+  scrivi(`blog/${art.slug}`, paginaArticolo(art, i));
+  pagine.push(`/blog/${art.slug}/`);
+});
+scrivi('blog', paginaBlog());
+scrivi('blog/feed.xml', feedBlog());
+pagine.push('/blog/');
 pagine.push('/privacy');
 
 scrivi('sitemap.xml', `<?xml version="1.0" encoding="UTF-8"?>
