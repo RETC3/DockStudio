@@ -315,6 +315,11 @@ namespace DockPost.Views
             Selected(x => x.OfType<ListBoxItem>().Class(":selected").Class(":focus"), soft);
             Selected(x => x.OfType<ListBoxItem>().Class(":selected").Class(":pointerover"), softHover);
             Selected(x => x.OfType<ListBoxItem>().Class(":selected").Class(":pressed"), softHover);
+            // pulsanti piatti spenti: solo il testo più chiaro, senza il fondo grigio
+            Styles.Add(new Style(x => x.OfType<Button>().Class("flat").Class(":disabled").Template().OfType<Avalonia.Controls.Presenters.ContentPresenter>().Name("PART_ContentPresenter"))
+            {
+                Setters = { new Setter(Avalonia.Controls.Presenters.ContentPresenter.BackgroundProperty, Brushes.Transparent) },
+            });
             Styles.Add(new Style(x => x.OfType<Button>().Class("tab"))
             {
                 Setters =
@@ -477,6 +482,7 @@ namespace DockPost.Views
         internal IDataTemplate? MessageTemplate => _messages.ItemTemplate;
         internal string StatusText => _status.Text ?? "";
         internal InlineComposer? ComposerForChecks => _composer;
+        internal MessageRow? SelectedForChecks => _selected;
         internal void ShowTabForChecks(string tab) => ShowTab(tab);
         internal void ClickCurrentFolderForChecks() { if (_source != null) OpenSource(_source); }
         internal string SearchText => _search.Text ?? "";

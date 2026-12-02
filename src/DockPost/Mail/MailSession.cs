@@ -15,7 +15,7 @@ namespace DockPost.Mail
     /// la sincronizzazione e le azioni sui messaggi. In modalità prova (<see cref="Offline"/>) lavora solo
     /// sull'archivio locale, senza server.
     /// </summary>
-    public sealed class MailSession : IAsyncDisposable
+    public sealed partial class MailSession : IAsyncDisposable
     {
         private readonly ConcurrentDictionary<string, MailClient> _clients = new();
         private int _syncing;
@@ -108,6 +108,8 @@ namespace DockPost.Mail
                     {
                         int added = await Task.Run(() => Client(account).SyncAsync(new DirectProgress(p => Progress?.Invoke(p)), cancel), cancel);
                         Changed?.Invoke();
+                        // conversazioni ignorate, mittenti bloccati e regole sulla posta appena arrivata
+                        if (await ProcessNewMailAsync(account) > 0) Changed?.Invoke();
                     }
                     catch (OperationCanceledException) { }
                     catch (Exception ex)
@@ -193,8 +195,10 @@ namespace DockPost.Mail
             {
                 var account = AccountOfFolder(row.FolderId);
                 var trash = account == null ? null : Store.Folders(account.Id).FirstOrDefault(f => f.Kind == FolderKind.Trash);
-                Store.RemoveUids(row.FolderId, new[] { row.Uid });
                 gone = permanent || trash == null || trash.Id == row.FolderId;
+                // senza server (casella di prova): nel Cestino dell'archivio, come farebbe il server
+                if (gone) Store.RemoveUids(row.FolderId, new[] { row.Uid });
+                else Store.MoveLocal(row.FolderId, row.Uid, trash!.Id);
             }
             else gone = await client.DeleteAsync(row, CancellationToken.None, permanent);
             Changed?.Invoke();
@@ -229,7 +233,7 @@ namespace DockPost.Mail
         public async Task MoveAsync(MessageRow row, long targetFolder)
         {
             var client = ClientFor(row.FolderId);
-            if (client == null) Store.RemoveUids(row.FolderId, new[] { row.Uid });
+            if (client == null) Store.MoveLocal(row.FolderId, row.Uid, targetFolder);
             else await client.MoveAsync(row, targetFolder, CancellationToken.None);
             Changed?.Invoke();
         }

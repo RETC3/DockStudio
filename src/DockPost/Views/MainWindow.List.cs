@@ -35,6 +35,8 @@ namespace DockPost.Views
             _messages.Background = Brushes.Transparent;
             _messages.SelectionChanged += (_, _) =>
             {
+                // mentre l'elenco si ricarica la scelta la rimette LoadMessages: niente riapertura (che segnerebbe letto)
+                if (_reloadingList) return;
                 if (_messages.SelectedItem is GroupEntry g)
                 {
                     // un clic sull'intestazione apre o chiude il gruppo
@@ -183,7 +185,9 @@ namespace DockPost.Views
             else entries.AddRange(rows.Select(r => new MessageEntry(r)));
 
             var keep = keepSelection ? _selected?.Id : null;
-            _messages.ItemsSource = entries;
+            _reloadingList = true;
+            try { _messages.ItemsSource = entries; }
+            finally { _reloadingList = false; }
             _listEmpty.Text = searching || _filter != ListFilter.All ? T("list.noResults") : T("list.empty");
             _listEmpty.IsVisible = rows.Count == 0;
             int unread = rows.Count(r => !r.Seen);
@@ -192,7 +196,9 @@ namespace DockPost.Views
             if (keep != null && entries.OfType<MessageEntry>().FirstOrDefault(e => e.Row.Id == keep) is { } again)
             {
                 _selected = again.Row;
-                _messages.SelectedItem = again;
+                _reloadingList = true;
+                try { _messages.SelectedItem = again; }
+                finally { _reloadingList = false; }
             }
             else if (!keepSelection || _selected != null)
             {
@@ -315,15 +321,42 @@ namespace DockPost.Views
             var marks = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4, HorizontalAlignment = HorizontalAlignment.Right };
             if (row.HasAttachments) marks.Children.Add(Icons.Glyph(Icons.Attach, 11));
             if (row.Answered) marks.Children.Add(Icons.Glyph(Icons.Reply, 11));
-            if (row.Flagged) marks.Children.Add(Icons.Glyph(Icons.Flag, 11, new SolidColorBrush(Color.Parse("#D9480F"))));
+            if (row.Completed && !row.Flagged) marks.Children.Add(Icons.Glyph(Icons.CheckMark, 11, new SolidColorBrush(Color.Parse("#107C10"))));
+            else if (row.Flagged)
+            {
+                var flag = Icons.Glyph(Icons.Flag, 11, new SolidColorBrush(Color.Parse("#D9480F")));
+                if (row.Due is { } due) ToolTip.SetTip(flag, F("list.due", FormatDay(due.DateTime)));
+                marks.Children.Add(flag);
+            }
             Grid.SetColumn(marks, 3);
             Grid.SetRow(marks, 1);
             grid.Children.Add(marks);
             var preview = new UiTextBlock { Text = row.Preview, Classes = { "muted" }, FontSize = 12, TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(0, 1, 0, 0) };
             Grid.SetColumn(preview, 2);
-            Grid.SetColumnSpan(preview, 2);
+            Grid.SetColumnSpan(preview, row.Tags.Length > 0 ? 1 : 2);
             Grid.SetRow(preview, 2);
             grid.Children.Add(preview);
+            if (row.Tags.Length > 0)
+            {
+                // categorie: etichette colorate (la prima col nome, le altre solo col colore)
+                var tags = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 3, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center };
+                for (int i = 0; i < row.Tags.Length; i++)
+                {
+                    var color = CategoryColor(row.Tags[i]);
+                    Control chip = i == 0
+                        ? new Border
+                        {
+                            Background = Swatch(color).Background, CornerRadius = new CornerRadius(3), Padding = new Thickness(5, 0), MaxWidth = 110,
+                            Child = new UiTextBlock { Text = row.Tags[i], FontSize = 10, Foreground = Brushes.White, TextTrimming = TextTrimming.CharacterEllipsis },
+                        }
+                        : Swatch(color, 10);
+                    ToolTip.SetTip(chip, row.Tags[i]);
+                    tags.Children.Add(chip);
+                }
+                Grid.SetColumn(tags, 3);
+                Grid.SetRow(tags, 2);
+                grid.Children.Add(tags);
+            }
             return grid;
         }
 
@@ -362,7 +395,17 @@ namespace DockPost.Views
             Add("action.forward", () => Compose(_selected, DraftKind.Forward));
             menu.Items.Add(new Separator());
             Add("action.toggleRead", async () => { if (_selected is { } r) await _mail.SetFlagsAsync(r, !r.Seen, null); });
-            Add("action.flag", async () => { if (_selected is { } r) await _mail.SetFlagsAsync(r, null, !r.Flagged); });
+            var categorize = new MenuItem { Header = T("home.categorize"), Icon = Icons.Glyph(Icons.Category, 13) };
+            categorize.Items.Add(new MenuItem()); // il sottomenu si riempie all'apertura
+            categorize.SubmenuOpened += (_, _) => FillSubmenu(categorize, FillCategoryMenu);
+            menu.Items.Add(categorize);
+            var followUp = new MenuItem { Header = T("home.followUp"), Icon = Icons.Glyph(Icons.Flag, 13) };
+            followUp.Items.Add(new MenuItem());
+            followUp.SubmenuOpened += (_, _) => FillSubmenu(followUp, FillFollowUpMenu);
+            menu.Items.Add(followUp);
+            Add("home.ignore", async () => await IgnoreSelected());
+            Add("home.blockSender", async () => await BlockSelectedSender());
+            Add("home.forwardAttachment", async () => { if (_selected is { } r) await ForwardAsAttachment(r); });
             Add("action.openWindow", () => { if (_selected is { } r) OpenInWindow(r); });
             menu.Items.Add(new Separator());
             Add("action.archive", async () => await MoveSelectedTo(FolderKind.Archive));
@@ -371,6 +414,8 @@ namespace DockPost.Views
             menu.Opening += (_, e) => { if (_selected == null) e.Cancel = true; };
             return menu;
         }
+
+        private bool _reloadingList;
 
         private void FillMoveMenu(MenuFlyout flyout)
         {

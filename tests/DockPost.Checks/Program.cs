@@ -39,6 +39,7 @@ namespace DockPost.Checks
             Section("Risposte e inoltri", CheckCompose);
             Section("Archivio locale", CheckStore);
             Section("Ricerca", CheckSearch);
+            Section("Organizzare la posta", CheckOrganize);
             Section("Tipi di cartella", CheckFolderKinds);
             Section("Editor di testo ricco", CheckEditorDocument);
             Section("Gruppi per data e avatar", CheckGroups);
@@ -299,6 +300,138 @@ namespace DockPost.Checks
                 Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
                 try { Directory.Delete(folder, true); } catch { }
             }
+        }
+
+        private static void CheckOrganize()
+        {
+            // regole: testo senza maiuscole e accenti, "uno qualsiasi" con il punto e virgola, eccezioni, account
+            MessageRow Row(long id, string subject, string from = "anna@example.com", string? messageId = null, string? inReplyTo = null, string preview = "", int hours = 0, bool attach = false) =>
+                new(id, 1, (uint)id, messageId, subject, "Anna", from, "io@example.com", "", new DateTimeOffset(2026, 12, 1, 9, 0, 0, TimeSpan.Zero).AddHours(hours),
+                    false, false, false, attach, preview, true, 0, inReplyTo);
+            var invoice = Row(1, "FATTURÀ di novembre", "amministrazione@fornitore.it");
+            var rule = new MailRule
+            {
+                Conditions = { new RuleCondition { Field = RuleField.Subject, Value = "preventivo; fattura" } },
+                Exceptions = { new RuleCondition { Field = RuleField.From, Value = "@spam.example" } },
+                Actions = { new MailAction { Kind = MailActionKind.MarkRead } },
+            };
+            Check(rule.Matches(invoice, "a"), "regola: \"fattura\" trova \"FATTURÀ\" (uno dei testi separati da ;)");
+            Check(!rule.Matches(invoice with { FromAddress = "x@spam.example" }, "a"), "regola: l'eccezione la ferma");
+            Check(!rule.Matches(Row(2, "Ciao"), "a"), "regola: oggetto diverso, non vale");
+            rule.AccountId = "b";
+            Check(!rule.Matches(invoice, "a") && rule.Matches(invoice, "b"), "regola: solo per l'account scelto");
+            var any = new MailRule
+            {
+                MatchAll = false,
+                Conditions = { new RuleCondition { Field = RuleField.From, Value = "marco" }, new RuleCondition { Field = RuleField.HasAttachment } },
+                Actions = { new MailAction { Kind = MailActionKind.Archive } },
+            };
+            Check(any.Matches(Row(3, "x", attach: true), "a") && !any.Matches(Row(4, "x"), "a"), "regola: \"una delle condizioni\"");
+            Check(!new MailRule { Conditions = { new RuleCondition { Field = RuleField.Subject, Value = "x" } }, Enabled = false, Actions = { new MailAction() } }.Matches(Row(5, "x"), "a"),
+                "regola spenta: non vale");
+
+            // conversazioni
+            Check(Conversations.Topic("RE: R: I: Fwd:  Bozza   del Contratto") == "bozza del contratto", "argomento senza Re:/I:/Fwd: e spazi doppi");
+            var a = Row(10, "Bozza", messageId: "<a@x>", hours: 0);
+            var b = Row(11, "Re: Bozza", messageId: "<b@x>", inReplyTo: "<a@x>", hours: 1);
+            var c = Row(12, "Re: Bozza", messageId: "<c@x>", inReplyTo: "<b@x>", hours: 2);
+            var d = Row(13, "R: bozza", messageId: "<d@x>", hours: 3);
+            var other = Row(14, "Bozza", messageId: "<z@x>", hours: 4);
+            var members = Conversations.Members(c, new[] { a, b, c, d, other });
+            Check(members.Select(m => m.Id).SequenceEqual(new long[] { 10, 11, 12, 13 }),
+                $"conversazione: catena di risposte e risposta senza collegamento con lo stesso argomento ({string.Join(",", members.Select(m => m.Id))})");
+            Check(Conversations.IsContained("Ci vediamo giovedì alle 15 in sala grande.", "Va bene!\n\n> Ci vediamo giovedì\n> alle 15 in sala grande."),
+                "Pulisci: testo citato in una risposta (anche spezzato e con >)");
+            Check(!Conversations.IsContained("Ok", "Ok, grazie"), "Pulisci: testi troppo corti non contano");
+
+            // scadenze di Completa
+            var wed = new DateTime(2026, 12, 2);
+            Check(MailSession.DueDate(FollowUp.Today, wed)!.Value.Date == wed
+                  && MailSession.DueDate(FollowUp.Tomorrow, wed)!.Value.Date == wed.AddDays(1)
+                  && MailSession.DueDate(FollowUp.ThisWeek, wed)!.Value.DayOfWeek == DayOfWeek.Friday
+                  && MailSession.DueDate(FollowUp.NextWeek, wed)!.Value.Date == new DateTime(2026, 12, 7)
+                  && MailSession.DueDate(FollowUp.NoDate, wed) == null, "Completa: oggi, domani, venerdì, lunedì dopo, senza data");
+            Check(MailSession.DueDate(FollowUp.NextWeek, new DateTime(2026, 12, 7))!.Value.Date == new DateTime(2026, 12, 14), "Completa: di lunedì, settimana prossima è il lunedì dopo");
+            Check(MailSession.IsBlocked("Promo@Negozio.IT", new[] { "@negozio.it" }) && MailSession.IsBlocked("x@a.it", new[] { "x@a.it" })
+                  && !MailSession.IsBlocked("x@b.it", new[] { "@a.it", "y@b.it" }), "mittenti bloccati: indirizzo o dominio");
+
+            // archivio: categorie, scadenze, conversazioni ignorate, stato
+            var folder = TempFolder("organize");
+            try
+            {
+                var session = new MailSession(folder, new MemorySecretStore(), null, offline: true);
+                var account = SampleMailbox.Fill(session.Store);
+                session.Accounts.Add(account);
+                var store = session.Store;
+                var inbox = store.Folders(account.Id).First(f => f.Kind == FolderKind.Inbox);
+                var rows = store.Messages(inbox.Id);
+                var marco = rows.First(r => r.MessageId == "<7@example.com>");
+                Check(marco.Tags.SequenceEqual(new[] { "Categoria rossa" }), "categoria di prova sul messaggio");
+                Check(rows.First(r => r.MessageId == "<3@example.com>").Tags.Length == 2, "due categorie sullo stesso messaggio");
+                Check(rows.First(r => r.MessageId == "<6@example.com>").Due != null, "scadenza di prova");
+                session.SetCategory(marco, "Categoria verde", true);
+                store.RenameCategory("Categoria rossa", "Urgente");
+                marco = store.Message(marco.Id)!;
+                Check(marco.Tags.SequenceEqual(new[] { "Categoria verde", "Urgente" }), $"categoria rinominata su tutti i messaggi ({string.Join(",", marco.Tags)})");
+                store.RenameCategory("Urgente", null);
+                session.ClearCategories(marco);
+                Check(store.Message(marco.Id)!.Tags.Length == 0, "categorie tolte");
+                session.SetFollowUpAsync(marco, FollowUp.Tomorrow, new DateTimeOffset(2026, 12, 2, 10, 0, 0, TimeSpan.Zero)).Wait();
+                marco = store.Message(marco.Id)!;
+                Check(marco.Flagged && marco.Due?.Date == new DateTime(2026, 12, 3) && !marco.Completed, "Completa › Domani: contrassegnato con la scadenza");
+                session.SetFollowUpAsync(marco, FollowUp.Complete).Wait();
+                marco = store.Message(marco.Id)!;
+                Check(!marco.Flagged && marco.Completed, "Segna come completato");
+                session.SetFollowUpAsync(marco, FollowUp.Clear).Wait();
+                marco = store.Message(marco.Id)!;
+                Check(!marco.Flagged && !marco.Completed && marco.Due == null, "Cancella contrassegno");
+
+                // posta nuova: il primo giro segna solo il punto di partenza
+                Check(session.ProcessNewMailAsync(account).Result == 0, "primo giro: nessuna regola sulla posta che c'era già");
+                session.Rules = () => new[]
+                {
+                    new MailRule
+                    {
+                        Name = "Fatture",
+                        Conditions = { new RuleCondition { Field = RuleField.Subject, Value = "fattura" } },
+                        Actions = { new MailAction { Kind = MailActionKind.Category, Category = "Amministrazione" }, new MailAction { Kind = MailActionKind.MarkRead } },
+                    },
+                };
+                session.BlockedSenders = () => new[] { "@spam.example" };
+                store.Ignore(account.Id, "foto della gita", new[] { "<4@example.com>" });
+                var now = DateTimeOffset.Now;
+                store.AddMessages(inbox.Id, new[]
+                {
+                    new MessageHeader(101, "<n1@example.com>", null, "Fattura 12/2026", "Fornitore", "conti@fornitore.it", "io@example.com", "", now, false, false, false, 100, false, "In allegato la fattura."),
+                    new MessageHeader(102, "<n2@example.com>", null, "Offerta imperdibile", "Promo", "promo@spam.example", "io@example.com", "", now, false, false, false, 100, false, "Solo oggi!"),
+                    new MessageHeader(103, "<n3@example.com>", "<4@example.com>", "Re: Foto della gita", "Luca", "luca@example.com", "io@example.com", "", now, false, false, false, 100, false, "Bellissime!"),
+                    new MessageHeader(104, "<n4@example.com>", null, "Vecchio messaggio", "Luca", "luca@example.com", "io@example.com", "", now.AddDays(-40), false, false, false, 100, false, "Fattura vecchia ricaricata."),
+                });
+                int handled = session.ProcessNewMailAsync(account).Result;
+                rows = store.Messages(inbox.Id);
+                var invoiceRow = rows.FirstOrDefault(r => r.Uid == 101);
+                Check(invoiceRow is { Seen: true } && invoiceRow.Tags.Contains("Amministrazione"), "regola: categoria e letto sulla fattura nuova");
+                Check(rows.All(r => r.Uid != 102), "mittente bloccato: fuori da Posta in arrivo");
+                Check(rows.All(r => r.Uid != 103), "risposta a una conversazione ignorata: nel Cestino");
+                Check(rows.Any(r => r.Uid == 104 && !r.Seen), "posta vecchia ricaricata: le regole non la toccano");
+                Check(handled == 3, $"tre messaggi trattati ({handled})");
+                Check(store.IgnoredKeys(account.Id).Contains("<n3@example.com>"), "la risposta entra fra le chiavi ignorate");
+                Check(session.ProcessNewMailAsync(account).Result == 0, "secondo giro: niente di nuovo");
+
+                // Ignora: tutta la conversazione (anche il messaggio inviato) nel Cestino, e di nuovo per smettere
+                var dinner = store.Messages(inbox.Id).First(r => r.MessageId == "<1@example.com>");
+                var sentFolder = store.Folders(account.Id).First(f => f.Kind == FolderKind.Sent);
+                Check(session.ConversationOf(dinner, account.Id).Count == 2, "conversazione con la risposta inviata");
+                Check(session.IgnoreConversationAsync(dinner).Result && store.Messages(inbox.Id).All(r => r.Id != dinner.Id) && store.Messages(sentFolder.Id).Count == 0,
+                    "Ignora: conversazione nel Cestino");
+                Check(!session.IgnoreConversationAsync(dinner).Result && !session.IsIgnored(dinner), "Ignora di nuovo: non più ignorata");
+
+                // azione rapida "Fatto": letto, completato, archiviato
+                var anna = store.Messages(inbox.Id).First(r => r.MessageId == "<6@example.com>");
+                session.ApplyActionsAsync(anna, MainWindow.DefaultQuickSteps()[0].Actions).Wait();
+                Check(store.Messages(inbox.Id).All(r => r.Id != anna.Id), "azione rapida Fatto: archiviato");
+            }
+            finally { try { Directory.Delete(folder, true); } catch { } }
         }
 
         private static void CheckSearch()
@@ -602,6 +735,9 @@ namespace DockPost.Checks
                     Languages.Set(language);
                     DockTheme.SetAppearance(Application.Current!, dark ? Appearance.Dark : Appearance.Light);
                     var suffix = $"{language}-{(dark ? "scuro" : "chiaro")}";
+                    // categorie e azioni rapide iniziali nella lingua di questo giro
+                    App.Settings.Categories = null;
+                    App.Settings.QuickSteps = null;
 
                     // senza account: benvenuto
                     var emptyFolder = TempFolder("empty");
@@ -621,6 +757,16 @@ namespace DockPost.Checks
                     window.SelectMessage(0);
                     Pump(40);
                     Save(window, "posta-" + suffix);
+                    if (language == "it" && !dark)
+                    {
+                        // clic simulati sul nastro, in una casella di prova a parte (sposta ed elimina messaggi)
+                        var probeSession = App.CreateSession(new StartOptions(true, Automatic: false));
+                        var probe = new MainWindow(probeSession, new StartOptions(true, Automatic: false)) { Width = 1280, Height = 800 };
+                        probe.Show();
+                        Pump(40);
+                        RibbonProbe.Run(probe, probeSession, Check, () => Pump(20));
+                        probe.Close();
+                    }
 
                     foreach (var page in new[] { "info", "open", "options", "about" })
                     {
@@ -675,6 +821,34 @@ namespace DockPost.Checks
                     Check(compose.Composer.Draft.QuotedText?.Contains("> Testo del messaggio.") == true, "risposta con l'originale citato");
                     Save(compose, "risposta-" + suffix);
                     compose.Close();
+
+                    // organizzare la posta: categorie, regola, azioni rapide, mittenti bloccati
+                    var categories = MainWindow.DefaultCategories();
+                    var catWindow = new CategoriesWindow(categories, session);
+                    catWindow.Show();
+                    Pump();
+                    Save(catWindow, "categorie-" + suffix);
+                    catWindow.Close();
+                    var rule = new MailRule { Name = "Fornitore" };
+                    rule.Conditions.Add(new RuleCondition { Field = RuleField.From, Value = "fornitore.it" });
+                    rule.Conditions.Add(new RuleCondition { Field = RuleField.Subject, Value = "fattura; preventivo" });
+                    rule.Actions.Add(new MailAction { Kind = MailActionKind.Category, Category = categories[0].Name });
+                    rule.Actions.Add(new MailAction { Kind = MailActionKind.MoveTo, AccountId = session.Accounts.Items[0].Id, FolderPath = "Lavoro/Clienti" });
+                    var ruleWindow = new RuleEditorWindow(rule, session, categories, isNew: true);
+                    ruleWindow.Show();
+                    Pump();
+                    Save(ruleWindow, "regola-" + suffix);
+                    ruleWindow.Close();
+                    var stepsWindow = new QuickStepsWindow(MainWindow.DefaultQuickSteps(), session, categories);
+                    stepsWindow.Show();
+                    Pump();
+                    Save(stepsWindow, "azioni-rapide-" + suffix);
+                    stepsWindow.Close();
+                    var blockedWindow = new BlockedSendersWindow(new System.Collections.Generic.List<string> { "@spam.example", "promo@negozio.example" });
+                    blockedWindow.Show();
+                    Pump();
+                    Save(blockedWindow, "bloccati-" + suffix);
+                    blockedWindow.Close();
                 }
 
             // righe riciclate: il modello delle righe riceve per un attimo l'elemento null (errore del 2026-11-25 in DockSpace)

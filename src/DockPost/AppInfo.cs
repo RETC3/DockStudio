@@ -121,6 +121,16 @@ namespace DockPost
 
         /// <summary>Cartelle di ricerca: nome e testo della ricerca (stesso linguaggio della casella di ricerca).</summary>
         public System.Collections.Generic.List<SavedSearch> SavedSearches { get; set; } = new();
+
+        // ---- Organizzare la posta ----
+        /// <summary>Categorie colorate; null = quelle iniziali, nella lingua del programma.</summary>
+        public System.Collections.Generic.List<DockPost.Engine.MailCategory>? Categories { get; set; }
+        /// <summary>Regole sulla posta in arrivo, nell'ordine in cui si applicano.</summary>
+        public System.Collections.Generic.List<DockPost.Engine.MailRule> Rules { get; set; } = new();
+        /// <summary>Azioni rapide; null = quelle iniziali.</summary>
+        public System.Collections.Generic.List<DockPost.Engine.QuickStep>? QuickSteps { get; set; }
+        /// <summary>Mittenti bloccati: indirizzi o domini ("@esempio.it"), in minuscolo.</summary>
+        public System.Collections.Generic.List<string> BlockedSenders { get; set; } = new();
     }
 
     public sealed class SavedSearch

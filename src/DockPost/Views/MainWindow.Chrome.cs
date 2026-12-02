@@ -190,58 +190,6 @@ namespace DockPost.Views
             return b;
         }
 
-        private Control BuildHomeRibbon()
-        {
-            var newMail = new Button
-            {
-                Content = Icons.Label(Icons.NewMail, T("action.new"), dropDown: false),
-                Classes = { "accent" }, Padding = new Thickness(12, 5), VerticalAlignment = VerticalAlignment.Center, Tag = "ribbon",
-            };
-            newMail.Click += (_, _) => Compose(null, DraftKind.New);
-            _accountButtons.Add(newMail);
-            var newMenu = WithMenu(new Button { Content = Icons.Glyph(Icons.ChevronDown, 10), Classes = { "flat" }, Tag = "ribbon" },
-                (T("action.new"), () => Compose(null, DraftKind.New)),
-                (T("action.newWindow"), () => Compose(null, DraftKind.New, inWindow: true)),
-                ("-", () => { }),
-                (T("menu.addAccount"), async () => await AddAccount()));
-
-            var delete = Selection(FlatButton(Icons.Delete, T("action.delete"), async () => await DeleteSelected(false), tip: T("action.deleteTip")));
-            var deleteMenu = Selection(WithMenu(new Button { Content = Icons.Glyph(Icons.ChevronDown, 10), Classes = { "flat" } },
-                (T("action.delete"), async () => await DeleteSelected(false)),
-                (T("action.deleteForever"), async () => await DeleteSelected(true))));
-            var archive = Selection(FlatButton(Icons.Archive, T("action.archive"), async () => await MoveSelectedTo(FolderKind.Archive)));
-            var junk = Selection(WithMenu(FlatButton(Icons.Junk, T("action.junk"), null, dropDown: true),
-                (T("action.junk"), async () => await MoveSelectedTo(FolderKind.Junk)),
-                (T("action.notJunk"), async () => await MoveSelectedTo(FolderKind.Inbox))));
-            var move = Selection(FlatButton(Icons.Move, T("action.moveTo"), null, dropDown: true));
-            var moveMenu = new MenuFlyout();
-            moveMenu.Opening += (_, _) => FillMoveMenu(moveMenu);
-            move.Flyout = moveMenu;
-            var reply = Selection(FlatButton(Icons.Reply, T("action.reply"), () => Compose(_selected, DraftKind.Reply)));
-            var replyAll = Selection(FlatButton(Icons.ReplyAll, T("action.replyAll"), () => Compose(_selected, DraftKind.ReplyAll)));
-            var forward = Selection(FlatButton(Icons.Forward, T("action.forward"), () => Compose(_selected, DraftKind.Forward)));
-            var read = Selection(FlatButton(Icons.Read, T("action.markRead"), async () => { if (_selected is { } r) await _mail.SetFlagsAsync(r, !r.Seen, null); }));
-            _readButtonLabel = (UiTextBlock)((StackPanel)read.Content!).Children[1];
-            var readMenu = WithMenu(new Button { Content = Icons.Glyph(Icons.ChevronDown, 10), Classes = { "flat" }, Tag = "ribbon" },
-                (T("action.markRead"), async () => { if (_selected is { } r) await _mail.SetFlagsAsync(r, true, null); }),
-                (T("action.markUnread"), async () => { if (_selected is { } r) await _mail.SetFlagsAsync(r, false, null); }),
-                ("-", () => { }),
-                (T("action.markAllRead"), async () => { if (_source?.Folders is { } f) await _mail.MarkAllReadAsync(f); }));
-            _accountButtons.Add(readMenu);
-            var flag = Selection(FlatButton(Icons.Flag, T("action.flag"), async () => { if (_selected is { } r) await _mail.SetFlagsAsync(r, null, !r.Flagged); }));
-            _flagButtonLabel = (UiTextBlock)((StackPanel)flag.Content!).Children[1];
-            var filter = WithMenu(FlatButton(Icons.Filter, T("action.filter"), null, dropDown: true),
-                (T("filter.all"), () => SetFilter(ListFilter.All)),
-                (T("filter.unread"), () => SetFilter(ListFilter.Unread)),
-                (T("filter.flagged"), () => SetFilter(ListFilter.Flagged)),
-                (T("filter.attachments"), () => SetFilter(ListFilter.Attachments)));
-            filter.Tag = "ribbon";
-            _accountButtons.Add(filter);
-
-            return Row(newMail, newMenu, Divider(), delete, deleteMenu, archive, junk, Divider(), move, Divider(),
-                reply, replyAll, forward, Divider(), read, readMenu, flag, Divider(), filter);
-        }
-
         private Control BuildSendReceiveRibbon()
         {
             var all = FlatButton(Icons.Sync, T("action.syncAll"), SyncNow);

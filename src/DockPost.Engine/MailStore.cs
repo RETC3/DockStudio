@@ -62,9 +62,19 @@ namespace DockPost.Engine
         bool HasAttachments,
         string Preview,
         bool HasBody,
-        long Size = 0)
+        long Size = 0,
+        string? InReplyTo = null,
+        string[]? Categories = null,
+        DateTimeOffset? Due = null,
+        bool Completed = false)
     {
         public string Sender => string.IsNullOrWhiteSpace(FromName) ? FromAddress : FromName;
+
+        /// <summary>Categorie assegnate (mai null).</summary>
+        public string[] Tags => Categories ?? Array.Empty<string>();
+
+        /// <summary>Chiave che resta la stessa anche se il messaggio cambia cartella: il Message-ID, se c'è.</summary>
+        public string Key => MailStore.KeyOf(MessageId, FolderId, Uid);
     }
 
     /// <summary>Ordine dell'elenco dei messaggi.</summary>
@@ -147,8 +157,30 @@ namespace DockPost.Engine
                 CREATE INDEX IF NOT EXISTS messages_by_date ON messages(folder, date DESC);
                 CREATE VIRTUAL TABLE IF NOT EXISTS messages_fts USING fts5(
                     subject, sender, recipients, text, tokenize = 'unicode61 remove_diacritics 2');
+                CREATE TABLE IF NOT EXISTS message_tags (
+                    key TEXT NOT NULL,
+                    category TEXT NOT NULL,
+                    PRIMARY KEY(key, category));
+                CREATE TABLE IF NOT EXISTS followups (
+                    key TEXT PRIMARY KEY,
+                    due INTEGER,
+                    done INTEGER NOT NULL DEFAULT 0);
+                CREATE TABLE IF NOT EXISTS ignored (
+                    key TEXT PRIMARY KEY,
+                    account TEXT NOT NULL,
+                    topic TEXT NOT NULL);
+                CREATE TABLE IF NOT EXISTS state (
+                    name TEXT PRIMARY KEY,
+                    value TEXT NOT NULL);
+                CREATE INDEX IF NOT EXISTS messages_by_message_id ON messages(message_id);
                 """);
         }
+
+        /// <summary>Chiave di un messaggio per categorie, scadenze e conversazioni ignorate (vedi <see cref="MessageRow.Key"/>).</summary>
+        public static string KeyOf(string? messageId, long folder, uint uid) =>
+            string.IsNullOrEmpty(messageId) ? folder.ToString(System.Globalization.CultureInfo.InvariantCulture) + ":" + uid : messageId;
+
+        private const string KeySql = "COALESCE(NULLIF(m.message_id, ''), m.folder || ':' || m.uid)";
 
         private static void Exec(SqliteConnection c, string sql, SqliteTransaction? tx = null)
         {
@@ -422,6 +454,28 @@ namespace DockPost.Engine
             }
         }
 
+        /// <summary>
+        /// Sposta un messaggio in un'altra cartella solo nell'archivio (casella di prova, senza server): prende il
+        /// primo UID libero della cartella di arrivo; contenuto, categorie e ricerca restano collegati.
+        /// </summary>
+        public bool MoveLocal(long folder, uint uid, long target)
+        {
+            lock (_gate)
+            {
+                using var c = Open();
+                using var cmd = c.CreateCommand();
+                cmd.CommandText = """
+                    UPDATE messages SET folder = $t,
+                        uid = (SELECT COALESCE(MAX(uid), 0) + 1 FROM messages WHERE folder = $t)
+                    WHERE folder = $f AND uid = $u
+                    """;
+                cmd.Parameters.AddWithValue("$t", target);
+                cmd.Parameters.AddWithValue("$f", folder);
+                cmd.Parameters.AddWithValue("$u", (long)uid);
+                return cmd.ExecuteNonQuery() > 0;
+            }
+        }
+
         /// <summary>Toglie i messaggi che sul server non ci sono più. Restituisce quanti.</summary>
         public int RemoveUids(long folder, IEnumerable<uint> uids)
         {
@@ -501,14 +555,21 @@ namespace DockPost.Engine
 
         private const string RowColumns = """
             m.id, m.folder, m.uid, m.message_id, m.subject, m.from_name, m.from_addr, m.to_text, m.cc_text, m.date,
-            m.seen, m.flagged, m.answered, m.attachments, m.preview, m.body, m.size
+            m.seen, m.flagged, m.answered, m.attachments, m.preview, m.body, m.size, m.in_reply_to,
+            (SELECT group_concat(t.category, char(31)) FROM message_tags t WHERE t.key = COALESCE(NULLIF(m.message_id, ''), m.folder || ':' || m.uid)),
+            (SELECT u.due FROM followups u WHERE u.key = COALESCE(NULLIF(m.message_id, ''), m.folder || ':' || m.uid)),
+            (SELECT u.done FROM followups u WHERE u.key = COALESCE(NULLIF(m.message_id, ''), m.folder || ':' || m.uid))
             """;
 
         private static MessageRow ReadRow(SqliteDataReader r) => new(
             r.GetInt64(0), r.GetInt64(1), (uint)r.GetInt64(2), r.IsDBNull(3) ? null : r.GetString(3), r.GetString(4),
             r.GetString(5), r.GetString(6), r.GetString(7), r.GetString(8),
             DateTimeOffset.FromUnixTimeMilliseconds(r.GetInt64(9)), r.GetInt64(10) != 0, r.GetInt64(11) != 0,
-            r.GetInt64(12) != 0, r.GetInt64(13) != 0, r.GetString(14), !r.IsDBNull(15), r.GetInt64(16));
+            r.GetInt64(12) != 0, r.GetInt64(13) != 0, r.GetString(14), !r.IsDBNull(15), r.GetInt64(16),
+            r.IsDBNull(17) ? null : r.GetString(17),
+            r.IsDBNull(18) ? null : r.GetString(18).Split((char)31, StringSplitOptions.RemoveEmptyEntries).OrderBy(c => c, StringComparer.CurrentCultureIgnoreCase).ToArray(),
+            r.IsDBNull(19) ? null : DateTimeOffset.FromUnixTimeMilliseconds(r.GetInt64(19)).ToLocalTime(),
+            !r.IsDBNull(20) && r.GetInt64(20) != 0);
 
         /// <summary>Messaggi di una cartella (o di tutte, con <paramref name="folder"/> null), dal più recente.</summary>
         public IReadOnlyList<MessageRow> Messages(long? folder, SearchQuery? query = null, int limit = 5000, string? account = null) =>
@@ -743,6 +804,215 @@ namespace DockPost.Engine
                 using var r = cmd.ExecuteReader();
                 var list = new List<(string, string)>();
                 while (r.Read()) list.Add((r.GetString(0), r.GetString(1)));
+                return list;
+            }
+        }
+
+        // ---- Categorie, scadenze, conversazioni ignorate ---------------------------------------------------
+
+        /// <summary>Aggiunge o toglie una categoria a un messaggio (sul computer, non sul server).</summary>
+        public void SetCategory(string key, string category, bool on)
+        {
+            lock (_gate)
+            {
+                using var c = Open();
+                using var cmd = c.CreateCommand();
+                cmd.CommandText = on
+                    ? "INSERT OR IGNORE INTO message_tags(key, category) VALUES($k, $c)"
+                    : "DELETE FROM message_tags WHERE key = $k AND category = $c";
+                cmd.Parameters.AddWithValue("$k", key);
+                cmd.Parameters.AddWithValue("$c", category);
+                cmd.ExecuteNonQuery();
+            }
+        }
+
+        public void ClearCategories(string key)
+        {
+            lock (_gate)
+            {
+                using var c = Open();
+                using var cmd = c.CreateCommand();
+                cmd.CommandText = "DELETE FROM message_tags WHERE key = $k";
+                cmd.Parameters.AddWithValue("$k", key);
+                cmd.ExecuteNonQuery();
+            }
+        }
+
+        /// <summary>Una categoria rinominata (o eliminata, con <paramref name="newName"/> null) su tutti i messaggi.</summary>
+        public void RenameCategory(string oldName, string? newName)
+        {
+            lock (_gate)
+            {
+                using var c = Open();
+                using var cmd = c.CreateCommand();
+                cmd.CommandText = newName == null
+                    ? "DELETE FROM message_tags WHERE category = $o"
+                    : "INSERT OR IGNORE INTO message_tags(key, category) SELECT key, $n FROM message_tags WHERE category = $o; DELETE FROM message_tags WHERE category = $o";
+                cmd.Parameters.AddWithValue("$o", oldName);
+                if (newName != null) cmd.Parameters.AddWithValue("$n", newName);
+                cmd.ExecuteNonQuery();
+            }
+        }
+
+        /// <summary>Scadenza del contrassegno (null = senza data) o completato; <paramref name="remove"/> la toglie.</summary>
+        public void SetFollowUp(string key, DateTimeOffset? due, bool done, bool remove = false)
+        {
+            lock (_gate)
+            {
+                using var c = Open();
+                using var cmd = c.CreateCommand();
+                cmd.CommandText = remove
+                    ? "DELETE FROM followups WHERE key = $k"
+                    : "INSERT INTO followups(key, due, done) VALUES($k, $d, $x) ON CONFLICT(key) DO UPDATE SET due = excluded.due, done = excluded.done";
+                cmd.Parameters.AddWithValue("$k", key);
+                if (!remove)
+                {
+                    cmd.Parameters.AddWithValue("$d", due.HasValue ? due.Value.ToUnixTimeMilliseconds() : DBNull.Value);
+                    cmd.Parameters.AddWithValue("$x", done ? 1 : 0);
+                }
+                cmd.ExecuteNonQuery();
+            }
+        }
+
+        /// <summary>Segna una conversazione come ignorata: i messaggi con queste chiavi e le risposte a loro vanno nel Cestino.</summary>
+        public void Ignore(string account, string topic, IEnumerable<string> keys)
+        {
+            lock (_gate)
+            {
+                using var c = Open();
+                using var tx = c.BeginTransaction();
+                using var cmd = c.CreateCommand();
+                cmd.Transaction = tx;
+                cmd.CommandText = "INSERT OR IGNORE INTO ignored(key, account, topic) VALUES($k, $a, $t)";
+                var k = cmd.Parameters.Add("$k", SqliteType.Text);
+                cmd.Parameters.AddWithValue("$a", account);
+                cmd.Parameters.AddWithValue("$t", topic);
+                foreach (var key in keys)
+                {
+                    k.Value = key;
+                    cmd.ExecuteNonQuery();
+                }
+                tx.Commit();
+            }
+        }
+
+        /// <summary>Smette di ignorare le conversazioni di cui fa parte una di queste chiavi.</summary>
+        public void Unignore(string account, IEnumerable<string> keys)
+        {
+            lock (_gate)
+            {
+                using var c = Open();
+                using var tx = c.BeginTransaction();
+                using var cmd = c.CreateCommand();
+                cmd.Transaction = tx;
+                cmd.CommandText = "DELETE FROM ignored WHERE account = $a AND topic IN (SELECT topic FROM ignored WHERE key = $k AND account = $a)";
+                cmd.Parameters.AddWithValue("$a", account);
+                var k = cmd.Parameters.Add("$k", SqliteType.Text);
+                foreach (var key in keys)
+                {
+                    k.Value = key;
+                    cmd.ExecuteNonQuery();
+                }
+                tx.Commit();
+            }
+        }
+
+        /// <summary>Chiavi (Message-ID) delle conversazioni ignorate di un account.</summary>
+        public HashSet<string> IgnoredKeys(string account)
+        {
+            lock (_gate)
+            {
+                using var c = Open();
+                using var cmd = c.CreateCommand();
+                cmd.CommandText = "SELECT key FROM ignored WHERE account = $a";
+                cmd.Parameters.AddWithValue("$a", account);
+                using var r = cmd.ExecuteReader();
+                var set = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                while (r.Read()) set.Add(r.GetString(0));
+                return set;
+            }
+        }
+
+        public string? GetState(string name)
+        {
+            lock (_gate)
+            {
+                using var c = Open();
+                using var cmd = c.CreateCommand();
+                cmd.CommandText = "SELECT value FROM state WHERE name = $n";
+                cmd.Parameters.AddWithValue("$n", name);
+                return cmd.ExecuteScalar() as string;
+            }
+        }
+
+        public void SetState(string name, string value)
+        {
+            lock (_gate)
+            {
+                using var c = Open();
+                using var cmd = c.CreateCommand();
+                cmd.CommandText = "INSERT INTO state(name, value) VALUES($n, $v) ON CONFLICT(name) DO UPDATE SET value = excluded.value";
+                cmd.Parameters.AddWithValue("$n", name);
+                cmd.Parameters.AddWithValue("$v", value);
+                cmd.ExecuteNonQuery();
+            }
+        }
+
+        /// <summary>Il numero più alto dato finora a un messaggio (per riconoscere quelli arrivati dopo).</summary>
+        public long MaxMessageId()
+        {
+            lock (_gate)
+            {
+                using var c = Open();
+                using var cmd = c.CreateCommand();
+                cmd.CommandText = "SELECT COALESCE(MAX(id), 0) FROM messages";
+                return (long)cmd.ExecuteScalar()!;
+            }
+        }
+
+        /// <summary>Messaggi aggiunti dopo <paramref name="afterId"/> nelle cartelle indicate, dal più vecchio.</summary>
+        public IReadOnlyList<MessageRow> MessagesAfter(long afterId, IReadOnlyCollection<long> folders)
+        {
+            if (folders.Count == 0) return Array.Empty<MessageRow>();
+            lock (_gate)
+            {
+                using var c = Open();
+                using var cmd = c.CreateCommand();
+                var names = folders.Select((f, i) => { cmd.Parameters.AddWithValue("$f" + i, f); return "$f" + i; }).ToList();
+                cmd.CommandText = $"SELECT {RowColumns} FROM messages m WHERE m.id > $after AND m.folder IN ({string.Join(",", names)}) ORDER BY m.id";
+                cmd.Parameters.AddWithValue("$after", afterId);
+                using var r = cmd.ExecuteReader();
+                var list = new List<MessageRow>();
+                while (r.Read()) list.Add(ReadRow(r));
+                return list;
+            }
+        }
+
+        /// <summary>
+        /// Possibili messaggi della stessa conversazione in un account (o nelle cartelle indicate): stessa parola più
+        /// lunga dell'argomento nell'oggetto o collegati per Message-ID. Il confronto preciso lo fa
+        /// <see cref="Conversations.Members"/>.
+        /// </summary>
+        public IReadOnlyList<MessageRow> ConversationCandidates(MessageRow seed, string account, IReadOnlyCollection<long>? folders = null)
+        {
+            var topic = Conversations.Topic(seed.Subject);
+            var word = topic.Split(' ', StringSplitOptions.RemoveEmptyEntries).OrderByDescending(w => w.Length).FirstOrDefault() ?? "";
+            lock (_gate)
+            {
+                using var c = Open();
+                using var cmd = c.CreateCommand();
+                var where = folders is { Count: > 0 }
+                    ? "m.folder IN (" + string.Join(",", folders.Select((f, i) => { cmd.Parameters.AddWithValue("$f" + i, f); return "$f" + i; })) + ")"
+                    : "m.folder IN (SELECT id FROM folders WHERE account = $a)";
+                cmd.CommandText = $"SELECT {RowColumns} FROM messages m WHERE {where} AND (lower(m.subject) LIKE $w ESCAPE '~' "
+                                  + "OR m.message_id = $mid OR m.in_reply_to = $mid OR m.message_id = $irt OR m.in_reply_to = $irt) LIMIT 2000";
+                cmd.Parameters.AddWithValue("$a", account);
+                cmd.Parameters.AddWithValue("$w", "%" + word.Replace("~", "~~").Replace("%", "~%").Replace("_", "~_") + "%");
+                cmd.Parameters.AddWithValue("$mid", seed.MessageId ?? "-");
+                cmd.Parameters.AddWithValue("$irt", seed.InReplyTo ?? "-");
+                using var r = cmd.ExecuteReader();
+                var list = new List<MessageRow>();
+                while (r.Read()) list.Add(ReadRow(r));
                 return list;
             }
         }

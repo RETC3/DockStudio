@@ -1,3 +1,4 @@
+using System.Linq;
 using System;
 using System.IO;
 using Avalonia;
@@ -86,7 +87,17 @@ namespace DockPost
         }
 
         /// <summary>La sessione della posta: quella vera nella cartella dei dati, o la casella di prova.</summary>
-        public static MailSession CreateSession(StartOptions start)
+        public static MailSession CreateSession(StartOptions start) => Organized(CreateBareSession(start));
+
+        /// <summary>Le regole e i mittenti bloccati vengono dalle impostazioni (una copia a ogni giro).</summary>
+        private static MailSession Organized(MailSession session)
+        {
+            session.Rules = () => App.Settings.Rules.Where(r => r.Enabled).ToList();
+            session.BlockedSenders = () => App.Settings.BlockedSenders.ToList();
+            return session;
+        }
+
+        private static MailSession CreateBareSession(StartOptions start)
         {
             if (start.Sample)
             {

@@ -71,6 +71,18 @@ namespace DockPost.Views
         public const string Print = "";
         public const string Close = "";
 
+        // nastro Home: organizzare la posta
+        public const string NewItems = "\uE8F4";
+        public const string Ignore = "\uE8D8";
+        public const string CleanUp = "\uEA99";
+        public const string Block = "\uE8F8";
+        public const string QuickStep = "\uE945";
+        public const string Category = "\uE8EC";
+        public const string CheckMark = "\uE73E";
+        public const string Rules = "\uE762";
+        public const string Notes = "\uE70F";
+        public const string ChevronUp = "\uE70E";
+
         public static TextBlock Glyph(string glyph, double size = 15, IBrush? brush = null)
         {
             var t = new TextBlock

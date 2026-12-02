@@ -89,6 +89,11 @@ namespace DockPost.Engine
                 uid++;
             }
             store.SetLastUid(inbox, uid - 1);
+            // categorie e scadenze di prova (i nomi sono quelli iniziali di DockPost)
+            store.SetCategory("<7@example.com>", italian ? "Categoria rossa" : "Red category", true);
+            store.SetCategory("<3@example.com>", italian ? "Categoria verde" : "Green category", true);
+            store.SetCategory("<3@example.com>", italian ? "Categoria blu" : "Blue category", true);
+            store.SetFollowUp("<6@example.com>", new DateTimeOffset(now.Date.AddDays(1), now.Offset), done: false);
 
             store.AddMessages(sent, new[]
             {

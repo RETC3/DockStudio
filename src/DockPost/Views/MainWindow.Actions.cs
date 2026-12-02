@@ -102,7 +102,10 @@ namespace DockPost.Views
         private QuoteLabels Labels => new(T("compose.replyPrefix"), T("compose.forwardPrefix"), T("quote.from"), T("quote.sent"),
             T("quote.to"), T("quote.cc"), T("quote.subject"));
 
-        private async void Compose(MessageRow? original, DraftKind kind, bool inWindow = false)
+        private async void Compose(MessageRow? original, DraftKind kind, bool inWindow = false) => await ComposeAsync(original, kind, inWindow);
+
+        /// <summary>Apre la scrittura; <paramref name="adjust"/> ritocca la bozza prima di mostrarla (destinatari delle azioni rapide).</summary>
+        private async Task ComposeAsync(MessageRow? original, DraftKind kind, bool inWindow = false, Action<Draft>? adjust = null)
         {
             if (_mail.Accounts.Items.Count == 0) return;
             if (kind != DraftKind.New && original == null) return;
@@ -123,11 +126,41 @@ namespace DockPost.Views
                     draft = Composer.Respond(kind, content, account, Labels, Languages.Culture);
                     if (kind != DraftKind.Forward) draft.Answers = (original.FolderId, original.Uid);
                 }
-                if (inWindow || App.Settings.ReadingPane == "Off") { OpenComposeWindow(draft, null); return; }
-                if (_composer != null && !await CloseComposer()) return;
-                ShowComposer(new InlineComposer(_mail, draft));
+                adjust?.Invoke(draft);
+                await ShowDraft(draft, inWindow);
             }
             catch (Exception ex) { _status.Text = Explain(ex); }
+        }
+
+        /// <summary>Bozza nel riquadro di lettura, o in una finestra (se richiesto o senza riquadro di lettura).</summary>
+        private async Task ShowDraft(Draft draft, bool inWindow)
+        {
+            if (inWindow || App.Settings.ReadingPane == "Off") { OpenComposeWindow(draft, null); return; }
+            if (_composer != null && !await CloseComposer()) return;
+            ShowComposer(new InlineComposer(_mail, draft));
+        }
+
+        /// <summary>Inoltra come allegato: il messaggio originale intero (.eml) allegato a un messaggio nuovo.</summary>
+        private async Task ForwardAsAttachment(MessageRow row)
+        {
+            if (_mail.AccountOfFolder(row.FolderId) is not { } account) return;
+            try
+            {
+                if (await _mail.OpenAsync(row, CancellationToken.None) == null || _mail.Store.BodyPath(row.Id) is not { } path) return;
+                var data = await System.IO.File.ReadAllBytesAsync(path);
+                var draft = new Draft { AccountId = account.Id, Subject = Composer.PrefixSubject(row.Subject, T("compose.forwardPrefix")) };
+                if (account.Signature.Length > 0) draft.Body = "\n\n-- \n" + account.Signature;
+                draft.CarriedAttachments.Add((AttachmentName(row.Subject) + ".eml", data, "message/rfc822"));
+                await ShowDraft(draft, false);
+            }
+            catch (Exception ex) { _status.Text = Explain(ex); }
+        }
+
+        private static string AttachmentName(string subject)
+        {
+            var name = new string((subject ?? "").Select(c => System.IO.Path.GetInvalidFileNameChars().Contains(c) ? '_' : c).ToArray()).Trim();
+            if (name.Length > 80) name = name[..80].Trim();
+            return name.Length == 0 ? T("message.noSubject").Trim('(', ')') : name;
         }
 
         private void ShowComposer(InlineComposer composer)

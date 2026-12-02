@@ -1,0 +1,79 @@
+using System;
+using System.Linq;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Headless;
+using Avalonia.Input;
+using Avalonia.VisualTree;
+using DockPost.Views;
+
+namespace DockPost.Checks
+{
+    /// <summary>Clic veri (mouse simulato) sui pulsanti del nastro Home.</summary>
+    internal static class RibbonProbe
+    {
+        private static string Label(Button b) => string.Concat(b.GetVisualDescendants().OfType<TextBlock>()
+            .Select(t => t.Text ?? string.Concat(t.Inlines?.OfType<Avalonia.Controls.Documents.Run>().Select(r => r.Text) ?? Array.Empty<string>())))
+            .Trim();
+
+        public static Button? Find(Window window, string text) => window.GetVisualDescendants().OfType<Button>()
+            .FirstOrDefault(b => b.IsEffectivelyVisible && Label(b).Contains(text, StringComparison.Ordinal) && b.TranslatePoint(default, window) is { Y: > 30 and < 150 });
+
+        public static bool Click(Window window, Button b, Action pump)
+        {
+            var c = b.TranslatePoint(new Point(b.Bounds.Width / 2, b.Bounds.Height / 2), window)!.Value;
+            window.MouseMove(c);
+            window.MouseDown(c, MouseButton.Left);
+            window.MouseUp(c, MouseButton.Left);
+            pump();
+            return true;
+        }
+
+        public static void Run(MainWindow window, DockPost.Mail.MailSession session, Action<bool, string> check, Action pump)
+        {
+            window.SelectMessage(0);
+            pump();
+            var before = window.SelectedForChecks;
+            check(before is { Seen: true }, "messaggio aperto: letto");
+
+            var read = Find(window, "Da leggere/Letto");
+            check(read != null, "pulsante Da leggere/Letto");
+            if (read != null)
+            {
+                Click(window, read, pump);
+                check(window.SelectedForChecks is { Seen: false }, $"clic su Da leggere/Letto: da leggere ({window.SelectedForChecks?.Seen})");
+                Click(window, read, pump);
+                check(window.SelectedForChecks is { Seen: true }, $"di nuovo: letto ({window.SelectedForChecks?.Seen})");
+            }
+
+            // tutto il nastro dentro la finestra
+            var filter = Find(window, "Filtra posta");
+            check(filter != null && filter.TranslatePoint(new Point(filter.Bounds.Width, 0), window)!.Value.X <= window.Bounds.Width - 20,
+                "Filtra posta dentro la finestra");
+
+            // Archivia ed Elimina senza server: nella cartella giusta dell'archivio
+            var account = session.Accounts.Items[0];
+            int Total(DockPost.Engine.FolderKind kind) => session.Store.Folders(account.Id).First(f => f.Kind == kind).Total;
+            int archived = Total(DockPost.Engine.FolderKind.Archive), trashed = Total(DockPost.Engine.FolderKind.Trash), count = window.MessageCount;
+            if (Find(window, "Archivia") is { } archive) Click(window, archive, pump);
+            check(window.MessageCount == count - 1 && Total(DockPost.Engine.FolderKind.Archive) == archived + 1, "Archivia: il messaggio va in Archivio");
+            window.SelectMessage(0);
+            pump();
+            if (Find(window, "Elimina") is { } delete) Click(window, delete, pump);
+            check(window.MessageCount == count - 2 && Total(DockPost.Engine.FolderKind.Trash) == trashed + 1, "Elimina: il messaggio va nel Cestino");
+            window.SelectMessage(0);
+            pump();
+
+            foreach (var name in new[] { "Sposta", "Regole", "Categorizza", "Completa", "Pulisci", "Posta indesiderata", "Nuovi elementi", "Altro", "Filtra posta" })
+            {
+                var b = Find(window, name);
+                if (b == null) { check(false, $"pulsante {name}"); continue; }
+                Click(window, b, pump);
+                bool open = b.Flyout is { IsOpen: true } f && f is MenuFlyout m && m.Items.Count > 0;
+                check(open, $"clic su {name}: menu aperto ({(b.Flyout as MenuFlyout)?.Items.Count} voci, aperto {b.Flyout?.IsOpen})");
+                b.Flyout?.Hide();
+                pump();
+            }
+        }
+    }
+}
