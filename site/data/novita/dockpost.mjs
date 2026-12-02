@@ -8,6 +8,20 @@
 
 export const versioni = [
   {
+    versione: '1.1.0',
+    data: '2026-12-02',
+    titolo: 'Nastro Home e posta organizzata',
+    voci: [
+      ['nuovo', "**Nastro Home a gruppi**, come nei programmi di posta classici: Nuovo, Elimina, Rispondi, Azioni rapide, Sposta, Categorie e Trova. Con la finestra stretta si compatta da solo."],
+      ['nuovo', "**Ignora e Pulisci**: una conversazione ignorata finisce nel Cestino, anche con le risposte che arrivano dopo. Pulisci toglie i messaggi già citati per intero in una risposta."],
+      ['nuovo', "**Blocca mittente**: la posta di un indirizzo o di un dominio va da sola in Posta indesiderata."],
+      ['nuovo', "**Categorie colorate** sui messaggi e **Completa** con le scadenze: oggi, domani, questa settimana, settimana prossima."],
+      ['nuovo', "**Regole** sulla posta in arrivo (sposta, categoria, letto, contrassegno…) e **azioni rapide** per fare più passi con un clic."],
+      ['nuovo', "**Inoltra come allegato**: il messaggio originale intero allegato a un messaggio nuovo."],
+      ['corretto', "**Da leggere/Letto** ora resta come lo scegli: il messaggio aperto non torna subito letto."],
+    ],
+  },
+  {
     versione: '1.0.0',
     data: '2026-12-02',
     titolo: 'Prima versione',

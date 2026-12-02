@@ -183,6 +183,7 @@ export const apps = [
       ['Al sicuro', "Le **immagini dal web** si caricano solo se lo chiedi, i link pericolosi sono bloccati, le password stanno nel Gestore credenziali di Windows."],
       ['Programma di posta', "I link per scrivere un'email dai siti e dagli altri programmi aprono DockPost. Se vuoi, parte con Windows nell'area di notifica."],
       ['La posta resta tua', "I messaggi sono salvati sul computer: si leggono, si salvano in .eml e si stampano anche offline."],
+      ['Posta in ordine', "**Regole**, **azioni rapide**, **categorie colorate**, Completa con le scadenze, Ignora conversazione, Pulisci e Blocca mittente, dal nastro Home."],
     ],
     novita: { versioni: dockpost.versioni, inArrivo: dockpost.inArrivo },
   },
