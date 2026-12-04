@@ -71,10 +71,10 @@ namespace DockPost.Views
             var name = new TextBox { Text = account.DisplayName };
             var user = new TextBox { Text = account.UserName };
             var imapHost = new TextBox { Text = account.Imap.Host };
-            var imapPort = new NumericUpDown { Minimum = 1, Maximum = 65535, FormatString = "0", Value = account.Imap.Port, Width = 110 };
+            var imapPort = new NumericUpDown { Minimum = 1, Maximum = 65535, FormatString = "0", Value = account.Imap.Port, Width = 80, ShowButtonSpinner = false, HorizontalContentAlignment = HorizontalAlignment.Center };
             var imapSec = new ComboBox { ItemsSource = new[] { "SSL/TLS", "STARTTLS" }, SelectedIndex = account.Imap.Security == Security.StartTls ? 1 : 0, Width = 120 };
             var smtpHost = new TextBox { Text = account.Smtp.Host };
-            var smtpPort = new NumericUpDown { Minimum = 1, Maximum = 65535, FormatString = "0", Value = account.Smtp.Port, Width = 110 };
+            var smtpPort = new NumericUpDown { Minimum = 1, Maximum = 65535, FormatString = "0", Value = account.Smtp.Port, Width = 80, ShowButtonSpinner = false, HorizontalContentAlignment = HorizontalAlignment.Center };
             var smtpSec = new ComboBox { ItemsSource = new[] { "SSL/TLS", "STARTTLS" }, SelectedIndex = account.Smtp.Security == Security.StartTls ? 1 : 0, Width = 120 };
 
             Control ServerRow(TextBox host, NumericUpDown port, ComboBox sec)

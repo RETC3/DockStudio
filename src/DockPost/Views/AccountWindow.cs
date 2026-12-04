@@ -34,10 +34,10 @@ namespace DockPost.Views
         private readonly UiTextBlock _error = new() { Classes = { "error" }, TextWrapping = TextWrapping.Wrap, IsVisible = false };
         private readonly Expander _manual = new();
         private readonly TextBox _imapHost = new();
-        private readonly NumericUpDown _imapPort = new() { Minimum = 1, Maximum = 65535, FormatString = "0", Increment = 1 };
+        private readonly NumericUpDown _imapPort = new() { Minimum = 1, Maximum = 65535, FormatString = "0", Increment = 1, ShowButtonSpinner = false, HorizontalContentAlignment = HorizontalAlignment.Center };
         private readonly ComboBox _imapSecurity = new() { MinWidth = 120 };
         private readonly TextBox _smtpHost = new();
-        private readonly NumericUpDown _smtpPort = new() { Minimum = 1, Maximum = 65535, FormatString = "0", Increment = 1 };
+        private readonly NumericUpDown _smtpPort = new() { Minimum = 1, Maximum = 65535, FormatString = "0", Increment = 1, ShowButtonSpinner = false, HorizontalContentAlignment = HorizontalAlignment.Center };
         private readonly ComboBox _smtpSecurity = new() { MinWidth = 120 };
         private readonly TextBox _user = new();
         private readonly Button _connect;
@@ -182,11 +182,13 @@ namespace DockPost.Views
 
         private static UiTextBlock Label(string text) => new() { Text = text, Margin = new Thickness(0, 4, 0, -4), FontSize = 13 };
 
+        internal void ExpandManualForChecks() => _manual.IsExpanded = true;
+
         private Control BuildManual()
         {
             var grid = new Grid
             {
-                ColumnDefinitions = new ColumnDefinitions("Auto,*,90,Auto"),
+                ColumnDefinitions = new ColumnDefinitions("Auto,*,80,Auto"),
                 RowDefinitions = new RowDefinitions("Auto,Auto,Auto"),
                 ColumnSpacing = 8, RowSpacing = 8, Margin = new Thickness(0, 6, 0, 0),
             };

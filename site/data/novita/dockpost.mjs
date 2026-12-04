@@ -8,6 +8,14 @@
 
 export const versioni = [
   {
+    versione: '1.3.1',
+    data: '2026-12-04',
+    titolo: 'Porta dei server leggibile',
+    voci: [
+      ['corretto', "**Impostazioni dei server**: il numero della porta IMAP e SMTP si vede mentre lo scrivi (le frecce coprivano il campo)."],
+    ],
+  },
+  {
     versione: '1.3.0',
     data: '2026-12-04',
     titolo: 'Nastro Visualizza, conversazioni e Barra Da fare',

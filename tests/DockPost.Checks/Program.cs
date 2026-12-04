@@ -841,6 +841,9 @@ namespace DockPost.Checks
                     account.ShowFormForChecks("imap", "mario@aruba.it");
                     Pump();
                     Check(account.PasswordVisibleForChecks, "IMAP: con la password");
+                    account.ExpandManualForChecks();
+                    Pump();
+                    Save(account, "account-manuale-" + suffix);
                     account.Close();
 
                     var original = MessageContent.From(SampleMessage());
