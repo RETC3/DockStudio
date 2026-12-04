@@ -132,6 +132,14 @@ namespace DockPost.Views
                 };
                 var buttons = new StackPanel { Orientation = Orientation.Horizontal, Children = { show, always } };
                 DockPanel.SetDock(buttons, Dock.Right);
+                // riquadro stretto (Barra Da fare, finestra piccola): i pulsanti sotto il testo, non accanto
+                banner.SizeChanged += (_, e) =>
+                {
+                    var dock = e.NewSize.Width < 520 ? Dock.Bottom : Dock.Right;
+                    if (DockPanel.GetDock(buttons) == dock) return;
+                    DockPanel.SetDock(buttons, dock);
+                    buttons.Margin = dock == Dock.Bottom ? new Thickness(0, 6, 0, 0) : default;
+                };
                 banner.Children.Add(buttons);
                 banner.Children.Add(new UiTextBlock { Text = T("images.blocked"), TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 0) });
                 _header.Children.Add(new Border

@@ -97,6 +97,23 @@ namespace DockPost.Views
         public const string Preferences = "\uE713";
         public const string Offline = "\uE709";
 
+        // nastro Visualizza
+        public const string ChangeView = "\uE8A9";
+        public const string ResetView = "\uE777";
+        public const string Conversation = "\uE8F2";
+        public const string Preview = "\uE8A1";
+        public const string People = "\uE716";
+        public const string Size = "\uE7B8";
+        public const string Subject = "\uE8D2";
+        public const string Sort = "\uE8CB";
+        public const string Columns = "\uE71D";
+        public const string ExpandCollapse = "\uE8C4";
+        public const string Spacing = "\uE8FD";
+        public const string ReadingPane = "\uE8A0";
+        public const string ToDo = "\uE9D5";
+        public const string Reminder = "\uEA8F";
+        public const string CloseAll = "\uE8BB";
+
         public static TextBlock Glyph(string glyph, double size = 15, IBrush? brush = null)
         {
             var t = new TextBlock

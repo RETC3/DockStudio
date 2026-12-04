@@ -81,7 +81,7 @@ namespace DockPost.Engine
     }
 
     /// <summary>Ordine dell'elenco dei messaggi.</summary>
-    public enum MessageSort { Date, Sender, Subject, Size }
+    public enum MessageSort { Date, Sender, Subject, Size, To, Categories, Flag, Attachments }
 
     /// <summary>
     /// Archivio locale della posta: un database SQLite (cartelle, intestazioni, indice di ricerca) e accanto i
@@ -597,6 +597,9 @@ namespace DockPost.Engine
             EXISTS(SELECT 1 FROM download_marks d WHERE d.key = COALESCE(NULLIF(m.message_id, ''), m.folder || ':' || m.uid))
             """;
 
+        private const string FirstCategory =
+            "(SELECT min(lower(t.category)) FROM message_tags t WHERE t.key = COALESCE(NULLIF(m.message_id, ''), m.folder || ':' || m.uid))";
+
         private static MessageRow ReadRow(SqliteDataReader r) => new(
             r.GetInt64(0), r.GetInt64(1), (uint)r.GetInt64(2), r.IsDBNull(3) ? null : r.GetString(3), r.GetString(4),
             r.GetString(5), r.GetString(6), r.GetString(7), r.GetString(8),
@@ -649,6 +652,11 @@ namespace DockPost.Engine
                     MessageSort.Sender => $"lower(CASE WHEN m.from_name <> '' THEN m.from_name ELSE m.from_addr END) {dir}, m.date DESC",
                     MessageSort.Subject => $"lower(m.subject) {dir}, m.date DESC",
                     MessageSort.Size => $"m.size {dir}, m.date DESC",
+                    MessageSort.To => $"lower(m.to_text) {dir}, m.date DESC",
+                    // senza categoria in fondo, qualunque sia il verso
+                    MessageSort.Categories => $"{FirstCategory} IS NULL, {FirstCategory} {dir}, m.date DESC",
+                    MessageSort.Flag => $"m.flagged {dir}, m.date DESC",
+                    MessageSort.Attachments => $"m.attachments {dir}, m.date DESC",
                     _ => $"m.date {dir}",
                 };
                 cmd.CommandText = $"SELECT {RowColumns} FROM messages m"

@@ -201,41 +201,12 @@ namespace DockPost.Views
             ShowTab("sendReceive");
         }
 
-        private Control BuildViewRibbon()
-        {
-            var reading = WithMenu(FlatButton(Icons.OpenWindow, T("view.readingPane"), null, dropDown: true),
-                (T("view.right"), () => SetReadingPane("Right")),
-                (T("view.bottom"), () => SetReadingPane("Bottom")),
-                (T("view.off"), () => SetReadingPane("Off")));
-            var folders = FlatButton(Icons.Folder, App.Settings.FolderPaneVisible ? T("view.hideFolders") : T("view.showFolders"), ToggleFolderPane);
-            var group = FlatButton(Icons.Calendar, App.Settings.GroupByDate ? T("view.ungroup") : T("view.group"), () =>
-            {
-                App.Settings.GroupByDate = !App.Settings.GroupByDate;
-                App.SettingsStore.Save(App.Settings);
-                LoadMessages(true);
-                ShowTab("view");
-            });
-            var sort = WithMenu(FlatButton(Icons.Filter, T("view.sort"), null, dropDown: true),
-                (T("sort.date"), () => SetSort(MessageSort.Date)),
-                (T("sort.sender"), () => SetSort(MessageSort.Sender)),
-                (T("sort.subject"), () => SetSort(MessageSort.Subject)),
-                (T("sort.size"), () => SetSort(MessageSort.Size)));
-            var appearance = WithMenu(FlatButton(Icons.Theme, T("menu.appearance"), null, dropDown: true),
-                Enum.GetValues<Appearance>().Select(a => (T("appearance." + a.ToString().ToLowerInvariant()), (Action)(() =>
-                {
-                    App.Settings.Appearance = a.ToString();
-                    DockTheme.SetAppearance(Application.Current!, a);
-                    App.SettingsStore.Save(App.Settings);
-                    RefreshAll();
-                }))).ToArray());
-            return Row(reading, folders, Divider(), group, sort, Divider(), appearance);
-        }
-
         private void SetReadingPane(string where)
         {
             App.Settings.ReadingPane = where;
             App.SettingsStore.Save(App.Settings);
             ApplyLayout();
+            LoadMessages(keepSelection: true);
         }
 
         private void ToggleFolderPane()

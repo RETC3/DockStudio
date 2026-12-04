@@ -99,6 +99,26 @@ namespace DockPost
         /// <summary>Nome di <see cref="DockPost.Engine.MessageSort"/>.</summary>
         public string Sort { get; set; } = "Date";
         public bool SortDescending { get; set; } = true;
+        /// <summary>Cambia visualizzazione: "Compact" (schede con mittente, oggetto e anteprima) o "Single" (tabella a colonne).</summary>
+        public string ListView { get; set; } = "Compact";
+        /// <summary>Colonne della visualizzazione Singola, nell'ordine (Aggiungi colonne).</summary>
+        public System.Collections.Generic.List<string> ListColumns { get; set; } = new(DefaultColumns);
+        public static readonly string[] DefaultColumns = { "Attachment", "From", "Subject", "Date", "Size", "Categories", "Flag" };
+        /// <summary>Righe di anteprima del testo nell'elenco (0 = nessuna).</summary>
+        public int PreviewLines { get; set; } = 1;
+        /// <summary>Riduci spaziatura: righe più fitte nell'elenco.</summary>
+        public bool CompactSpacing { get; set; }
+        /// <summary>Mostra come conversazioni.</summary>
+        public bool Conversations { get; set; }
+        /// <summary>Impostazioni conversazioni: anche i messaggi di altre cartelle (Posta inviata).</summary>
+        public bool ConversationOtherFolders { get; set; } = true;
+        /// <summary>Impostazioni conversazioni: apri sempre la conversazione scelta.</summary>
+        public bool ConversationAutoExpand { get; set; } = true;
+        /// <summary>Barra Da fare a destra con i messaggi da completare.</summary>
+        public bool ToDoBar { get; set; }
+        public double ToDoBarWidth { get; set; } = 260;
+        /// <summary>Giorno (yyyy-MM-dd) in cui la Finestra promemoria si è aperta da sola: una volta al giorno.</summary>
+        public string? RemindersShownOn { get; set; }
         public bool FavoritesCollapsed { get; set; }
         public bool SearchFoldersCollapsed { get; set; }
         public System.Collections.Generic.List<string> CollapsedAccounts { get; set; } = new();

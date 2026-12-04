@@ -41,6 +41,7 @@ namespace DockPost.Checks
             Section("Ricerca", CheckSearch);
             Section("Organizzare la posta", CheckOrganize);
             Section("Invia/Ricevi e Offline", () => SendReceiveChecks.Run(Check, TempFolder));
+            Section("Visualizza", () => ViewChecks.Run(Check, TempFolder));
             Section("Tipi di cartella", CheckFolderKinds);
             Section("Editor di testo ricco", CheckEditorDocument);
             Section("Gruppi per data e avatar", CheckGroups);
@@ -761,6 +762,30 @@ namespace DockPost.Checks
                     window.ShowTabForChecks("sendReceive");
                     Pump();
                     Save(window, "invia-ricevi-" + suffix);
+                    window.ShowTabForChecks("view");
+                    Pump();
+                    Save(window, "visualizza-" + suffix);
+                    // visualizzazione Singola, conversazioni e Barra Da fare
+                    App.Settings.ListView = "Single";
+                    App.Settings.Conversations = true;
+                    App.Settings.ToDoBar = true;
+                    window.ApplyViewForChecks();
+                    Pump(20);
+                    Save(window, "visualizza-colonne-" + suffix);
+                    App.Settings.ListView = "Compact";
+                    App.Settings.PreviewLines = 2;
+                    App.Settings.SortDescending = false; // la conversazione di prova è la più vecchia: in alto
+                    App.Settings.ToDoBar = false;
+                    window.ApplyViewForChecks();
+                    window.ExpandAllForChecks();
+                    window.SelectMessage(0);
+                    Pump(20);
+                    Save(window, "visualizza-conversazioni-" + suffix);
+                    App.Settings.PreviewLines = 1;
+                    App.Settings.SortDescending = true;
+                    App.Settings.Conversations = false;
+                    App.Settings.ToDoBar = false;
+                    window.ApplyViewForChecks();
                     window.ShowTabForChecks("home");
                     Pump();
                     if (language == "it" && !dark)

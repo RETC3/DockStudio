@@ -28,7 +28,7 @@ namespace DockPost.Views
             _messages.ItemTemplate = new FuncDataTemplate<ListEntry>((entry, _) => entry switch
             {
                 GroupEntry g => GroupView(g),
-                MessageEntry m => MessageView(m.Row),
+                MessageEntry m => SingleView ? ColumnRow(m) : MessageView(m),
                 _ => new Panel(), // righe riciclate: Avalonia può chiedere per un attimo un elemento null
             });
             _messages.SelectionMode = SelectionMode.Single;
@@ -45,6 +45,13 @@ namespace DockPost.Views
                     return;
                 }
                 OpenSelected();
+                // conversazione scelta: si apre (e si chiudono le altre), se così vogliono le Impostazioni conversazioni
+                if (_messages.SelectedItem is MessageEntry { IsThread: true, Expanded: false, Thread: { } key } && App.Settings.ConversationAutoExpand)
+                {
+                    _expandedThreads.Clear();
+                    _expandedThreads.Add(key);
+                    Avalonia.Threading.Dispatcher.UIThread.Post(() => LoadMessages(keepSelection: true));
+                }
             };
             _messages.DoubleTapped += (_, _) => { if (_selected != null) OpenInWindow(_selected); };
             _messages.ContextMenu = BuildMessageMenu();
@@ -97,8 +104,10 @@ namespace DockPost.Views
             var panel = new DockPanel();
             DockPanel.SetDock(title, Dock.Top);
             DockPanel.SetDock(tabs, Dock.Top);
+            DockPanel.SetDock(_columnHeader, Dock.Top);
             panel.Children.Add(title);
             panel.Children.Add(tabs);
+            panel.Children.Add(_columnHeader);
             panel.Children.Add(new Panel { Children = { _messages, _listEmpty } });
             return panel;
         }
@@ -118,6 +127,9 @@ namespace DockPost.Views
             _filterMore.Classes.Set("selected", _filter is ListFilter.Flagged or ListFilter.Attachments);
             _sortButton.Content = Icons.Label(Icons.ChevronDown, F("sort.by", T("sort." + CurrentSort.ToString().ToLowerInvariant())));
             _sortDirection.Content = Icons.Glyph(App.Settings.SortDescending ? Icons.Down : Icons.Up, 12);
+            _messages.Classes.Set("tight", App.Settings.CompactSpacing);
+            _messages.Classes.Set("single", SingleView);
+            BuildColumnHeader();
         }
 
         private void SetFilter(ListFilter filter)
@@ -127,20 +139,23 @@ namespace DockPost.Views
             LoadMessages(keepSelection: false);
         }
 
-        private void SetSort(MessageSort sort)
+        /// <summary>Ordina per un campo; di nuovo lo stesso campo inverte l'ordine (salvo <paramref name="keepDirection"/>).</summary>
+        private void SetSort(MessageSort sort, bool keepDirection = false)
         {
-            if (CurrentSort == sort) App.Settings.SortDescending = !App.Settings.SortDescending;
+            if (CurrentSort == sort) { if (!keepDirection) App.Settings.SortDescending = !App.Settings.SortDescending; }
             else App.Settings.SortDescending = sort is MessageSort.Date or MessageSort.Size;
             App.Settings.Sort = sort.ToString();
             App.SettingsStore.Save(App.Settings);
             UpdateListHeader();
             LoadMessages(keepSelection: true);
+            if (_tab == "view") ShowTab("view");
         }
 
         /// <summary>Carica l'elenco secondo cartella, ricerca (con il suo ambito), scheda e ordine.</summary>
         private void LoadMessages(bool keepSelection)
         {
             if (_source is not { } source) return;
+            _folderLabels = null;
             var typed = SearchQuery.Parse(_search.Text ?? "");
             bool searching = !typed.IsEmpty;
             var query = source.Query != null ? SearchQuery.Parse(source.Query + " " + (_search.Text ?? "")) : typed;
@@ -171,20 +186,28 @@ namespace DockPost.Views
             var rows = _mail.Store.Messages(folders, query.IsEmpty ? null : query, CurrentSort, App.Settings.SortDescending, 5000, account);
             _listTitle.Text = searching ? F("list.results", rows.Count) : source.Title;
 
+            var items = App.Settings.Conversations && !searching ? ThreadEntries(rows) : rows.Select(r => new MessageEntry(r)).ToList();
+            IEnumerable<ListEntry> Open(MessageEntry e) => e is { IsThread: true, Expanded: true }
+                ? e.Members!.Select(m => (ListEntry)new MessageEntry(m, 1, Folder: FolderLabel(m, rows))).Prepend(e)
+                : new ListEntry[] { e };
             var entries = new List<ListEntry>();
-            if (App.Settings.GroupByDate && CurrentSort == MessageSort.Date && !searching)
+            _groupKeys.Clear();
+            _searching = searching;
+            if (GroupsShown)
             {
-                foreach (var group in rows.GroupBy(r => DateGroupKey(r.Date)))
+                foreach (var group in items.GroupBy(e => DateGroupKey(e.Row.Date)))
                 {
                     var key = group.Key;
+                    _groupKeys.Add(key);
                     bool collapsed = _collapsedGroups.Contains(key);
                     entries.Add(new GroupEntry(key, DateGroupLabel(key), group.Count(), collapsed));
-                    if (!collapsed) entries.AddRange(group.Select(r => new MessageEntry(r)));
+                    if (!collapsed) entries.AddRange(group.SelectMany(Open));
                 }
             }
-            else entries.AddRange(rows.Select(r => new MessageEntry(r)));
+            else entries.AddRange(items.SelectMany(Open));
 
             var keep = keepSelection ? _selected?.Id : null;
+            int keepDepth = (_messages.SelectedItem as MessageEntry)?.Depth ?? 0;
             _reloadingList = true;
             try { _messages.ItemsSource = entries; }
             finally { _reloadingList = false; }
@@ -193,7 +216,8 @@ namespace DockPost.Views
             int unread = rows.Count(r => !r.Seen);
             _counts.Text = F("status.counts", rows.Count, unread);
 
-            if (keep != null && entries.OfType<MessageEntry>().FirstOrDefault(e => e.Row.Id == keep) is { } again)
+            if (keep != null && (entries.OfType<MessageEntry>().FirstOrDefault(e => e.Row.Id == keep && e.Depth == keepDepth)
+                                 ?? entries.OfType<MessageEntry>().FirstOrDefault(e => e.Row.Id == keep)) is { } again)
             {
                 _selected = again.Row;
                 _reloadingList = true;
@@ -208,6 +232,74 @@ namespace DockPost.Views
             }
             UpdateButtons();
         }
+
+        // ---- Conversazioni ---------------------------------------------------------------------------------
+
+        private readonly HashSet<string> _expandedThreads = new();
+        private readonly List<string> _threadKeys = new();
+        private readonly List<string> _groupKeys = new();
+        private bool _searching;
+        private Dictionary<long, string>? _folderLabels;
+
+        /// <summary>I gruppi per data si vedono: scelti, ordine per data, senza ricerca.</summary>
+        private bool GroupsShown => App.Settings.GroupByDate && CurrentSort == MessageSort.Date && !_searching;
+
+        /// <summary>
+        /// Una riga per conversazione: il messaggio più recente dell'elenco, con tutti i messaggi della conversazione
+        /// (anche quelli di Posta inviata, se scelto nelle Impostazioni conversazioni).
+        /// </summary>
+        private List<MessageEntry> ThreadEntries(IReadOnlyList<MessageRow> rows)
+        {
+            var here = rows.Select(r => r.Id).ToHashSet();
+            var all = new List<MessageRow>(rows);
+            if (App.Settings.ConversationOtherFolders)
+            {
+                var accounts = rows.Select(r => r.FolderId).Distinct().Select(f => _mail.AccountOfFolder(f)?.Id).Where(a => a != null).Distinct();
+                var added = new HashSet<long>(here);
+                foreach (var account in accounts)
+                    foreach (var r in _mail.Store.MessagesOfKind(account!, FolderKind.Sent, 1000))
+                        if (added.Add(r.Id)) all.Add(r);
+            }
+            var result = new List<MessageEntry>();
+            _threadKeys.Clear();
+            foreach (var members in Conversations.Threads(all))
+            {
+                if (members.FirstOrDefault(m => here.Contains(m.Id)) is not { } head) continue; // solo messaggi d'altre cartelle
+                if (members.Count == 1) { result.Add(new MessageEntry(head)); continue; }
+                var key = members[^1].Key;
+                _threadKeys.Add(key);
+                result.Add(new MessageEntry(head, 0, members, key, _expandedThreads.Contains(key)));
+            }
+            return result;
+        }
+
+        /// <summary>Nome della cartella di un messaggio della conversazione che non è nell'elenco (null se c'è).</summary>
+        private string? FolderLabel(MessageRow row, IReadOnlyList<MessageRow> rows) =>
+            _source?.Folders?.Contains(row.FolderId) == true ? null : FolderName(row.FolderId);
+
+        private void ToggleThread(string key)
+        {
+            if (!_expandedThreads.Remove(key)) _expandedThreads.Add(key);
+            LoadMessages(keepSelection: true);
+        }
+
+        private Button ThreadChevron(MessageEntry e)
+        {
+            var b = new Button
+            {
+                Content = Icons.Glyph(e.Expanded ? Icons.ChevronDown : Icons.ChevronRight, 9), Classes = { "flat" },
+                Padding = new Thickness(4, 3), VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 0, 2, 0),
+            };
+            var tip = T(e.Expanded ? "list.collapseConversation" : "list.expandConversation");
+            ToolTip.SetTip(b, tip);
+            Avalonia.Automation.AutomationProperties.SetName(b, tip);
+            b.Click += (_, ev) => { ev.Handled = true; ToggleThread(e.Thread!); };
+            return b;
+        }
+
+        /// <summary>Mittenti della conversazione, dal più recente, senza ripetizioni.</summary>
+        private static string ThreadSenders(MessageEntry e) =>
+            string.Join("; ", (e.Members ?? new[] { e.Row }).Select(r => r.Sender).Distinct(StringComparer.CurrentCultureIgnoreCase).Take(4));
 
         // ---- Gruppi per data -----------------------------------------------------------------------------
 
@@ -282,25 +374,33 @@ namespace DockPost.Views
             };
         }
 
-        private Control MessageView(MessageRow row)
+        private Control MessageView(MessageEntry entry)
         {
-            bool unread = !row.Seen;
+            var row = entry.Row;
+            bool child = entry.Depth > 0, thread = entry.IsThread, tight = App.Settings.CompactSpacing;
+            bool unread = thread ? entry.Unread > 0 : !row.Seen;
             var weight = unread ? FontWeight.SemiBold : FontWeight.Normal;
             var accent = new SolidColorBrush(AppInfo.Accent);
-            var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("3,Auto,*,Auto"), RowDefinitions = new RowDefinitions("Auto,Auto,Auto"), Margin = new Thickness(0, 3) };
+            var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("3,Auto,*,Auto"), RowDefinitions = new RowDefinitions("Auto,Auto,Auto"), Margin = new Thickness(child ? 26 : 0, tight ? 0 : 3, 0, tight ? 0 : 3) };
             var bar = new Border { Width = 3, CornerRadius = new CornerRadius(2), Background = unread ? accent : Brushes.Transparent };
             Grid.SetRowSpan(bar, 3);
             grid.Children.Add(bar);
-            var avatar = Avatar(row.FromName, row.FromAddress);
-            avatar.Margin = new Thickness(8, 2, 10, 0);
-            Grid.SetColumn(avatar, 1);
-            Grid.SetRowSpan(avatar, 3);
-            grid.Children.Add(avatar);
+            double size = child ? 24 : tight ? 28 : 34;
+            var avatar = Avatar(row.FromName, row.FromAddress, size);
+            avatar.Margin = new Thickness(thread ? 0 : 8, 2, 10, 0);
+            Control left = avatar;
+            if (thread)
+                left = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Top, Children = { ThreadChevron(entry), avatar } };
+            Grid.SetColumn(left, 1);
+            Grid.SetRowSpan(left, 3);
+            grid.Children.Add(left);
 
-            // mittente e, se c'è un nome, il dominio dell'indirizzo
+            // mittente e, se c'è un nome, il dominio dell'indirizzo (conversazione: chi ha scritto)
             var sender = new UiTextBlock { TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(0, 0, 8, 0) };
-            sender.Inlines!.Add(new Avalonia.Controls.Documents.Run(row.Sender) { FontWeight = weight });
-            if (!string.IsNullOrWhiteSpace(row.FromName) && row.FromAddress.Contains('@'))
+            sender.Inlines!.Add(new Avalonia.Controls.Documents.Run(thread ? ThreadSenders(entry) : row.Sender) { FontWeight = weight });
+            if (thread)
+                sender.Inlines.Add(new Avalonia.Controls.Documents.Run("  (" + entry.Count.ToString(Languages.Culture) + ")") { FontSize = 11, Foreground = (IBrush?)this.FindResource(ActualThemeVariant, "DockMuted") });
+            else if (!string.IsNullOrWhiteSpace(row.FromName) && row.FromAddress.Contains('@'))
                 sender.Inlines.Add(new Avalonia.Controls.Documents.Run("  <…@" + row.FromAddress[(row.FromAddress.IndexOf('@') + 1)..] + ">") { FontSize = 11, Foreground = (IBrush?)this.FindResource(ActualThemeVariant, "DockMuted") });
             Grid.SetColumn(sender, 2);
             grid.Children.Add(sender);
@@ -309,8 +409,16 @@ namespace DockPost.Views
             Grid.SetColumn(date, 3);
             grid.Children.Add(date);
 
+            if (child)
+            {
+                // nella conversazione aperta: mittente, data e la cartella se il messaggio sta altrove
+                sender.FontSize = 12;
+                if (entry.Folder != null)
+                    sender.Inlines.Add(new Avalonia.Controls.Documents.Run("  · " + entry.Folder) { FontSize = 11, Foreground = (IBrush?)this.FindResource(ActualThemeVariant, "DockMuted") });
+            }
             var subject = new UiTextBlock
             {
+                IsVisible = !child,
                 Text = string.IsNullOrWhiteSpace(row.Subject) ? T("message.noSubject") : row.Subject,
                 FontWeight = weight, TextTrimming = TextTrimming.CharacterEllipsis, FontSize = 13, Margin = new Thickness(0, 1, 8, 0),
             };
@@ -337,7 +445,12 @@ namespace DockPost.Views
             Grid.SetColumn(marks, 3);
             Grid.SetRow(marks, 1);
             grid.Children.Add(marks);
-            var preview = new UiTextBlock { Text = row.Preview, Classes = { "muted" }, FontSize = 12, TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(0, 1, 0, 0) };
+            int lines = child ? Math.Min(1, App.Settings.PreviewLines) : App.Settings.PreviewLines;
+            var preview = new UiTextBlock
+            {
+                Text = row.Preview, Classes = { "muted" }, FontSize = 12, TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(0, 1, 0, 0),
+                IsVisible = lines > 0, MaxLines = Math.Max(1, lines), TextWrapping = lines > 1 ? TextWrapping.Wrap : TextWrapping.NoWrap,
+            };
             Grid.SetColumn(preview, 2);
             Grid.SetColumnSpan(preview, row.Tags.Length > 0 ? 1 : 2);
             Grid.SetRow(preview, 2);
@@ -362,6 +475,207 @@ namespace DockPost.Views
                 Grid.SetColumn(tags, 3);
                 Grid.SetRow(tags, 2);
                 grid.Children.Add(tags);
+            }
+            return grid;
+        }
+
+        // ---- Visualizzazione Singola (a colonne) --------------------------------------------------------------
+
+        private readonly Grid _columnHeader = new() { Margin = new Thickness(12, 0, 12, 2), IsVisible = false };
+
+        private static IReadOnlyList<string> VisibleColumns
+        {
+            get
+            {
+                var list = App.Settings.ListColumns.Where(c => AllColumns.Contains(c)).Distinct().ToList();
+                return list.Count == 0 ? new[] { "Subject" } : list;
+            }
+        }
+
+        private static string ColumnWidth(string column) => column switch
+        {
+            "Attachment" or "Flag" => "22",
+            "From" or "To" => "2*",
+            "Subject" => "3*",
+            "Date" => "74",
+            "Size" => "54",
+            "Categories" => "64",
+            _ => "1.2*",
+        };
+
+        private static ColumnDefinitions ColumnDefinitionsFor(IReadOnlyList<string> columns)
+        {
+            var defs = new ColumnDefinitions("3," + string.Join(",", columns.Select(ColumnWidth)));
+            if (!columns.Any(c => ColumnWidth(c).EndsWith('*'))) defs.Add(new ColumnDefinition(1, GridUnitType.Star));
+            return defs;
+        }
+
+        /// <summary>Per cosa ordina un clic sull'intestazione di una colonna (null: la colonna non ordina).</summary>
+        internal static MessageSort? ColumnSort(string column) => column switch
+        {
+            "From" => MessageSort.Sender,
+            "To" => MessageSort.To,
+            "Subject" => MessageSort.Subject,
+            "Date" => MessageSort.Date,
+            "Size" => MessageSort.Size,
+            "Categories" => MessageSort.Categories,
+            "Flag" => MessageSort.Flag,
+            "Attachment" => MessageSort.Attachments,
+            _ => null,
+        };
+
+        /// <summary>Intestazioni delle colonne: un clic ordina per quella colonna, un altro inverte l'ordine.</summary>
+        private void BuildColumnHeader()
+        {
+            _columnHeader.Children.Clear();
+            _columnHeader.IsVisible = SingleView;
+            if (!SingleView) return;
+            var columns = VisibleColumns;
+            _columnHeader.ColumnDefinitions = ColumnDefinitionsFor(columns);
+            for (int i = 0; i < columns.Count; i++)
+            {
+                var column = columns[i];
+                var name = T("column." + column);
+                var sort = ColumnSort(column);
+                var content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 };
+                content.Children.Add(column switch
+                {
+                    "Attachment" => Icons.Glyph(Icons.Attach, 11),
+                    "Flag" => Icons.Glyph(Icons.Flag, 11),
+                    _ => new UiTextBlock { Text = name, FontSize = 12, TextTrimming = TextTrimming.CharacterEllipsis },
+                });
+                if (sort == CurrentSort && column is not ("Attachment" or "Flag"))
+                    content.Children.Add(Icons.Glyph(App.Settings.SortDescending ? Icons.Down : Icons.Up, 9));
+                var b = new Button
+                {
+                    Content = content, Classes = { "flat" }, Padding = new Thickness(4, 3), FontSize = 12,
+                    HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Left,
+                };
+                if (sort == CurrentSort) b.FontWeight = FontWeight.SemiBold;
+                ToolTip.SetTip(b, name);
+                Avalonia.Automation.AutomationProperties.SetName(b, F("list.columnHeader", name));
+                if (sort is { } by) b.Click += (_, _) => SetSort(by);
+                else b.IsHitTestVisible = false;
+                Grid.SetColumn(b, i + 1);
+                _columnHeader.Children.Add(b);
+            }
+        }
+
+        private string FolderName(long folderId)
+        {
+            if (_folderLabels == null)
+            {
+                _folderLabels = new Dictionary<long, string>();
+                foreach (var account in _mail.Accounts.Items)
+                    foreach (var f in _mail.Store.Folders(account.Id))
+                        _folderLabels[f.Id] = FolderTitle(f);
+            }
+            return _folderLabels.TryGetValue(folderId, out var name) ? name : "";
+        }
+
+        /// <summary>Una riga della visualizzazione Singola: una cella per colonna, su una riga sola.</summary>
+        private Control ColumnRow(MessageEntry entry)
+        {
+            var row = entry.Row;
+            bool thread = entry.IsThread, child = entry.Depth > 0;
+            bool unread = thread ? entry.Unread > 0 : !row.Seen;
+            var weight = unread ? FontWeight.SemiBold : FontWeight.Normal;
+            var accent = new SolidColorBrush(AppInfo.Accent);
+            var columns = VisibleColumns;
+            var grid = new Grid { ColumnDefinitions = ColumnDefinitionsFor(columns), MinHeight = 20 };
+            grid.Children.Add(new Border { Width = 3, CornerRadius = new CornerRadius(2), Background = unread ? accent : Brushes.Transparent });
+
+            UiTextBlock Cell(string text, bool muted = false)
+            {
+                var t = new UiTextBlock
+                {
+                    Text = text, FontWeight = weight, FontSize = 12.5, TextTrimming = TextTrimming.CharacterEllipsis,
+                    VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(4, 0),
+                };
+                if (muted) t.Classes.Add("muted");
+                return t;
+            }
+
+            for (int i = 0; i < columns.Count; i++)
+            {
+                Control cell;
+                switch (columns[i])
+                {
+                    case "From":
+                        cell = Cell(thread ? ThreadSenders(entry) : row.Sender);
+                        break;
+                    case "To":
+                        cell = Cell(row.To);
+                        break;
+                    case "Subject":
+                    {
+                        var subject = Cell(string.IsNullOrWhiteSpace(row.Subject) ? T("message.noSubject") : row.Subject, muted: child);
+                        if (unread && !child) subject.Foreground = accent;
+                        var dock = new DockPanel { Margin = new Thickness(child ? 18 : 0, 0, 0, 0) };
+                        if (thread)
+                        {
+                            var chevron = ThreadChevron(entry);
+                            chevron.VerticalAlignment = VerticalAlignment.Center;
+                            DockPanel.SetDock(chevron, Dock.Left);
+                            dock.Children.Add(chevron);
+                            var count = Cell("(" + entry.Count.ToString(Languages.Culture) + ")", muted: true);
+                            DockPanel.SetDock(count, Dock.Right);
+                            dock.Children.Add(count);
+                        }
+                        if (child && entry.Folder != null)
+                        {
+                            var folder = Cell(entry.Folder, muted: true);
+                            DockPanel.SetDock(folder, Dock.Right);
+                            dock.Children.Add(folder);
+                        }
+                        dock.Children.Add(subject);
+                        cell = dock;
+                        break;
+                    }
+                    case "Date":
+                    {
+                        var date = Cell(FormatDate(row.Date));
+                        if (unread) date.Foreground = accent;
+                        cell = date;
+                        break;
+                    }
+                    case "Size":
+                        cell = Cell(ReadingPane.FormatSize(row.Size), muted: true);
+                        break;
+                    case "Folder":
+                        cell = Cell(FolderName(row.FolderId), muted: true);
+                        break;
+                    case "Attachment":
+                        cell = row.HasAttachments ? Icons.Glyph(Icons.Attach, 11) : new Panel();
+                        break;
+                    case "Flag":
+                    {
+                        if (row.Completed && !row.Flagged) cell = Icons.Glyph(Icons.CheckMark, 11, new SolidColorBrush(Color.Parse("#107C10")));
+                        else if (row.Flagged)
+                        {
+                            cell = Icons.Glyph(Icons.Flag, 11, new SolidColorBrush(Color.Parse("#D9480F")));
+                            if (row.Due is { } due) ToolTip.SetTip(cell, F("list.due", FormatDay(due.DateTime)));
+                        }
+                        else cell = new Panel();
+                        break;
+                    }
+                    default: // Categories: un quadratino colorato per categoria, il nome nel suggerimento
+                    {
+                        var tags = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 3, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(4, 0), ClipToBounds = true };
+                        foreach (var tag in row.Tags)
+                        {
+                            var chip = Swatch(CategoryColor(tag), 11);
+                            ToolTip.SetTip(chip, tag);
+                            tags.Children.Add(chip);
+                        }
+                        cell = tags;
+                        break;
+                    }
+                }
+                if (columns[i] is "Attachment" or "Flag") cell.HorizontalAlignment = HorizontalAlignment.Center;
+                cell.VerticalAlignment = VerticalAlignment.Center;
+                Grid.SetColumn(cell, i + 1);
+                grid.Children.Add(cell);
             }
             return grid;
         }

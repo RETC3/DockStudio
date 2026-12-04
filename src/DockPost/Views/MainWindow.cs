@@ -25,8 +25,26 @@ namespace DockPost.Views
 
     /// <summary>Riga dell'elenco: intestazione di un gruppo di date o messaggio.</summary>
     public abstract record ListEntry;
-    public sealed record GroupEntry(string Key, string Label, int Count, bool Collapsed) : ListEntry;
-    public sealed record MessageEntry(MessageRow Row) : ListEntry;
+    public sealed record GroupEntry(string Key, string Label, int Count, bool Collapsed) : ListEntry
+    {
+        /// <summary>Il nome letto dagli strumenti di accessibilità.</summary>
+        public override string ToString() => Label;
+    }
+    /// <summary>
+    /// Un messaggio dell'elenco. Con Mostra come conversazioni la riga della conversazione ha <see cref="Members"/>
+    /// (tutti i suoi messaggi, dal più recente) e, aperta, sotto i messaggi con <see cref="Depth"/> 1;
+    /// <see cref="Folder"/> è la cartella di un messaggio che sta altrove (Posta inviata).
+    /// </summary>
+    public sealed record MessageEntry(MessageRow Row, int Depth = 0, IReadOnlyList<MessageRow>? Members = null, string? Thread = null,
+        bool Expanded = false, string? Folder = null) : ListEntry
+    {
+        public int Count => Members?.Count ?? 1;
+        public bool IsThread => Depth == 0 && Count > 1;
+        public int Unread => Members?.Count(r => !r.Seen) ?? (Row.Seen ? 0 : 1);
+
+        /// <summary>Il nome letto dagli strumenti di accessibilità: mittente, oggetto e, per una conversazione, quanti messaggi.</summary>
+        public override string ToString() => Row.Sender + ", " + Row.Subject + (IsThread ? " (" + Count + ")" : "");
+    }
 
     public enum ListFilter { All, Unread, Flagged, Attachments }
 
@@ -255,6 +273,8 @@ namespace DockPost.Views
                 if (_start.Automatic) StartAutomatic();
                 UpdateOfflineBadge();
                 if (_mail.Accounts.Items.Count > 0 && !_mail.LocalOnly) SyncNow();
+                // scadenze di Completa arrivate: la Finestra promemoria si apre da sola (una volta al giorno)
+                if (!_start.Sample) Dispatcher.UIThread.Post(() => ShowReminders(automatic: true), DispatcherPriority.Background);
                 RestartAutoSync();
             };
             Closing += async (_, e) =>
@@ -319,6 +339,12 @@ namespace DockPost.Views
             Selected(x => x.OfType<ListBoxItem>().Class(":selected").Class(":focus"), soft);
             Selected(x => x.OfType<ListBoxItem>().Class(":selected").Class(":pointerover"), softHover);
             Selected(x => x.OfType<ListBoxItem>().Class(":selected").Class(":pressed"), softHover);
+            // elenco dei messaggi: Riduci spaziatura e visualizzazione Singola (righe a colonne) più fitte
+            void ItemPadding(Func<Selector?, Selector> list, Thickness padding) =>
+                Styles.Add(new Style(x => list(x).Descendant().OfType<ListBoxItem>()) { Setters = { new Setter(ListBoxItem.PaddingProperty, padding) } });
+            ItemPadding(x => x.OfType<ListBox>().Class("tight"), new Thickness(12, 4, 12, 5));
+            ItemPadding(x => x.OfType<ListBox>().Class("single"), new Thickness(12, 4, 12, 4));
+            ItemPadding(x => x.OfType<ListBox>().Class("single").Class("tight"), new Thickness(12, 1, 12, 1));
             // pulsanti piatti spenti: solo il testo più chiaro, senza il fondo grigio
             Styles.Add(new Style(x => x.OfType<Button>().Class("flat").Class(":disabled").Template().OfType<Avalonia.Controls.Presenters.ContentPresenter>().Name("PART_ContentPresenter"))
             {
@@ -362,14 +388,15 @@ namespace DockPost.Views
             var cols = _workspace.ColumnDefinitions;
             if (App.Settings.FolderPaneVisible && cols.Count > 0 && cols[0].ActualWidth > 0) App.Settings.FolderPaneWidth = cols[0].ActualWidth;
             if (App.Settings.ReadingPane == "Right" && cols.Count >= 5 && cols[2].ActualWidth > 0) App.Settings.ListPaneWidth = cols[2].ActualWidth;
+            if (_todoCard?.Parent == _workspace && cols.Count > 0 && cols[^1].ActualWidth > 0) App.Settings.ToDoBarWidth = cols[^1].ActualWidth;
         }
 
         /// <summary>Dispone cartelle, elenco e lettura secondo Visualizza (lettura a destra, sotto o spenta).</summary>
         private void ApplyLayout()
         {
             if (_workspace.Children.Count > 0) SavePaneWidths();
-            foreach (var card in new Control[] { _folderCard, _listCard, _readCard })
-                if (card.Parent is Panel p) p.Children.Remove(card);
+            foreach (var card in new Control?[] { _folderCard, _listCard, _readCard, _todoCard })
+                if (card?.Parent is Panel p) p.Children.Remove(card);
             _workspace.Children.Clear();
             var s = App.Settings;
             double folderWidth = s.FolderPaneVisible ? Clamp(s.FolderPaneWidth, 180, 420) : 0;
@@ -409,6 +436,15 @@ namespace DockPost.Views
                 _workspace.ColumnDefinitions[0].MinWidth = 160;
                 Put(_folderCard, _workspace, 0);
                 Put(Splitter(GridResizeDirection.Columns), _workspace, 1);
+            }
+            // Barra Da fare: a destra di tutto
+            if (s.ToDoBar)
+            {
+                var defs = _workspace.ColumnDefinitions;
+                defs.Add(new ColumnDefinition(6, GridUnitType.Pixel));
+                defs.Add(new ColumnDefinition(Clamp(s.ToDoBarWidth, 200, 480), GridUnitType.Pixel) { MinWidth = 200 });
+                Put(Splitter(GridResizeDirection.Columns), _workspace, defs.Count - 2);
+                Put(ToDoCard(), _workspace, defs.Count - 1);
             }
         }
 
@@ -463,6 +499,7 @@ namespace DockPost.Views
             }
             RebuildFolders();
             LoadMessages(keepSelection: true);
+            RefreshToDo();
             UpdateTitle();
         }
 

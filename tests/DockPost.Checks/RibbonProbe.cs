@@ -183,6 +183,95 @@ namespace DockPost.Checks
             else check(false, "Invia/Ricevi: pulsante Offline");
             window.ShowTabForChecks("home");
             pump();
+            View(window, check, pump);
+        }
+
+        /// <summary>Pulsante col nome per l'accessibilità uguale a <paramref name="name"/> (nel nastro, se <paramref name="ribbon"/>).</summary>
+        private static Button? Named(Window window, string name, bool ribbon = true) => window.GetVisualDescendants().OfType<Button>()
+            .FirstOrDefault(b => b.IsEffectivelyVisible && Avalonia.Automation.AutomationProperties.GetName(b) == name
+                                 && (!ribbon || b.TranslatePoint(default, window) is { Y: > 30 and < 150 }));
+
+        private static void ChooseFromMenu(Window window, string button, string item, Action pump)
+        {
+            if (Named(window, button) is not { } b) return;
+            Click(window, b, pump);
+            (b.Flyout as MenuFlyout)?.Items.OfType<MenuItem>().FirstOrDefault(i => i.Header as string == item)
+                ?.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(MenuItem.ClickEvent));
+            b.Flyout?.Hide();
+            pump();
+        }
+
+        /// <summary>Scheda Visualizza: tendine, visualizzazione a colonne, conversazioni, Barra Da fare, promemoria.</summary>
+        private static void View(MainWindow window, Action<bool, string> check, Action pump)
+        {
+            window.ShowTabForChecks("view");
+            pump();
+            foreach (var name in new[] { "Cambia visualizzazione", "Impostazioni conversazioni", "Anteprima messaggio", "Disposizione", "Espandi/comprimi",
+                         "Riquadro delle cartelle", "Riquadro di lettura", "Barra Da fare" })
+            {
+                var b = Named(window, name);
+                if (b == null) { check(false, $"Visualizza: pulsante {name}"); continue; }
+                Click(window, b, pump);
+                double width = MenuWidth(b.Flyout);
+                check(b.Flyout is { IsOpen: true } && width > 60, $"Visualizza: clic su {name}, menu aperto (largo {width:0})");
+                b.Flyout?.Hide();
+                pump();
+            }
+            foreach (var name in new[] { "Impostazioni visualizzazione", "Ripristina visualizzazione corrente", "Mostra come conversazioni", "Cambia ordine",
+                         "Aggiungi colonne", "Riduci spaziatura", "Finestra promemoria", "Chiudi tutti gli elementi", "Data", "Da", "A", "Categorie" })
+                check(Named(window, name) != null, $"Visualizza: pulsante {name}");
+
+            // Singola: tabella a colonne, un clic sull'intestazione ordina
+            ChooseFromMenu(window, "Cambia visualizzazione", "Singola", pump);
+            check(App.Settings.ListView == "Single" && window.ColumnHeaderVisible, "Singola: elenco a colonne con le intestazioni");
+            if (Named(window, "Colonna Da", ribbon: false) is { } from)
+            {
+                Click(window, from, pump);
+                check(App.Settings.Sort == "Sender", $"intestazione Da: ordina per mittente ({App.Settings.Sort})");
+                bool descending = App.Settings.SortDescending;
+                if (Named(window, "Colonna Da", ribbon: false) is { } again) Click(window, again, pump);
+                check(App.Settings.SortDescending != descending, "di nuovo Da: ordine invertito");
+            }
+            else check(false, "intestazione della colonna Da");
+            if (Named(window, "Data") is { } date) Click(window, date, pump);
+            check(App.Settings.Sort == "Date", "Disposizione: Data");
+
+            // conversazioni: Cena di sabato con la risposta in Posta inviata
+            if (Named(window, "Mostra come conversazioni") is { } conversations) Click(window, conversations, pump);
+            var thread = window.EntriesForChecks.FirstOrDefault(e => e.IsThread);
+            check(App.Settings.Conversations && thread is { Count: 2 }, $"conversazioni: una riga con 2 messaggi ({thread?.Count})");
+            if (Named(window, "Espandi la conversazione", ribbon: false) is { } chevron)
+            {
+                Click(window, chevron, pump);
+                var children = window.EntriesForChecks.Where(e => e.Depth == 1).ToList();
+                check(children.Count == 2 && children.Any(c => c.Folder == "Posta inviata"), $"conversazione aperta: anche il messaggio di Posta inviata ({children.Count})");
+            }
+            else check(false, "freccia della conversazione");
+
+            // Barra Da fare
+            ChooseFromMenu(window, "Barra Da fare", "Attività", pump);
+            check(App.Settings.ToDoBar && window.ToDoCountForChecks >= 1, $"Barra Da fare: messaggi da completare ({window.ToDoCountForChecks})");
+
+            // Finestra promemoria e Chiudi tutti gli elementi
+            if (Named(window, "Finestra promemoria") is { } reminders) Click(window, reminders, pump);
+            check(window.OwnedWindows.OfType<RemindersWindow>().Any(), "Finestra promemoria: si apre");
+            if (Named(window, "Chiudi tutti gli elementi") is { } closeAll) Click(window, closeAll, pump);
+            check(window.OwnedWindows.Count == 0, "Chiudi tutti gli elementi: finestre chiuse");
+
+            // Riduci spaziatura acceso e spento
+            if (Named(window, "Riduci spaziatura") is { } spacing) Click(window, spacing, pump);
+            check(App.Settings.CompactSpacing, "Riduci spaziatura: acceso");
+            if (Named(window, "Riduci spaziatura ✓") is { } spacing2) Click(window, spacing2, pump);
+            check(!App.Settings.CompactSpacing, "Riduci spaziatura: spento");
+
+            // Ripristina visualizzazione corrente
+            if (Named(window, "Ripristina visualizzazione corrente") is { } reset) Click(window, reset, pump);
+            check(App.Settings is { ListView: "Compact", Conversations: false, Sort: "Date", SortDescending: true, PreviewLines: 1 } && !window.ColumnHeaderVisible,
+                "Ripristina visualizzazione corrente");
+            ChooseFromMenu(window, "Barra Da fare", "Disattivato", pump);
+            check(!App.Settings.ToDoBar, "Barra Da fare: spenta");
+            window.ShowTabForChecks("home");
+            pump();
         }
     }
 }

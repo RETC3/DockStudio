@@ -192,6 +192,57 @@ namespace DockPost.Engine
             return result.Values.OrderBy(r => r.Date).ToList();
         }
 
+        /// <summary>
+        /// Divide i messaggi in conversazioni (Mostra come conversazioni): stessi collegamenti di <see cref="Members"/>,
+        /// cioè Message-ID / In-Reply-To a catena e risposte con lo stesso argomento. L'ordine delle conversazioni è
+        /// quello in cui compare il loro primo messaggio in <paramref name="rows"/>; dentro, dal più recente.
+        /// </summary>
+        public static List<List<MessageRow>> Threads(IReadOnlyList<MessageRow> rows)
+        {
+            var parent = new int[rows.Count];
+            for (int i = 0; i < parent.Length; i++) parent[i] = i;
+            int Find(int i) { while (parent[i] != i) i = parent[i] = parent[parent[i]]; return i; }
+            void Union(int a, int b) { a = Find(a); b = Find(b); if (a != b) parent[Math.Max(a, b)] = Math.Min(a, b); }
+
+            var byId = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+            var byTopic = new Dictionary<string, int>();
+            for (int i = 0; i < rows.Count; i++)
+            {
+                if (rows[i].MessageId is { Length: > 0 } m)
+                {
+                    if (byId.TryGetValue(m, out var j)) Union(i, j); else byId[m] = i;
+                }
+            }
+            for (int i = 0; i < rows.Count; i++)
+            {
+                if (rows[i].InReplyTo is { Length: > 0 } p)
+                {
+                    if (byId.TryGetValue(p, out var j)) Union(i, j); else byId[p] = i;
+                }
+            }
+            // argomento: un messaggio "nuovo" apre la conversazione, le risposte con lo stesso argomento ci entrano
+            for (int i = 0; i < rows.Count; i++)
+            {
+                var topic = Topic(rows[i].Subject);
+                if (topic.Length < 3) continue;
+                if (byTopic.TryGetValue(topic, out var j))
+                {
+                    if (IsReply(rows[i]) || IsReply(rows[j])) Union(i, j);
+                }
+                else byTopic[topic] = i;
+            }
+
+            var groups = new Dictionary<int, List<MessageRow>>();
+            var order = new List<int>();
+            for (int i = 0; i < rows.Count; i++)
+            {
+                int root = Find(i);
+                if (!groups.TryGetValue(root, out var list)) { groups[root] = list = new List<MessageRow>(); order.Add(root); }
+                list.Add(rows[i]);
+            }
+            return order.Select(root => groups[root].OrderByDescending(r => r.Date).ToList()).ToList();
+        }
+
         public static bool IsReply(MessageRow r)
         {
             if (r.InReplyTo is { Length: > 0 }) return true;

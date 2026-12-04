@@ -8,6 +8,19 @@
 
 export const versioni = [
   {
+    versione: '1.3.0',
+    data: '2026-12-04',
+    titolo: 'Nastro Visualizza, conversazioni e Barra Da fare',
+    voci: [
+      ['nuovo', "**Nastro Visualizza a gruppi**: Visualizzazione corrente, Messaggi, Disposizione, Layout e Finestra, come nei programmi di posta classici."],
+      ['nuovo', "**Mostra come conversazioni**: una riga per conversazione con il numero dei messaggi; aperta, mostra anche le tue risposte in Posta inviata."],
+      ['nuovo', "**Visualizzazione Singola a colonne**: un clic sull'intestazione ordina, **Aggiungi colonne** sceglie quali colonne vedere e in che ordine."],
+      ['nuovo', "**Barra Da fare**: a destra i messaggi da completare, divisi per scadenza. **Finestra promemoria** con le scadenze arrivate, da completare o posticipare."],
+      ['nuovo', "**Anteprima messaggio** da 0 a 3 righe, **Riduci spaziatura**, nuovi ordini (A, Categorie, Contrassegno, Allegati), **Espandi/comprimi** i gruppi e **Chiudi tutti gli elementi**."],
+      ['corretto', "Nel riquadro di lettura stretto l'avviso delle immagini bloccate non va più a capo lettera per lettera."],
+    ],
+  },
+  {
     versione: '1.2.0',
     data: '2026-12-04',
     titolo: 'Invia/Ricevi, Posta in uscita e Offline',
