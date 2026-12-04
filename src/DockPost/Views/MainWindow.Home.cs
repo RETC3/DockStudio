@@ -45,6 +45,7 @@ namespace DockPost.Views
                 VerticalAlignment = VerticalAlignment.Stretch, VerticalContentAlignment = VerticalAlignment.Top,
                 HorizontalContentAlignment = HorizontalAlignment.Center,
             };
+            Avalonia.Automation.AutomationProperties.SetName(b, text);
             if (click != null) b.Click += (_, _) => click();
             return b;
         }
@@ -56,6 +57,7 @@ namespace DockPost.Views
             ((UiTextBlock)label.Children[1]).FontSize = 12;
             ((UiTextBlock)label.Children[0]).FontSize = 13;
             var b = new Button { Content = label, Classes = { "flat" }, Padding = new Thickness(6, 2), Height = 22, HorizontalAlignment = HorizontalAlignment.Left };
+            Avalonia.Automation.AutomationProperties.SetName(b, text);
             if (click != null) b.Click += (_, _) => click();
             return b;
         }
@@ -82,11 +84,23 @@ namespace DockPost.Views
 
         private Button Account(Button b) { b.Tag = "ribbon"; _accountButtons.Add(b); return b; }
 
-        private static MenuFlyout Menu(Action<MenuFlyout> fill)
+        private static MenuFlyout Menu(Action<MenuFlyout> fill) => new FilledMenuFlyout(fill);
+
+        /// <summary>
+        /// Menu che si riempie a ogni apertura. Le voci vanno messe prima di mostrarlo: riempito nell'evento Opening,
+        /// su Windows la finestrella del menu veniva misurata ancora vuota (2 pixel di larghezza) e non si vedeva nulla.
+        /// </summary>
+        private sealed class FilledMenuFlyout : MenuFlyout
         {
-            var menu = new MenuFlyout();
-            menu.Opening += (_, _) => { menu.Items.Clear(); fill(menu); };
-            return menu;
+            private readonly Action<MenuFlyout> _fill;
+            public FilledMenuFlyout(Action<MenuFlyout> fill) => _fill = fill;
+
+            protected override bool ShowAtCore(Control placementTarget, bool showAtPointer = false)
+            {
+                Items.Clear();
+                _fill(this);
+                return Items.Count > 0 && base.ShowAtCore(placementTarget, showAtPointer);
+            }
         }
 
         /// <summary>Riempie il sottomenu di una voce del menu contestuale con le stesse voci di un menu del nastro.</summary>
@@ -176,9 +190,7 @@ namespace DockPost.Views
 
             // Sposta
             var move = Selection(Big(Icons.Move, T("home.move"), null, dropDown: true));
-            var moveMenu = new MenuFlyout();
-            moveMenu.Opening += (_, _) => FillMoveMenu(moveMenu);
-            move.Flyout = moveMenu;
+            move.Flyout = Menu(FillMoveMenu);
             var rules = Account(Small(Icons.Rules, T("home.rules"), null, dropDown: true));
             rules.Flyout = Menu(m =>
             {

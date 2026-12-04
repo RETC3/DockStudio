@@ -8,6 +8,15 @@
 
 export const versioni = [
   {
+    versione: '1.1.1',
+    data: '2026-12-04',
+    titolo: 'Menu del nastro Home',
+    voci: [
+      ['corretto', "**Le tendine del nastro Home si aprono di nuovo**: Nuovi elementi, Pulisci, Posta indesiderata, Altro, Sposta, Regole, Categorizza, Completa, Filtra posta e il menu delle azioni rapide si aprivano vuoti e invisibili."],
+      ['migliorato', "**I pulsanti del nastro hanno un nome** anche per i lettori di schermo."],
+    ],
+  },
+  {
     versione: '1.1.0',
     data: '2026-12-02',
     titolo: 'Nastro Home e posta organizzata',

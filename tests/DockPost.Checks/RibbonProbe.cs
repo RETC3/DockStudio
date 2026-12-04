@@ -19,6 +19,15 @@ namespace DockPost.Checks
         public static Button? Find(Window window, string text) => window.GetVisualDescendants().OfType<Button>()
             .FirstOrDefault(b => b.IsEffectivelyVisible && Label(b).Contains(text, StringComparison.Ordinal) && b.TranslatePoint(default, window) is { Y: > 30 and < 150 });
 
+        /// <summary>Larghezza della finestrella del menu aperto (il Popup del flyout non è pubblico).</summary>
+        private static double MenuWidth(Avalonia.Controls.Primitives.FlyoutBase? flyout)
+        {
+            var popup = typeof(Avalonia.Controls.Primitives.PopupFlyoutBase)
+                .GetProperty("Popup", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public)
+                ?.GetValue(flyout) as Avalonia.Controls.Primitives.Popup;
+            return popup?.Child?.Bounds.Width ?? 0;
+        }
+
         public static bool Click(Window window, Button b, Action pump)
         {
             var c = b.TranslatePoint(new Point(b.Bounds.Width / 2, b.Bounds.Height / 2), window)!.Value;
@@ -84,13 +93,48 @@ namespace DockPost.Checks
                 pump();
             }
 
+            // azione rapida "Fatto": letto, completato e in Archivio
+            // (con il nastro stretto le azioni rapide sono nella tendina "Azioni rapide")
+            Action? runDone = Find(window, "Fatto") is { } doneButton ? () => Click(window, doneButton, pump)
+                : Find(window, "Azioni rapide") is { } stepsButton ? () =>
+                {
+                    Click(window, stepsButton, pump);
+                    (stepsButton.Flyout as MenuFlyout)?.Items.OfType<MenuItem>().FirstOrDefault(i => i.Header as string == "Fatto")
+                        ?.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(MenuItem.ClickEvent));
+                    stepsButton.Flyout?.Hide();
+                    pump();
+                } : null;
+            if (runDone != null)
+            {
+                int inArchive = Total(DockPost.Engine.FolderKind.Archive), listed = window.MessageCount;
+                runDone();
+                check(window.MessageCount == listed - 1 && Total(DockPost.Engine.FolderKind.Archive) == inArchive + 1,
+                    $"azione rapida Fatto: il messaggio va in Archivio ({window.MessageCount}/{listed})");
+                window.SelectMessage(0);
+                pump();
+            }
+            else check(false, "pulsante dell'azione rapida Fatto");
+
+            // Ignora: chiede conferma in una finestra
+            if (Find(window, "Ignora") is { } ignore)
+            {
+                Click(window, ignore, pump);
+                var confirm = window.OwnedWindows.FirstOrDefault();
+                check(confirm != null, "Ignora: si apre la conferma");
+                confirm?.Close();
+                pump();
+            }
+            else check(false, "pulsante Ignora");
+
             foreach (var name in new[] { "Sposta", "Regole", "Categorizza", "Completa", "Pulisci", "Posta indesiderata", "Nuovi elementi", "Altro", "Filtra posta" })
             {
                 var b = Find(window, name);
                 if (b == null) { check(false, $"pulsante {name}"); continue; }
                 Click(window, b, pump);
                 bool open = b.Flyout is { IsOpen: true } f && f is MenuFlyout m && m.Items.Count > 0;
-                check(open, $"clic su {name}: menu aperto ({(b.Flyout as MenuFlyout)?.Items.Count} voci, aperto {b.Flyout?.IsOpen})");
+                // il menu deve anche avere una larghezza vera: riempito troppo tardi restava largo 2 pixel, cioè invisibile
+                double width = MenuWidth(b.Flyout);
+                check(open && width > 60, $"clic su {name}: menu aperto ({(b.Flyout as MenuFlyout)?.Items.Count} voci, aperto {b.Flyout?.IsOpen}, largo {width:0})");
                 b.Flyout?.Hide();
                 pump();
             }
