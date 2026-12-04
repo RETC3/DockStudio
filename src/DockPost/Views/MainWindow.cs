@@ -225,11 +225,14 @@ namespace DockPost.Views
                 _progress.Value = p.Done;
                 _status.Text = F("status.syncingCount", p.Folder, p.Done + 1, p.Total);
             });
+            Action<Draft> queued = _ => Dispatcher.UIThread.Post(() => _status.Text = T("status.queued"));
             _mail.Changed += QueueRefresh;
             _mail.Failed += failed;
             _mail.Progress += progress;
+            _mail.Queued += queued;
             Closed += (_, _) =>
             {
+                _mail.Queued -= queued;
                 _mail.Changed -= QueueRefresh;
                 _mail.Failed -= failed;
                 _mail.Progress -= progress;
@@ -250,7 +253,8 @@ namespace DockPost.Views
             Opened += (_, _) =>
             {
                 if (_start.Automatic) StartAutomatic();
-                if (_mail.Accounts.Items.Count > 0 && !_mail.Offline) SyncNow();
+                UpdateOfflineBadge();
+                if (_mail.Accounts.Items.Count > 0 && !_mail.LocalOnly) SyncNow();
                 RestartAutoSync();
             };
             Closing += async (_, e) =>
@@ -424,6 +428,7 @@ namespace DockPost.Views
         {
             var bar = new DockPanel { Margin = new Thickness(14, 4, 14, 6) };
             var right = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10 };
+            right.Children.Add(_offlineBadge);
             right.Children.Add(_status);
             right.Children.Add(_progress);
             DockPanel.SetDock(right, Dock.Right);

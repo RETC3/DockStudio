@@ -90,6 +90,7 @@ namespace DockPost.Views
             FolderKind.Archive => T("folder.archive"),
             FolderKind.Junk => T("folder.junk"),
             FolderKind.Trash => T("folder.trash"),
+            FolderKind.Outbox => T("folder.outbox"),
             _ => f.Name,
         };
 
@@ -109,6 +110,7 @@ namespace DockPost.Views
             FolderKind.Archive => Icons.Archive,
             FolderKind.Junk => Icons.Junk,
             FolderKind.Trash => Icons.Delete,
+            FolderKind.Outbox => Icons.Outbox,
             _ => Icons.Folder,
         };
 
@@ -205,7 +207,10 @@ namespace DockPost.Views
                 foreach (var f in folders)
                 {
                     var src = new ListSource("folder:" + f.Id, FolderTitle(f), new[] { f.Id }, account.Id, Kind: f.Kind);
-                    Add(SourceItem(src, FolderGlyph(f.Kind), FolderTitle(f), f.Kind == FolderKind.Drafts ? f.Total : f.Unread, f.Depth, f.Kind == FolderKind.Drafts));
+                    bool showTotal = f.Kind is FolderKind.Drafts or FolderKind.Outbox;
+                    // una Posta in uscita vuota non serve vederla
+                    if (f.Kind == FolderKind.Outbox && f.Total == 0) continue;
+                    Add(SourceItem(src, FolderGlyph(f.Kind), FolderTitle(f), showTotal ? f.Total : f.Unread, f.Depth, showTotal));
                 }
             }
 

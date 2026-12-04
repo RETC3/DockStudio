@@ -16,6 +16,8 @@ namespace DockPost.Engine
         Archive = 3,
         Junk = 4,
         Trash = 5,
+        /// <summary>Posta in uscita: solo nell'archivio locale, i messaggi in attesa di partire.</summary>
+        Outbox = 6,
         Other = 9,
     }
 
@@ -66,7 +68,8 @@ namespace DockPost.Engine
         string? InReplyTo = null,
         string[]? Categories = null,
         DateTimeOffset? Due = null,
-        bool Completed = false)
+        bool Completed = false,
+        bool MarkedForDownload = false)
     {
         public string Sender => string.IsNullOrWhiteSpace(FromName) ? FromAddress : FromName;
 
@@ -86,7 +89,7 @@ namespace DockPost.Engine
     /// mai modificato). Così l'elenco si apre subito anche con decine di migliaia di messaggi e la posta già
     /// scaricata si legge senza rete.
     /// </summary>
-    public sealed class MailStore
+    public sealed partial class MailStore
     {
         private readonly string _connection;
         private readonly object _gate = new();
@@ -173,6 +176,21 @@ namespace DockPost.Engine
                     name TEXT PRIMARY KEY,
                     value TEXT NOT NULL);
                 CREATE INDEX IF NOT EXISTS messages_by_message_id ON messages(message_id);
+                CREATE TABLE IF NOT EXISTS pending_ops (
+                    id INTEGER PRIMARY KEY,
+                    account TEXT NOT NULL,
+                    kind TEXT NOT NULL,
+                    folder INTEGER NOT NULL,
+                    uid INTEGER NOT NULL,
+                    target INTEGER,
+                    local_uid INTEGER,
+                    seen INTEGER,
+                    flagged INTEGER,
+                    extra INTEGER,
+                    created INTEGER NOT NULL);
+                CREATE TABLE IF NOT EXISTS download_marks (
+                    key TEXT PRIMARY KEY,
+                    account TEXT NOT NULL);
                 """);
         }
 
@@ -223,8 +241,10 @@ namespace DockPost.Engine
                 using (var cmd = c.CreateCommand())
                 {
                     cmd.Transaction = tx;
-                    cmd.CommandText = "SELECT id, path FROM folders WHERE account = $a";
+                    // la Posta in uscita è solo locale: il server non la elenca ma non va tolta
+                    cmd.CommandText = "SELECT id, path FROM folders WHERE account = $a AND kind <> $outbox";
                     cmd.Parameters.AddWithValue("$a", account);
+                    cmd.Parameters.AddWithValue("$outbox", (int)FolderKind.Outbox);
                     using var r = cmd.ExecuteReader();
                     while (r.Read()) existing.Add((r.GetInt64(0), r.GetString(1)));
                 }
@@ -458,22 +478,37 @@ namespace DockPost.Engine
         /// Sposta un messaggio in un'altra cartella solo nell'archivio (casella di prova, senza server): prende il
         /// primo UID libero della cartella di arrivo; contenuto, categorie e ricerca restano collegati.
         /// </summary>
-        public bool MoveLocal(long folder, uint uid, long target)
+        public uint? MoveLocal(long folder, uint uid, long target)
         {
             lock (_gate)
             {
                 using var c = Open();
                 using var cmd = c.CreateCommand();
                 cmd.CommandText = """
-                    UPDATE messages SET folder = $t,
-                        uid = (SELECT COALESCE(MAX(uid), 0) + 1 FROM messages WHERE folder = $t)
-                    WHERE folder = $f AND uid = $u
+                    UPDATE messages SET folder = $t, uid = $n WHERE folder = $f AND uid = $u
                     """;
+                uint next = NextLocalUid(c, target);
                 cmd.Parameters.AddWithValue("$t", target);
+                cmd.Parameters.AddWithValue("$n", (long)next);
                 cmd.Parameters.AddWithValue("$f", folder);
                 cmd.Parameters.AddWithValue("$u", (long)uid);
-                return cmd.ExecuteNonQuery() > 0;
+                return cmd.ExecuteNonQuery() > 0 ? next : null;
             }
+        }
+
+        /// <summary>
+        /// UID per un messaggio messo nella cartella solo nell'archivio (spostato offline, Posta in uscita): oltre
+        /// all'ultimo visto sul server e a quelli presenti, così non si confonde con un messaggio vero.
+        /// </summary>
+        private static uint NextLocalUid(SqliteConnection c, long folder)
+        {
+            using var cmd = c.CreateCommand();
+            cmd.CommandText = """
+                SELECT MAX(COALESCE((SELECT MAX(uid) FROM messages WHERE folder = $t), 0),
+                           COALESCE((SELECT last_uid FROM folders WHERE id = $t), 0)) + 1
+                """;
+            cmd.Parameters.AddWithValue("$t", folder);
+            return (uint)(long)cmd.ExecuteScalar()!;
         }
 
         /// <summary>Toglie i messaggi che sul server non ci sono più. Restituisce quanti.</summary>
@@ -558,7 +593,8 @@ namespace DockPost.Engine
             m.seen, m.flagged, m.answered, m.attachments, m.preview, m.body, m.size, m.in_reply_to,
             (SELECT group_concat(t.category, char(31)) FROM message_tags t WHERE t.key = COALESCE(NULLIF(m.message_id, ''), m.folder || ':' || m.uid)),
             (SELECT u.due FROM followups u WHERE u.key = COALESCE(NULLIF(m.message_id, ''), m.folder || ':' || m.uid)),
-            (SELECT u.done FROM followups u WHERE u.key = COALESCE(NULLIF(m.message_id, ''), m.folder || ':' || m.uid))
+            (SELECT u.done FROM followups u WHERE u.key = COALESCE(NULLIF(m.message_id, ''), m.folder || ':' || m.uid)),
+            EXISTS(SELECT 1 FROM download_marks d WHERE d.key = COALESCE(NULLIF(m.message_id, ''), m.folder || ':' || m.uid))
             """;
 
         private static MessageRow ReadRow(SqliteDataReader r) => new(
@@ -569,7 +605,8 @@ namespace DockPost.Engine
             r.IsDBNull(17) ? null : r.GetString(17),
             r.IsDBNull(18) ? null : r.GetString(18).Split((char)31, StringSplitOptions.RemoveEmptyEntries).OrderBy(c => c, StringComparer.CurrentCultureIgnoreCase).ToArray(),
             r.IsDBNull(19) ? null : DateTimeOffset.FromUnixTimeMilliseconds(r.GetInt64(19)).ToLocalTime(),
-            !r.IsDBNull(20) && r.GetInt64(20) != 0);
+            !r.IsDBNull(20) && r.GetInt64(20) != 0,
+            r.GetInt64(21) != 0);
 
         /// <summary>Messaggi di una cartella (o di tutte, con <paramref name="folder"/> null), dal più recente.</summary>
         public IReadOnlyList<MessageRow> Messages(long? folder, SearchQuery? query = null, int limit = 5000, string? account = null) =>

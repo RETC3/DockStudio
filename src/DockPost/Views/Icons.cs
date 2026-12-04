@@ -83,6 +83,20 @@ namespace DockPost.Views
         public const string Notes = "\uE70F";
         public const string ChevronUp = "\uE70E";
 
+        // nastro Invia/Ricevi
+        public const string Outbox = "\uE8BD";
+        public const string SendAll = "\uE724";
+        public const string RefreshFolder = "\uE72C";
+        public const string Groups = "\uE8F1";
+        public const string Status = "\uE9D9";
+        public const string CancelAll = "\uE711";
+        public const string Headers = "\uE8C3";
+        public const string Download = "\uE896";
+        public const string Unmark = "\uE894";
+        public const string Process = "\uE895";
+        public const string Preferences = "\uE713";
+        public const string Offline = "\uE709";
+
         public static TextBlock Glyph(string glyph, double size = 15, IBrush? brush = null)
         {
             var t = new TextBlock

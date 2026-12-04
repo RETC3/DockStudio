@@ -138,6 +138,51 @@ namespace DockPost.Checks
                 b.Flyout?.Hide();
                 pump();
             }
+
+            SendReceive(window, session, check, pump);
+        }
+
+        /// <summary>Scheda Invia/Ricevi: le tendine si aprono e Offline si accende e si spegne.</summary>
+        private static void SendReceive(MainWindow window, DockPost.Mail.MailSession session, Action<bool, string> check, Action pump)
+        {
+            window.ShowTabForChecks("sendReceive");
+            pump();
+            window.SelectMessage(0);
+            pump();
+            foreach (var name in new[] { "Gruppi di invio/ricezione", "Segna per il download", "Deseleziona per download", "Elabora intestazioni contrassegnate", "Preferenze download" })
+            {
+                var b = Find(window, name);
+                if (b == null) { check(false, $"Invia/Ricevi: pulsante {name}"); continue; }
+                Click(window, b, pump);
+                double width = MenuWidth(b.Flyout);
+                check(b.Flyout is { IsOpen: true } && width > 60, $"Invia/Ricevi: clic su {name}, menu aperto (largo {width:0})");
+                b.Flyout?.Hide();
+                pump();
+            }
+            foreach (var name in new[] { "Invia/Ricevi in tutte le cartelle", "Aggiorna cartella", "Invia tutti", "Mostra stato", "Annulla tutto", "Scarica intestazioni" })
+                check(Find(window, name) != null, $"Invia/Ricevi: pulsante {name}");
+
+            // Mostra stato: una finestra per account
+            if (Find(window, "Mostra stato") is { } status)
+            {
+                Click(window, status, pump);
+                var dialog = window.OwnedWindows.OfType<SyncStatusWindow>().FirstOrDefault();
+                check(dialog != null, "Mostra stato: si apre la finestra dello stato");
+                dialog?.Close();
+                pump();
+            }
+
+            // Offline acceso e spento
+            if (Find(window, "Offline") is { } offline)
+            {
+                Click(window, offline, pump);
+                check(session.WorkOffline && App.Settings.WorkOffline, "Offline: acceso con un clic");
+                if (Find(window, "Offline") is { } again) Click(window, again, pump);
+                check(!session.WorkOffline && !App.Settings.WorkOffline, "Offline: spento con un altro clic");
+            }
+            else check(false, "Invia/Ricevi: pulsante Offline");
+            window.ShowTabForChecks("home");
+            pump();
         }
     }
 }

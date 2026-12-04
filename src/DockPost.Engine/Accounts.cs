@@ -67,6 +67,12 @@ namespace DockPost.Engine
         /// <summary>Quanti giorni di posta scaricare la prima volta per ogni cartella (0 = tutta).</summary>
         public int DaysToKeep { get; set; } = 90;
 
+        /// <summary>
+        /// Preferenze download: true = solo le intestazioni (il contenuto si scarica aprendo il messaggio o con
+        /// "Elabora intestazioni contrassegnate"); false = anche i messaggi completi, in sottofondo.
+        /// </summary>
+        public bool HeadersOnly { get; set; }
+
         [JsonIgnore]
         public string SecretKey => "DockPost/" + Id;
 

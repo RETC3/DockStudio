@@ -57,8 +57,10 @@ namespace DockPost.Mail
 
         private MailClient? ClientFor(long folderId)
         {
-            if (Offline) return null;
+            if (LocalOnly) return null;
             var folder = Store.FolderById(folderId);
+            // la Posta in uscita esiste solo nell'archivio
+            if (folder?.Kind == FolderKind.Outbox) return null;
             var account = folder == null ? null : Accounts.Find(folder.AccountId);
             return account == null ? null : Client(account);
         }
@@ -92,21 +94,25 @@ namespace DockPost.Mail
         // ---- Sincronizzazione ----------------------------------------------------------------------------
 
         /// <summary>Invia/Ricevi per tutti gli account, insieme. Gli errori arrivano con <see cref="Failed"/>.</summary>
-        public async Task SyncAllAsync(CancellationToken cancel)
+        public async Task SyncAllAsync(CancellationToken cancel, Account? only = null)
         {
-            if (Offline || Interlocked.Increment(ref _syncing) > 1)
+            if (LocalOnly || Interlocked.Increment(ref _syncing) > 1)
             {
-                if (!Offline) Interlocked.Decrement(ref _syncing);
+                if (!LocalOnly) Interlocked.Decrement(ref _syncing);
                 return;
             }
+            using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancel, WorkToken);
+            var token = linked.Token;
             try
             {
-                var progress = new Progress<SyncProgress>(p => Progress?.Invoke(p));
-                await Task.WhenAll(Accounts.Items.ToList().Select(async account =>
+                await Task.WhenAll(Accounts.Items.Where(a => only == null || a.Id == only.Id).ToList().Select(async account =>
                 {
                     try
                     {
-                        int added = await Task.Run(() => Client(account).SyncAsync(new DirectProgress(p => Progress?.Invoke(p)), cancel), cancel);
+                        // Invia/Ricevi: prima le azioni fatte offline e la Posta in uscita, poi la posta nuova
+                        await ReplayAsync(account, token);
+                        await SendQueuedAsync(account, token);
+                        int added = await Task.Run(() => Client(account).SyncAsync(new DirectProgress(Report), token), token);
                         Changed?.Invoke();
                         // conversazioni ignorate, mittenti bloccati e regole sulla posta appena arrivata
                         if (await ProcessNewMailAsync(account) > 0) Changed?.Invoke();
@@ -114,7 +120,7 @@ namespace DockPost.Mail
                     catch (OperationCanceledException) { }
                     catch (Exception ex)
                     {
-                        Failed?.Invoke(account, ex);
+                        Fail(account, ex);
                     }
                 }));
             }
@@ -132,16 +138,18 @@ namespace DockPost.Mail
         /// </summary>
         private async Task PrefetchAllAsync()
         {
-            if (Offline || Interlocked.Increment(ref _prefetching) > 1)
+            if (LocalOnly || Interlocked.Increment(ref _prefetching) > 1)
             {
-                Interlocked.Decrement(ref _prefetching);
+                if (!LocalOnly) Interlocked.Decrement(ref _prefetching);
                 return;
             }
             try
             {
-                var cancel = _life.Token;
+                using var linked = CancellationTokenSource.CreateLinkedTokenSource(_life.Token, WorkToken);
+                var cancel = linked.Token;
                 int total = 0;
-                foreach (var account in Accounts.Items.ToList())
+                // con "solo intestazioni" il contenuto si scarica aprendo il messaggio o con Elabora intestazioni contrassegnate
+                foreach (var account in Accounts.Items.Where(a => !a.HeadersOnly).ToList())
                 {
                     try { total += await Task.Run(() => Client(account).PrefetchBodiesAsync(PrefetchBatch, cancel), cancel); }
                     catch (OperationCanceledException) { return; }
@@ -177,7 +185,11 @@ namespace DockPost.Mail
         public async Task SetFlagsAsync(MessageRow row, bool? seen, bool? flagged)
         {
             var client = ClientFor(row.FolderId);
-            if (client == null) Store.SetFlags(row.FolderId, row.Uid, seen, flagged);
+            if (client == null)
+            {
+                Store.SetFlags(row.FolderId, row.Uid, seen, flagged);
+                if (AccountOfFolder(row.FolderId) is { } owner) RememberFlags(owner, row, seen, flagged);
+            }
             else
             {
                 try { await client.SetFlagsAsync(row, seen, flagged, CancellationToken.None); }
@@ -196,9 +208,24 @@ namespace DockPost.Mail
                 var account = AccountOfFolder(row.FolderId);
                 var trash = account == null ? null : Store.Folders(account.Id).FirstOrDefault(f => f.Kind == FolderKind.Trash);
                 gone = permanent || trash == null || trash.Id == row.FolderId;
-                // senza server (casella di prova): nel Cestino dell'archivio, come farebbe il server
-                if (gone) Store.RemoveUids(row.FolderId, new[] { row.Uid });
-                else Store.MoveLocal(row.FolderId, row.Uid, trash!.Id);
+                // senza server (offline o casella di prova): nel Cestino dell'archivio, come farebbe il server
+                if (gone)
+                {
+                    if (account != null && Store.FolderById(row.FolderId)?.Kind == FolderKind.Outbox) DropFromOutbox(row);
+                    else if (account != null) RememberExpunge(account, row);
+                    Store.RemoveUids(row.FolderId, new[] { row.Uid });
+                }
+                else if (Store.FolderById(row.FolderId)?.Kind == FolderKind.Outbox)
+                {
+                    // dalla Posta in uscita non parte più: va nel Cestino come un messaggio qualsiasi
+                    DropFromOutbox(row);
+                    Store.MoveLocal(row.FolderId, row.Uid, trash!.Id);
+                }
+                else
+                {
+                    var local = Store.MoveLocal(row.FolderId, row.Uid, trash!.Id);
+                    RememberMove(account!, row, trash.Id, local);
+                }
             }
             else gone = await client.DeleteAsync(row, CancellationToken.None, permanent);
             Changed?.Invoke();
@@ -220,7 +247,11 @@ namespace DockPost.Mail
             foreach (var folder in folders)
             {
                 var client = ClientFor(folder);
-                if (client == null) Store.ApplyFlags(folder, Store.Messages(folder).Select(r => (r.Uid, true, r.Flagged, r.Answered)));
+                if (client == null)
+                {
+                    Store.ApplyFlags(folder, Store.Messages(folder).Select(r => (r.Uid, true, r.Flagged, r.Answered)));
+                    RememberReadAll(folder);
+                }
                 else
                 {
                     try { await client.MarkAllReadAsync(folder, CancellationToken.None); }
@@ -233,18 +264,38 @@ namespace DockPost.Mail
         public async Task MoveAsync(MessageRow row, long targetFolder)
         {
             var client = ClientFor(row.FolderId);
-            if (client == null) Store.MoveLocal(row.FolderId, row.Uid, targetFolder);
+            if (client == null)
+            {
+                bool fromOutbox = Store.FolderById(row.FolderId)?.Kind == FolderKind.Outbox;
+                if (fromOutbox) DropFromOutbox(row);
+                var local = Store.MoveLocal(row.FolderId, row.Uid, targetFolder);
+                if (!fromOutbox && AccountOfFolder(row.FolderId) is { } owner) RememberMove(owner, row, targetFolder, local);
+            }
             else await client.MoveAsync(row, targetFolder, CancellationToken.None);
             Changed?.Invoke();
         }
 
-        public async Task SendAsync(Draft draft, CancellationToken cancel)
+        /// <summary>
+        /// Invia. Restituisce false se il messaggio è rimasto in Posta in uscita: offline, o senza connessione al
+        /// server (partirà con Invia tutti o con il prossimo Invia/Ricevi).
+        /// </summary>
+        public async Task<bool> SendAsync(Draft draft, CancellationToken cancel)
         {
             var account = Accounts.Find(draft.AccountId) ?? throw new InvalidOperationException("account");
             var message = Composer.Build(draft, account);
-            if (Offline) return;
+            if (_workOffline)
+            {
+                Enqueue(account, draft, message);
+                return false;
+            }
+            if (Offline) return true;
             var client = Client(account);
-            await client.SendAsync(message, cancel);
+            try { await client.SendAsync(message, cancel); }
+            catch (MailException ex) when (ex.Kind == MailErrorKind.Network)
+            {
+                Enqueue(account, draft, message);
+                return false;
+            }
             if (draft.DraftUid is { } saved)
             {
                 try { await client.DeleteDraftAsync(saved, cancel); }
@@ -256,6 +307,14 @@ namespace DockPost.Mail
                 catch (Exception) { /* il messaggio è partito; il segno "risposto" non è essenziale */ }
             }
             Changed?.Invoke();
+            return true;
+        }
+
+        /// <summary>Il messaggio esce dalla Posta in uscita (eliminato o spostato): non partirà più.</summary>
+        private void DropFromOutbox(MessageRow row)
+        {
+            foreach (var op in Store.PendingOps().Where(o => o.Kind == PendingOp.Send && o.Folder == row.FolderId && o.Uid == row.Uid))
+                Store.RemovePendingOp(op.Id);
         }
 
         /// <summary>Salva la bozza nella cartella Bozze dell'account (anche senza destinatari).</summary>
@@ -263,14 +322,14 @@ namespace DockPost.Mail
         {
             var account = Accounts.Find(draft.AccountId) ?? throw new InvalidOperationException("account");
             var message = Composer.Build(draft, account, forDraft: true);
-            if (Offline) return;
+            if (LocalOnly) return;
             draft.DraftUid = await Client(account).SaveDraftAsync(message, draft.DraftUid, cancel);
             Changed?.Invoke();
         }
 
         public async Task DiscardDraftAsync(Draft draft)
         {
-            if (Offline || draft.DraftUid is not { } uid || Accounts.Find(draft.AccountId) is not { } account) return;
+            if (LocalOnly || draft.DraftUid is not { } uid || Accounts.Find(draft.AccountId) is not { } account) return;
             try { await Client(account).DeleteDraftAsync(uid, CancellationToken.None); } catch (Exception) { }
             draft.DraftUid = null;
             Changed?.Invoke();

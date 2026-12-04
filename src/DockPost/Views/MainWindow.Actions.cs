@@ -270,19 +270,33 @@ namespace DockPost.Views
             RefreshAll();
         }
 
-        internal async void SyncNow()
+        internal void SyncNow() => SyncNow(null);
+
+        /// <summary>Invia/Ricevi: tutti gli account, o solo <paramref name="only"/>.</summary>
+        internal void SyncNow(Account? only) =>
+            RunMailWork(token => _mail.SyncAllAsync(token, only), T("status.syncStart"),
+                () => F("status.synced", DateTime.Now.ToString("t", Languages.Culture)));
+
+        /// <summary>
+        /// Un lavoro di Invia/Ricevi con la barra di avanzamento e il testo in basso. Offline non parte: lo dice
+        /// (la casella di prova invece non ha server e non dice niente).
+        /// </summary>
+        private async void RunMailWork(Func<CancellationToken, Task> work, string start, Func<string>? done)
         {
-            if (_mail.Offline || _mail.IsSyncing || _mail.Accounts.Items.Count == 0) return;
+            if (_mail.WorkOffline && !_mail.Offline) { _status.Text = T("status.offline"); return; }
+            if (_mail.LocalOnly || _mail.IsSyncing || _mail.Accounts.Items.Count == 0) return;
             _syncCancel = new CancellationTokenSource();
             _progress.IsVisible = true;
             _progress.IsIndeterminate = true;
-            _status.Text = T("status.syncStart");
+            _status.Text = start;
             _lastFailure = null;
-            try { await _mail.SyncAllAsync(_syncCancel.Token); }
+            try { await work(_syncCancel.Token); }
+            catch (OperationCanceledException) { }
+            catch (Exception ex) { _lastFailure = Explain(ex); _status.Text = _lastFailure; }
             finally
             {
                 _progress.IsVisible = false;
-                if (_lastFailure == null) _status.Text = F("status.synced", DateTime.Now.ToString("t", Languages.Culture));
+                if (_lastFailure == null && done != null) _status.Text = done();
             }
         }
 

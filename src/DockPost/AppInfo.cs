@@ -85,6 +85,9 @@ namespace DockPost
         /// <summary>Ogni quanti minuti controllare la posta nuova (0 = solo a mano).</summary>
         public int CheckEveryMinutes { get; set; } = 5;
 
+        /// <summary>Lavora offline: nessuna connessione finché non si toglie (Invia/Ricevi › Offline).</summary>
+        public bool WorkOffline { get; set; }
+
         /// <summary>Mittenti di cui mostrare sempre le immagini remote (indirizzi in minuscolo).</summary>
         public System.Collections.Generic.List<string> TrustedImageSenders { get; set; } = new();
 

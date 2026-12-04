@@ -40,6 +40,7 @@ namespace DockPost.Checks
             Section("Archivio locale", CheckStore);
             Section("Ricerca", CheckSearch);
             Section("Organizzare la posta", CheckOrganize);
+            Section("Invia/Ricevi e Offline", () => SendReceiveChecks.Run(Check, TempFolder));
             Section("Tipi di cartella", CheckFolderKinds);
             Section("Editor di testo ricco", CheckEditorDocument);
             Section("Gruppi per data e avatar", CheckGroups);
@@ -757,6 +758,11 @@ namespace DockPost.Checks
                     window.SelectMessage(0);
                     Pump(40);
                     Save(window, "posta-" + suffix);
+                    window.ShowTabForChecks("sendReceive");
+                    Pump();
+                    Save(window, "invia-ricevi-" + suffix);
+                    window.ShowTabForChecks("home");
+                    Pump();
                     if (language == "it" && !dark)
                     {
                         // clic simulati sul nastro, in una casella di prova a parte (sposta ed elimina messaggi)

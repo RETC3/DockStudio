@@ -94,6 +94,7 @@ namespace DockPost
         {
             session.Rules = () => App.Settings.Rules.Where(r => r.Enabled).ToList();
             session.BlockedSenders = () => App.Settings.BlockedSenders.ToList();
+            session.WorkOffline = App.Settings.WorkOffline;
             return session;
         }
 

@@ -249,6 +249,18 @@ namespace DockPost.Engine
                 return added;
             }, cancel);
 
+        /// <summary>Aggiorna cartella: solo quella indicata (messaggi nuovi, letti/contrassegnati, spariti).</summary>
+        public Task<int> SyncFolderAsync(long folderId, IProgress<SyncProgress>? progress, CancellationToken cancel) =>
+            WithImap(async client =>
+            {
+                var info = Store.FolderById(folderId) ?? throw new FolderNotFoundException("?");
+                var folder = await client.GetFolderAsync(info.Path, cancel);
+                progress?.Report(new SyncProgress(Account.Id, folder.Name, 0, 1));
+                int added = await SyncFolder(folder, folderId, cancel);
+                progress?.Report(new SyncProgress(Account.Id, "", 1, 1));
+                return added;
+            }, cancel);
+
         private async Task<int> SyncFolder(IMailFolder folder, long id, CancellationToken cancel)
         {
             await folder.OpenAsync(FolderAccess.ReadOnly, cancel);
@@ -526,6 +538,44 @@ namespace DockPost.Engine
             }, cancel);
             Store.RemoveUids(row.FolderId, new[] { row.Uid });
             return true;
+        }
+
+        /// <summary>
+        /// Porta sul server un'azione fatta offline. Un messaggio che sul server non c'è più (eliminato altrove) non
+        /// è un errore: l'azione si considera fatta.
+        /// </summary>
+        public async Task ReplayAsync(PendingOp op, CancellationToken cancel)
+        {
+            if (Store.FolderById(op.Folder) is null) return;
+            await WithImap(async client =>
+            {
+                IMailFolder folder;
+                try { folder = await OpenFolder(client, op.Folder, FolderAccess.ReadWrite, cancel); }
+                catch (FolderNotFoundException) { return 0; }
+                var uid = new UniqueId(op.Uid);
+                switch (op.Kind)
+                {
+                    case PendingOp.Flags:
+                        if (op.Seen == true) await folder.AddFlagsAsync(uid, MessageFlags.Seen, true, cancel);
+                        if (op.Seen == false) await folder.RemoveFlagsAsync(uid, MessageFlags.Seen, true, cancel);
+                        if (op.Flagged == true) await folder.AddFlagsAsync(uid, MessageFlags.Flagged, true, cancel);
+                        if (op.Flagged == false) await folder.RemoveFlagsAsync(uid, MessageFlags.Flagged, true, cancel);
+                        break;
+                    case PendingOp.ReadAll:
+                        var all = await folder.SearchAsync(MailKit.Search.SearchQuery.NotSeen, cancel);
+                        if (all.Count > 0) await folder.AddFlagsAsync(all, MessageFlags.Seen, true, cancel);
+                        break;
+                    case PendingOp.Move when op.Target is { } targetId && Store.FolderById(targetId) is { } target:
+                        await folder.MoveToAsync(uid, await client.GetFolderAsync(target.Path, cancel), cancel);
+                        break;
+                    case PendingOp.Expunge:
+                        await folder.AddFlagsAsync(uid, MessageFlags.Deleted, true, cancel);
+                        if (client.Capabilities.HasFlag(ImapCapabilities.UidPlus)) await folder.ExpungeAsync(new[] { uid }, cancel);
+                        else await folder.ExpungeAsync(cancel);
+                        break;
+                }
+                return 0;
+            }, cancel);
         }
 
         // ---- Invio ---------------------------------------------------------------------------------------

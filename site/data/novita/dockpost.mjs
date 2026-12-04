@@ -8,6 +8,18 @@
 
 export const versioni = [
   {
+    versione: '1.2.0',
+    data: '2026-12-04',
+    titolo: 'Invia/Ricevi, Posta in uscita e Offline',
+    voci: [
+      ['nuovo', "**Nastro Invia/Ricevi a gruppi**: Invia e ricevi, Download, Server e Preferenze, come nei programmi di posta classici."],
+      ['nuovo', "**Offline**: si lavora sulla posta già scaricata. Letto, spostamenti ed eliminazioni arrivano al server quando torni online."],
+      ['nuovo', "**Posta in uscita**: i messaggi scritti offline, o quando manca la rete, aspettano lì e partono con Invia tutti o con il prossimo Invia/Ricevi."],
+      ['nuovo', "**Solo intestazioni**: per ogni account si può scaricare solo l'elenco dei messaggi; quelli segnati si scaricano con Elabora intestazioni contrassegnate."],
+      ['nuovo', "**Aggiorna cartella**, **Mostra stato** con l'avanzamento di ogni account e **Annulla tutto**."],
+    ],
+  },
+  {
     versione: '1.1.1',
     data: '2026-12-04',
     titolo: 'Menu del nastro Home',

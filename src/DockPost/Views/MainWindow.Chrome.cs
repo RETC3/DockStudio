@@ -190,20 +190,6 @@ namespace DockPost.Views
             return b;
         }
 
-        private Control BuildSendReceiveRibbon()
-        {
-            var all = FlatButton(Icons.Sync, T("action.syncAll"), SyncNow);
-            all.Tag = "ribbon";
-            _accountButtons.Add(all);
-            var every = WithMenu(FlatButton(Icons.Clock, F("action.every", EveryLabel()), null, dropDown: true),
-                (T("every.never"), () => SetEvery(0)),
-                (F("every.minutes", 5), () => SetEvery(5)),
-                (F("every.minutes", 15), () => SetEvery(15)),
-                (F("every.minutes", 30), () => SetEvery(30)));
-            var add = FlatButton(Icons.Add, T("menu.addAccount"), async () => await AddAccount());
-            return Row(all, every, Divider(), add);
-        }
-
         private static string EveryLabel() =>
             App.Settings.CheckEveryMinutes <= 0 ? T("every.never") : F("every.minutes", App.Settings.CheckEveryMinutes);
 

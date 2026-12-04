@@ -319,6 +319,12 @@ namespace DockPost.Views
             Grid.SetRow(subject, 1);
             grid.Children.Add(subject);
             var marks = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4, HorizontalAlignment = HorizontalAlignment.Right };
+            if (row.MarkedForDownload && !row.HasBody)
+            {
+                var mark = Icons.Glyph(Icons.Download, 11, accent);
+                ToolTip.SetTip(mark, T("list.markedForDownload"));
+                marks.Children.Add(mark);
+            }
             if (row.HasAttachments) marks.Children.Add(Icons.Glyph(Icons.Attach, 11));
             if (row.Answered) marks.Children.Add(Icons.Glyph(Icons.Reply, 11));
             if (row.Completed && !row.Flagged) marks.Children.Add(Icons.Glyph(Icons.CheckMark, 11, new SolidColorBrush(Color.Parse("#107C10"))));
@@ -421,7 +427,7 @@ namespace DockPost.Views
         {
             flyout.Items.Clear();
             if (_selected is not { } row || _mail.AccountOfFolder(row.FolderId) is not { } account) return;
-            foreach (var f in _mail.Store.Folders(account.Id).Where(f => f.Id != row.FolderId))
+            foreach (var f in _mail.Store.Folders(account.Id).Where(f => f.Id != row.FolderId && f.Kind != FolderKind.Outbox))
             {
                 var item = new MenuItem { Header = new string(' ', f.Depth * 3) + FolderTitle(f), Icon = Icons.Glyph(FolderGlyph(f.Kind), 13) };
                 item.Click += async (_, _) => await Run(async () =>
@@ -456,7 +462,7 @@ namespace DockPost.Views
             {
                 var content = await _mail.OpenAsync(row, cancel);
                 if (cancel.IsCancellationRequested) return;
-                if (content == null) { _reading.ShowPlaceholder(T("reading.unavailable")); return; }
+                if (content == null) { _reading.ShowPlaceholder(_mail.WorkOffline ? T("reading.offline") : T("reading.unavailable")); return; }
                 _reading.Show(row, content, App.Settings.TrustedImageSenders.Contains(row.FromAddress.ToLowerInvariant()));
                 _shownId = row.Id;
                 if (!row.Seen)

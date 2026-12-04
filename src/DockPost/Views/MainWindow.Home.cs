@@ -25,7 +25,7 @@ namespace DockPost.Views
 
         // ---- Pezzi del nastro ------------------------------------------------------------------------------
 
-        private static Button Big(string glyph, string text, Action? click, bool dropDown = false, IBrush? iconBrush = null)
+        private static Button Big(string glyph, string text, Action? click, bool dropDown = false, IBrush? iconBrush = null, double labelWidth = 72)
         {
             var panel = new StackPanel { Spacing = 3, HorizontalAlignment = HorizontalAlignment.Center };
             panel.Children.Add(Icons.Glyph(glyph, 22, iconBrush));
@@ -33,7 +33,7 @@ namespace DockPost.Views
             var label = new UiTextBlock
             {
                 FontSize = 12, TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.Center,
-                MaxWidth = 72, HorizontalAlignment = HorizontalAlignment.Center,
+                MaxWidth = labelWidth, HorizontalAlignment = HorizontalAlignment.Center,
             };
             label.Inlines!.Add(new Avalonia.Controls.Documents.Run(text));
             if (dropDown)
