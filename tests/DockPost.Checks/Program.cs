@@ -765,6 +765,16 @@ namespace DockPost.Checks
                     window.ShowTabForChecks("view");
                     Pump();
                     Save(window, "visualizza-" + suffix);
+                    // schermo largo: tutti i pulsanti grandi e la raccolta intera; con la Posta in arrivo evidenziata accesa
+                    window.Width = 1920;
+                    App.Settings.FocusedInbox = true;
+                    window.ApplyViewForChecks();
+                    Pump(20);
+                    Save(window, "visualizza-largo-" + suffix);
+                    App.Settings.FocusedInbox = false;
+                    window.Width = 1280;
+                    window.ApplyViewForChecks();
+                    Pump(20);
                     // visualizzazione Singola, conversazioni e Barra Da fare
                     App.Settings.ListView = "Single";
                     App.Settings.Conversations = true;

@@ -20,6 +20,7 @@ namespace DockPost.Views
         /// <summary>Le colonne della visualizzazione Singola, nell'ordine in cui le propone Aggiungi colonne.</summary>
         internal static readonly string[] AllColumns = { "Attachment", "Flag", "From", "To", "Subject", "Date", "Size", "Categories", "Folder" };
 
+        /// <summary>Le disposizioni: le prime otto sono le tessere della raccolta, tutte nella tendina.</summary>
         private static readonly (MessageSort Sort, string Key, string Glyph)[] Arrangements =
         {
             (MessageSort.Date, "arrange.date", Icons.Calendar),
@@ -27,38 +28,57 @@ namespace DockPost.Views
             (MessageSort.To, "arrange.to", Icons.People),
             (MessageSort.Categories, "arrange.categories", Icons.Category),
             (MessageSort.Flag, "arrange.flag", Icons.Flag),
+            (MessageSort.FlagStart, "arrange.flagStart", Icons.FlagStart),
+            (MessageSort.FlagDue, "arrange.flagDue", Icons.Clock),
             (MessageSort.Size, "arrange.size", Icons.Size),
             (MessageSort.Subject, "arrange.subject", Icons.Subject),
             (MessageSort.Attachments, "arrange.attachments", Icons.Attach),
         };
+
+        /// <summary>Quanto è stretto il nastro Visualizza: 0 = largo, 1 = Visualizzazione corrente e Finestra in colonna,
+        /// 2 = riquadri del Layout in colonna, 3 = testi brevi (gli interi nel suggerimento), 4 = raccolta con due
+        /// tessere per riga, 5 = raccolta in un menu.</summary>
+        private int _viewLevel;
+        private readonly double[] _viewWidths = new double[6];
 
         private bool SingleView => App.Settings.ListView == "Single";
 
         private Control BuildViewRibbon()
         {
             var s = App.Settings;
+            int level = _viewLevel;
+            bool brief = level >= 3;
+            Button Cmd(string glyph, string key, Action? click, bool dropDown = false, double width = 84, bool small = false) =>
+                small ? Small(glyph, T(key), click, dropDown) : Big(glyph, T(key), click, dropDown, labelWidth: width);
+            // testo breve nel nastro stretto; quello intero resta nel suggerimento e per l'accessibilità
+            Button Brief(Button b, string key) => brief ? Short(b, T(key)) : b;
 
             // Visualizzazione corrente
-            var change = Big(Icons.ChangeView, T("view.change"), null, dropDown: true);
+            var change = Big(Icons.ChangeView, T("view.change"), null, dropDown: true, labelWidth: 100);
             change.Flyout = Menu(m =>
             {
                 m.Items.Add(Radio(T("view.compact"), !SingleView, () => SetListView("Compact")));
                 m.Items.Add(Radio(T("view.single"), SingleView, () => SetListView("Single")));
             });
-            // testi brevi nel nastro, quelli interi nel suggerimento e per l'accessibilità
-            var settings = Short(Small(Icons.Settings, T("view.settingsShort"), async () => await ShowViewSettings()), T("view.settings"));
-            var reset = Short(Small(Icons.ResetView, T("view.resetShort"), ResetView), T("view.reset"));
+            var settings = Brief(Cmd(Icons.Settings, brief ? "view.settingsShort" : "view.settings", async () => await ShowViewSettings(), width: 96, small: level >= 1), "view.settings");
+            var reset = Brief(Cmd(Icons.ResetView, brief ? "view.resetShort" : "view.reset", ResetView, width: 150, small: level >= 1), "view.reset");
 
             // Messaggi
             var conversations = new CheckBox
             {
-                Content = new UiTextBlock { Text = T("view.conversations"), FontSize = 12 },
+                Content = new UiTextBlock { Text = T(brief ? "view.conversationsShort" : "view.conversations"), FontSize = 12 },
                 IsChecked = s.Conversations, Padding = new Thickness(6, 0), MinHeight = 22, Margin = new Thickness(4, 0, 0, 0),
             };
             Avalonia.Automation.AutomationProperties.SetName(conversations, T("view.conversations"));
             conversations.IsCheckedChanged += (_, _) => SetConversations(conversations.IsChecked == true);
-            var conversationSettings = Small(Icons.Conversation, T("view.conversationSettings"), null, dropDown: true);
+            if (brief) ToolTip.SetTip(conversations, T("view.conversations"));
+            var conversationSettings = Brief(Small(Icons.Conversation, T(brief ? "view.settingsShort" : "view.conversationSettings"), null, dropDown: true), "view.conversationSettings");
             conversationSettings.Flyout = Menu(FillConversationMenu);
+            // come nei programmi classici: senza conversazioni le loro impostazioni non servono
+            conversationSettings.IsEnabled = s.Conversations;
+
+            // Posta in arrivo evidenziata
+            var focused = Toggled(Brief(Big(Icons.Focused, T(brief ? "view.focusedShort" : "view.focused"), ToggleFocusedInbox, labelWidth: 112), "view.focused"), s.FocusedInbox);
 
             // Disposizione
             var preview = Big(Icons.Preview, T("view.preview"), null, dropDown: true);
@@ -71,28 +91,35 @@ namespace DockPost.Views
                     m.Items.Add(Radio(F(n == 1 ? "view.previewLine" : "view.previewLines", n), s.PreviewLines == n, () => SetPreviewLines(lines)));
                 }
             });
+            Control gallery;
+            if (level >= 5)
+            {
+                var arrange = Big(Icons.Sort, T("view.arrangement"), null, dropDown: true);
+                arrange.Flyout = Menu(FillArrangementMenu);
+                gallery = arrange;
+            }
+            else gallery = ArrangementGallery(level >= 4 ? 2 : 4);
             var reverse = Small(Icons.Sort, T("view.reverse"), ReverseSort);
             var columns = Small(Icons.Columns, T("view.addColumns"), async () => await ShowColumns());
             var expand = Small(Icons.ExpandCollapse, T("view.expandCollapse"), null, dropDown: true);
             expand.Flyout = Menu(FillExpandMenu);
 
             // Layout
-            var spacing = Big(Icons.Spacing, T("view.spacing"), ToggleSpacing);
-            if (s.CompactSpacing) spacing.Background = new SolidColorBrush(AppInfo.Accent, 0.22);
-            Avalonia.Automation.AutomationProperties.SetName(spacing, T("view.spacing") + (s.CompactSpacing ? " ✓" : ""));
-            var folderPane = Small(Icons.Folder, T("view.folderPane"), null, dropDown: true);
+            var spacing = Toggled(Big(Icons.Spacing, T("view.spacing"), ToggleSpacing), s.CompactSpacing);
+            bool smallPanes = level >= 2;
+            var folderPane = Cmd(Icons.Folder, "view.folderPane", null, dropDown: true, width: 88, small: smallPanes);
             folderPane.Flyout = Menu(m =>
             {
                 m.Items.Add(Radio(T("view.normal"), App.Settings.FolderPaneVisible, () => SetFolderPane(true)));
                 m.Items.Add(Radio(T("view.off"), !App.Settings.FolderPaneVisible, () => SetFolderPane(false)));
             });
-            var readingPane = Small(Icons.ReadingPane, T("view.readingPane"), null, dropDown: true);
+            var readingPane = Cmd(Icons.ReadingPane, "view.readingPane", null, dropDown: true, width: 76, small: smallPanes);
             readingPane.Flyout = Menu(m =>
             {
                 foreach (var (where, key) in new[] { ("Right", "view.right"), ("Bottom", "view.bottom"), ("Off", "view.off") })
                     m.Items.Add(Radio(T(key), App.Settings.ReadingPane == where, () => SetReadingPane(where)));
             });
-            var todo = Small(Icons.ToDo, T("view.todoBar"), null, dropDown: true);
+            var todo = Cmd(Icons.ToDo, "view.todoBar", null, dropDown: true, width: 72, small: smallPanes);
             todo.Flyout = Menu(m =>
             {
                 m.Items.Add(Radio(T("view.todoTasks"), App.Settings.ToDoBar, () => SetToDoBar(true)));
@@ -100,25 +127,23 @@ namespace DockPost.Views
             });
 
             // Finestra
-            var reminders = Small(Icons.Reminder, T("view.reminders"), () => ShowReminders(automatic: false));
-            var closeAll = Small(Icons.CloseAll, T("view.closeAll"), CloseAllItems);
+            bool smallWindow = level >= 1;
+            var reminders = Cmd(Icons.Reminder, "view.reminders", () => ShowReminders(automatic: false), width: 76, small: smallWindow);
+            var openWindow = Selection(Cmd(Icons.OpenWindow, "view.openWindow", () => { if (_selected is { } r) OpenInWindow(r); }, width: 96, small: smallWindow));
+            var closeAll = Cmd(Icons.CloseAll, "view.closeAll", CloseAllItems, width: 80, small: smallWindow);
 
-            var groupsPanel = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 2 };
+            var groups = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 2 };
             foreach (var c in new[]
             {
-                Group(T("view.groupCurrent"), change, Stack(settings, reset)), Divider(),
+                level >= 1 ? Group(T("view.groupCurrent"), change, Stack(settings, reset)) : Group(T("view.groupCurrent"), change, settings, reset), Divider(),
                 Group(T("view.groupMessages"), Stack(conversations, conversationSettings)), Divider(),
-                Group(T("view.groupArrangement"), preview, ArrangementGallery(), Stack(reverse, columns, expand)), Divider(),
-                Group(T("view.groupLayout"), spacing, Stack(folderPane, readingPane, todo)), Divider(),
-                Group(T("view.groupWindow"), Stack(reminders, closeAll)),
+                Group(T(brief ? "view.groupFocusedShort" : "view.groupFocused"), focused), Divider(),
+                Group(T("view.groupArrangement"), preview, gallery, Stack(reverse, columns, expand)), Divider(),
+                smallPanes ? Group(T("view.groupLayout"), spacing, Stack(folderPane, readingPane, todo)) : Group(T("view.groupLayout"), spacing, folderPane, readingPane, todo), Divider(),
+                smallWindow ? Group(T("view.groupWindow"), Stack(reminders, openWindow, closeAll)) : Group(T("view.groupWindow"), reminders, openWindow, closeAll),
             })
-                groupsPanel.Children.Add(c);
-            return new ScrollViewer
-            {
-                Content = groupsPanel,
-                HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto,
-                VerticalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled,
-            };
+                groups.Children.Add(c);
+            return AdaptiveRibbon(groups, "view", () => _viewLevel, l => _viewLevel = l, _viewWidths);
         }
 
         private static Button Short(Button b, string full)
@@ -128,18 +153,33 @@ namespace DockPost.Views
             return b;
         }
 
-        /// <summary>Raccolta della Disposizione: Data, Da, A, Categorie in vista, le altre nella tendina.</summary>
-        private Control ArrangementGallery()
+        /// <summary>Un pulsante che resta acceso (sfondo colorato, ✓ per l'accessibilità) quando la sua scelta è attiva.</summary>
+        private static Button Toggled(Button b, bool on)
         {
-            var tiles = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,Auto"), RowDefinitions = new RowDefinitions("Auto,Auto") };
-            for (int i = 0; i < 4; i++)
+            if (!on) return b;
+            b.Background = new SolidColorBrush(AppInfo.Accent, 0.22);
+            Avalonia.Automation.AutomationProperties.SetName(b, Avalonia.Automation.AutomationProperties.GetName(b) + " ✓");
+            return b;
+        }
+
+        /// <summary>Raccolta della Disposizione: le tessere su due righe (quattro o due per riga), le altre nella tendina.</summary>
+        private Control ArrangementGallery(int perRow)
+        {
+            var tiles = new Grid { RowDefinitions = new RowDefinitions("Auto,Auto") };
+            for (int i = 0; i < perRow; i++) tiles.ColumnDefinitions.Add(new ColumnDefinition(GridLength.Auto));
+            int count = perRow * 2;
+            for (int i = 0; i < count; i++)
             {
                 var (sort, key, glyph) = Arrangements[i];
-                var tile = Small(glyph, T(key), () => SetSort(sort, keepDirection: true));
+                // le tessere dei contrassegni hanno un testo breve; quello intero è nel suggerimento e per l'accessibilità
+                var tile = Short(Small(glyph, T(TileKey(key)), () => SetSort(sort, keepDirection: true)), T(key));
                 tile.MinWidth = 70;
+                tile.MaxWidth = 150;
+                tile.HorizontalAlignment = HorizontalAlignment.Stretch;
+                if (((StackPanel)tile.Content!).Children[1] is UiTextBlock text) text.TextTrimming = TextTrimming.CharacterEllipsis;
                 if (CurrentSort == sort) tile.Background = new SolidColorBrush(AppInfo.Accent, 0.22);
-                Grid.SetColumn(tile, i % 2);
-                Grid.SetRow(tile, i / 2);
+                Grid.SetColumn(tile, i % perRow);
+                Grid.SetRow(tile, i / perRow);
                 tiles.Children.Add(tile);
             }
             var more = new Button
@@ -159,6 +199,8 @@ namespace DockPost.Views
                 BorderBrush = new SolidColorBrush(Colors.Gray, 0.35), VerticalAlignment = VerticalAlignment.Top,
             };
         }
+
+        private static string TileKey(string key) => key is "arrange.flagStart" or "arrange.flagDue" ? key + "Tile" : key;
 
         private void FillArrangementMenu(MenuFlyout m)
         {
@@ -216,6 +258,12 @@ namespace DockPost.Views
         private void SetListView(string view) => SaveView(() => App.Settings.ListView = view);
         private void SetPreviewLines(int lines) => SaveView(() => App.Settings.PreviewLines = Math.Clamp(lines, 0, 3));
         private void SetGroupByDate(bool on) => SaveView(() => App.Settings.GroupByDate = on);
+
+        private void ToggleFocusedInbox()
+        {
+            _showingOther = false;
+            SaveView(() => App.Settings.FocusedInbox = !App.Settings.FocusedInbox);
+        }
         private void ToggleSpacing() => SaveView(() => App.Settings.CompactSpacing = !App.Settings.CompactSpacing);
 
         private void SetConversations(bool on)
@@ -310,6 +358,9 @@ namespace DockPost.Views
         }
 
         internal void ExpandAllForChecks() => SetAllThreads(expand: true);
+        internal int ViewLevelForChecks => _viewLevel;
+        internal void SelectFirstForChecks() => _messages.SelectedItem = EntriesForChecks.FirstOrDefault();
+        internal bool OtherTabForChecks => _showingOther;
 
         internal bool ColumnHeaderVisible => _columnHeader.IsVisible;
         internal IReadOnlyList<MessageEntry> EntriesForChecks => (_messages.ItemsSource as IEnumerable<ListEntry>)?.OfType<MessageEntry>().ToList() ?? new List<MessageEntry>();

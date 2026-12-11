@@ -206,7 +206,13 @@ namespace DockPost.Checks
         {
             window.ShowTabForChecks("view");
             pump();
-            foreach (var name in new[] { "Cambia visualizzazione", "Impostazioni conversazioni", "Anteprima messaggio", "Disposizione", "Espandi/comprimi",
+            // a 1280 pixel il nastro sta tutto nella finestra, con un livello più compatto
+            var closeAllButton = Named(window, "Chiudi tutti gli elementi");
+            double right = closeAllButton?.TranslatePoint(new Point(closeAllButton.Bounds.Width, 0), window)?.X ?? double.MaxValue;
+            check(right < window.Bounds.Width - 20, $"Visualizza a 1280: tutto il nastro si vede (livello {window.ViewLevelForChecks}, fine a {right:0})");
+            check(Named(window, "Comprimi il nastro") != null, "Visualizza: freccia per comprimere il nastro");
+            check(Named(window, "Impostazioni conversazioni") is { IsEnabled: false }, "Impostazioni conversazioni: spento senza conversazioni");
+            foreach (var name in new[] { "Cambia visualizzazione", "Anteprima messaggio", "Disposizione", "Espandi/comprimi",
                          "Riquadro delle cartelle", "Riquadro di lettura", "Barra Da fare" })
             {
                 var b = Named(window, name);
@@ -218,8 +224,42 @@ namespace DockPost.Checks
                 pump();
             }
             foreach (var name in new[] { "Impostazioni visualizzazione", "Ripristina visualizzazione corrente", "Mostra come conversazioni", "Cambia ordine",
-                         "Aggiungi colonne", "Riduci spaziatura", "Finestra promemoria", "Chiudi tutti gli elementi", "Data", "Da", "A", "Categorie" })
+                         "Aggiungi colonne", "Riduci spaziatura", "Finestra promemoria", "Apri in un'altra finestra", "Chiudi tutti gli elementi",
+                         "Mostra Posta in arrivo evidenziata" })
                 check(Named(window, name) != null, $"Visualizza: pulsante {name}");
+
+            // finestra larga: pulsanti grandi e tutte le otto tessere della Disposizione
+            double oldWidth = window.Width;
+            window.Width = 2400;
+            for (int i = 0; i < 6; i++) pump();
+            check(window.ViewLevelForChecks == 0, $"Visualizza larga: livello 0 ({window.ViewLevelForChecks})");
+            foreach (var name in new[] { "Data", "Da", "A", "Categorie", "Stato contrassegno", "Contrassegno: Data inizio", "Contrassegno: Data di scadenza", "Dimensioni" })
+                check(Named(window, name) != null, $"Disposizione: tessera {name}");
+            if (Named(window, "Contrassegno: Data di scadenza") is { } dueTile) Click(window, dueTile, pump);
+            check(App.Settings.Sort == "FlagDue", $"Disposizione: Contrassegno: Data di scadenza ({App.Settings.Sort})");
+            window.Width = oldWidth;
+            for (int i = 0; i < 6; i++) pump();
+            check(window.ViewLevelForChecks > 0, $"Visualizza di nuovo stretta: livello {window.ViewLevelForChecks}");
+
+            // Apri in un'altra finestra: il messaggio scelto in una finestra sua
+            window.SelectFirstForChecks();
+            pump();
+            if (Named(window, "Apri in un'altra finestra") is { IsEnabled: true } openWindow) Click(window, openWindow, pump);
+            check(window.OwnedWindows.Count == 1, $"Apri in un'altra finestra: si apre ({window.OwnedWindows.Count})");
+            foreach (var w in window.OwnedWindows.ToList()) w.Close();
+            pump();
+
+            // Posta in arrivo evidenziata: schede Evidenziata e Altro, newsletter e notifiche in Altro
+            int all = window.EntriesForChecks.Count;
+            if (Named(window, "Mostra Posta in arrivo evidenziata") is { } focused) Click(window, focused, pump);
+            int inFocused = window.EntriesForChecks.Count;
+            check(App.Settings.FocusedInbox && Named(window, "Evidenziata", ribbon: false) != null && inFocused < all, $"Evidenziata: {inFocused} di {all}");
+            if (Named(window, "Altro", ribbon: false) is { } otherTab) Click(window, otherTab, pump);
+            int inOther = window.EntriesForChecks.Count;
+            check(window.OtherTabForChecks && inOther + inFocused == all, $"Altro: {inOther} messaggi");
+            if (Named(window, "Evidenziata", ribbon: false) is { } focusTab) Click(window, focusTab, pump);
+            if (Named(window, "Mostra Posta in arrivo evidenziata ✓") is { } focusedOff) Click(window, focusedOff, pump);
+            check(!App.Settings.FocusedInbox && window.EntriesForChecks.Count == all && Named(window, "Evidenziata", ribbon: false) == null, "Evidenziata: spenta, di nuovo tutti");
 
             // Singola: tabella a colonne, un clic sull'intestazione ordina
             ChooseFromMenu(window, "Cambia visualizzazione", "Singola", pump);
@@ -233,11 +273,20 @@ namespace DockPost.Checks
                 check(App.Settings.SortDescending != descending, "di nuovo Da: ordine invertito");
             }
             else check(false, "intestazione della colonna Da");
-            if (Named(window, "Data") is { } date) Click(window, date, pump);
-            check(App.Settings.Sort == "Date", "Disposizione: Data");
+            ChooseFromMenu(window, "Disposizione", "Data", pump);
+            check(App.Settings.Sort == "Date", $"Disposizione: Data ({App.Settings.Sort})");
 
             // conversazioni: Cena di sabato con la risposta in Posta inviata
             if (Named(window, "Mostra come conversazioni") is { } conversations) Click(window, conversations, pump);
+            if (Named(window, "Impostazioni conversazioni") is { IsEnabled: true } convSettings)
+            {
+                Click(window, convSettings, pump);
+                double width = MenuWidth(convSettings.Flyout);
+                check(convSettings.Flyout is { IsOpen: true } && width > 60, $"Impostazioni conversazioni: menu aperto (largo {width:0})");
+                convSettings.Flyout?.Hide();
+                pump();
+            }
+            else check(false, "Impostazioni conversazioni: acceso con le conversazioni");
             var thread = window.EntriesForChecks.FirstOrDefault(e => e.IsThread);
             check(App.Settings.Conversations && thread is { Count: 2 }, $"conversazioni: una riga con 2 messaggi ({thread?.Count})");
             if (Named(window, "Espandi la conversazione", ribbon: false) is { } chevron)

@@ -242,8 +242,18 @@ namespace DockPost.Views
             })
                 groups.Children.Add(c);
 
+            return AdaptiveRibbon(groups, "home", () => _homeLevel, l => _homeLevel = l, _homeWidths);
+        }
+
+        /// <summary>
+        /// Il nastro con la freccia per comprimerlo a destra. Se i gruppi non ci stanno passa al livello successivo
+        /// (più compatto), e torna indietro quando c'è di nuovo spazio; ogni livello ricorda la larghezza misurata.
+        /// </summary>
+        private Control AdaptiveRibbon(StackPanel groups, string tab, Func<int> getLevel, Action<int> setLevel, double[] widths)
+        {
             var collapse = new Button { Content = Icons.Glyph(Icons.ChevronUp, 10), Classes = { "flat" }, Padding = new Thickness(6, 3), VerticalAlignment = VerticalAlignment.Bottom };
             ToolTip.SetTip(collapse, T("home.collapse"));
+            Avalonia.Automation.AutomationProperties.SetName(collapse, T("home.collapseShort"));
             collapse.Click += (_, _) => CollapseRibbon();
             var all = new DockPanel();
             DockPanel.SetDock(collapse, Dock.Right);
@@ -254,19 +264,19 @@ namespace DockPost.Views
                 HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Hidden,
                 VerticalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled,
             });
-            // se il nastro non ci sta passa alla forma compatta, e torna larga quando c'è di nuovo spazio
             all.SizeChanged += (_, e) =>
             {
                 double room = e.NewSize.Width - collapse.Bounds.Width - 8;
                 if (room <= 0) return;
                 groups.Measure(Size.Infinity);
-                _homeWidths[_homeLevel] = groups.DesiredSize.Width;
-                int level = _homeLevel;
-                if (_homeWidths[level] > room && level < 3) level++;
-                else if (level > 0 && _homeWidths[level - 1] > 0 && _homeWidths[level - 1] <= room) level--;
-                if (level == _homeLevel) return;
-                _homeLevel = level;
-                Avalonia.Threading.Dispatcher.UIThread.Post(() => { if (_tab == "home") ShowTab("home"); });
+                int current = getLevel();
+                widths[current] = groups.DesiredSize.Width;
+                int level = current;
+                if (widths[level] > room && level < widths.Length - 1) level++;
+                else if (level > 0 && widths[level - 1] > 0 && widths[level - 1] <= room) level--;
+                if (level == current) return;
+                setLevel(level);
+                Avalonia.Threading.Dispatcher.UIThread.Post(() => { if (_tab == tab) ShowTab(tab); });
             };
             return all;
         }

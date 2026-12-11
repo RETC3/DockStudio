@@ -81,7 +81,7 @@ namespace DockPost.Engine
     }
 
     /// <summary>Ordine dell'elenco dei messaggi.</summary>
-    public enum MessageSort { Date, Sender, Subject, Size, To, Categories, Flag, Attachments }
+    public enum MessageSort { Date, Sender, Subject, Size, To, Categories, Flag, Attachments, FlagStart, FlagDue }
 
     /// <summary>
     /// Archivio locale della posta: un database SQLite (cartelle, intestazioni, indice di ricerca) e accanto i
@@ -192,6 +192,16 @@ namespace DockPost.Engine
                     key TEXT PRIMARY KEY,
                     account TEXT NOT NULL);
                 """);
+            // 1.4: quando è stato messo il contrassegno (per l'ordine Contrassegno: Data inizio)
+            if (!HasColumn(c, "followups", "started")) Exec(c, "ALTER TABLE followups ADD COLUMN started INTEGER;");
+        }
+
+        private static bool HasColumn(SqliteConnection c, string table, string column)
+        {
+            using var cmd = c.CreateCommand();
+            cmd.CommandText = $"SELECT COUNT(*) FROM pragma_table_info('{table}') WHERE name = $n";
+            cmd.Parameters.AddWithValue("$n", column);
+            return Convert.ToInt64(cmd.ExecuteScalar()) > 0;
         }
 
         /// <summary>Chiave di un messaggio per categorie, scadenze e conversazioni ignorate (vedi <see cref="MessageRow.Key"/>).</summary>
@@ -597,6 +607,10 @@ namespace DockPost.Engine
             EXISTS(SELECT 1 FROM download_marks d WHERE d.key = COALESCE(NULLIF(m.message_id, ''), m.folder || ':' || m.uid))
             """;
 
+        /// <summary>Il messaggio ha un contrassegno aperto: segnato e non completato, o con una scadenza non completata.</summary>
+        private const string OpenFlag =
+            "((m.flagged = 1 OR EXISTS(SELECT 1 FROM followups u WHERE u.key = " + KeySql + " AND u.done = 0)) AND NOT EXISTS(SELECT 1 FROM followups u WHERE u.key = " + KeySql + " AND u.done = 1))";
+
         private const string FirstCategory =
             "(SELECT min(lower(t.category)) FROM message_tags t WHERE t.key = COALESCE(NULLIF(m.message_id, ''), m.folder || ':' || m.uid))";
 
@@ -657,6 +671,9 @@ namespace DockPost.Engine
                     MessageSort.Categories => $"{FirstCategory} IS NULL, {FirstCategory} {dir}, m.date DESC",
                     MessageSort.Flag => $"m.flagged {dir}, m.date DESC",
                     MessageSort.Attachments => $"m.attachments {dir}, m.date DESC",
+                    // contrassegnati (o con una scadenza da completare) prima, gli altri in fondo
+                    MessageSort.FlagStart => $"NOT {OpenFlag}, COALESCE((SELECT u.started FROM followups u WHERE u.key = {KeySql}), m.date) {dir}, m.date DESC",
+                    MessageSort.FlagDue => $"NOT {OpenFlag}, (SELECT u.due FROM followups u WHERE u.key = {KeySql} AND u.done = 0) IS NULL, (SELECT u.due FROM followups u WHERE u.key = {KeySql}) {dir}, m.date DESC",
                     _ => $"m.date {dir}",
                 };
                 cmd.CommandText = $"SELECT {RowColumns} FROM messages m"
@@ -908,12 +925,13 @@ namespace DockPost.Engine
                 using var cmd = c.CreateCommand();
                 cmd.CommandText = remove
                     ? "DELETE FROM followups WHERE key = $k"
-                    : "INSERT INTO followups(key, due, done) VALUES($k, $d, $x) ON CONFLICT(key) DO UPDATE SET due = excluded.due, done = excluded.done";
+                    : "INSERT INTO followups(key, due, done, started) VALUES($k, $d, $x, $s) ON CONFLICT(key) DO UPDATE SET due = excluded.due, done = excluded.done";
                 cmd.Parameters.AddWithValue("$k", key);
                 if (!remove)
                 {
                     cmd.Parameters.AddWithValue("$d", due.HasValue ? due.Value.ToUnixTimeMilliseconds() : DBNull.Value);
                     cmd.Parameters.AddWithValue("$x", done ? 1 : 0);
+                    cmd.Parameters.AddWithValue("$s", DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
                 }
                 cmd.ExecuteNonQuery();
             }

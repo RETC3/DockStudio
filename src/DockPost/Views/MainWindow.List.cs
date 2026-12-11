@@ -74,11 +74,24 @@ namespace DockPost.Views
             foreach (var b in new[] { _filterAll, _filterUnread }) b.Classes.Add("tab");
             _filterAll.Click += (_, _) => SetFilter(ListFilter.All);
             _filterUnread.Click += (_, _) => SetFilter(ListFilter.Unread);
+            _focusTab.Content = T("focused.focused");
+            _otherTab.Content = T("focused.other");
+            foreach (var b in new[] { _focusTab, _otherTab })
+            {
+                b.Classes.Add("tab");
+                Avalonia.Automation.AutomationProperties.SetName(b, (string)b.Content!);
+            }
+            _focusTab.Click += (_, _) => ShowOther(false);
+            _otherTab.Click += (_, _) => ShowOther(true);
             _filterMore.Content = Icons.Glyph(Icons.More, 12);
             _filterMore.Classes.Add("flat");
-            _filterMore.Flyout = WithMenu(new Button(),
-                (T("filter.flagged"), () => SetFilter(ListFilter.Flagged)),
-                (T("filter.attachments"), () => SetFilter(ListFilter.Attachments))).Flyout;
+            ToolTip.SetTip(_filterMore, T("filter.title"));
+            Avalonia.Automation.AutomationProperties.SetName(_filterMore, T("filter.title"));
+            _filterMore.Flyout = Menu(m =>
+            {
+                foreach (var (filter, key) in new[] { (ListFilter.All, "filter.all"), (ListFilter.Unread, "filter.unread"), (ListFilter.Flagged, "filter.flagged"), (ListFilter.Attachments, "filter.attachments") })
+                    m.Items.Add(Radio(T(key), _filter == filter, () => SetFilter(filter)));
+            });
             _sortButton.Classes.Add("flat");
             _sortButton.FontSize = 12;
             _sortButton.Flyout = WithMenu(new Button(),
@@ -98,7 +111,7 @@ namespace DockPost.Views
             var sort = new StackPanel { Orientation = Orientation.Horizontal, Children = { _sortButton, _sortDirection } };
             DockPanel.SetDock(sort, Dock.Right);
             tabs.Children.Add(sort);
-            tabs.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 2, Children = { _filterAll, _filterUnread, _filterMore } });
+            tabs.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 2, Children = { _focusTab, _otherTab, _filterAll, _filterUnread, _filterMore } });
             UpdateListHeader();
 
             var panel = new DockPanel();
@@ -116,15 +129,22 @@ namespace DockPost.Views
 
         private void UpdateListHeader()
         {
+            // con la Posta in arrivo evidenziata le schede sono Evidenziata e Altro, i filtri vanno nel menu ⋯
+            bool focused = FocusedShown;
+            _focusTab.IsVisible = _otherTab.IsVisible = focused;
+            _filterAll.IsVisible = _filterUnread.IsVisible = !focused;
+            _focusTab.Classes.Set("selected", !_showingOther);
+            _otherTab.Classes.Set("selected", _showingOther);
             _filterAll.Classes.Set("selected", _filter == ListFilter.All);
             _filterUnread.Classes.Set("selected", _filter == ListFilter.Unread);
             _filterMore.Content = _filter switch
             {
                 ListFilter.Flagged => Icons.Label(Icons.Flag, T("filter.flagged")),
                 ListFilter.Attachments => Icons.Label(Icons.Attach, T("filter.attachments")),
+                ListFilter.Unread when focused => Icons.Label(Icons.Read, T("filter.unread")),
                 _ => Icons.Glyph(Icons.More, 12),
             };
-            _filterMore.Classes.Set("selected", _filter is ListFilter.Flagged or ListFilter.Attachments);
+            _filterMore.Classes.Set("selected", _filter is ListFilter.Flagged or ListFilter.Attachments || (focused && _filter == ListFilter.Unread));
             _sortButton.Content = Icons.Label(Icons.ChevronDown, F("sort.by", T("sort." + CurrentSort.ToString().ToLowerInvariant())));
             _sortDirection.Content = Icons.Glyph(App.Settings.SortDescending ? Icons.Down : Icons.Up, 12);
             _messages.Classes.Set("tight", App.Settings.CompactSpacing);
@@ -155,6 +175,8 @@ namespace DockPost.Views
         private void LoadMessages(bool keepSelection)
         {
             if (_source is not { } source) return;
+            // aperta (o lasciata) una Posta in arrivo: le schede Evidenziata e Altro compaiono o spariscono
+            if (_focusTab.IsVisible != FocusedShown) UpdateListHeader();
             _folderLabels = null;
             var typed = SearchQuery.Parse(_search.Text ?? "");
             bool searching = !typed.IsEmpty;
@@ -184,6 +206,12 @@ namespace DockPost.Views
             if (source.Query != null) { folders = null; account = null; }
 
             var rows = _mail.Store.Messages(folders, query.IsEmpty ? null : query, CurrentSort, App.Settings.SortDescending, 5000, account);
+            if (FocusedShown && !searching)
+            {
+                var people = Correspondents();
+                var s = App.Settings;
+                rows = rows.Where(r => FocusedInbox.IsFocused(r, people, s.FocusedSenders, s.OtherSenders) != _showingOther).ToList();
+            }
             _listTitle.Text = searching ? F("list.results", rows.Count) : source.Title;
 
             var items = App.Settings.Conversations && !searching ? ThreadEntries(rows) : rows.Select(r => new MessageEntry(r)).ToList();
@@ -231,6 +259,47 @@ namespace DockPost.Views
                 if (_composer == null) _reading.ShowEmpty();
             }
             UpdateButtons();
+        }
+
+        // ---- Posta in arrivo evidenziata ---------------------------------------------------------------------
+
+        private readonly Button _focusTab = new(), _otherTab = new();
+        private bool _showingOther;
+        private HashSet<string>? _correspondents;
+        private DateTime _correspondentsAt;
+
+        /// <summary>Le schede Evidenziata e Altro si vedono: scelte in Visualizza e aperta una Posta in arrivo.</summary>
+        private bool FocusedShown => App.Settings.FocusedInbox && _source is { Kind: FolderKind.Inbox, Query: null };
+
+        /// <summary>Le persone a cui hai scritto, rilette dall'archivio al più ogni minuto.</summary>
+        private HashSet<string> Correspondents()
+        {
+            if (_correspondents == null || DateTime.UtcNow - _correspondentsAt > TimeSpan.FromMinutes(1))
+            {
+                _correspondents = _mail.Store.Correspondents();
+                _correspondentsAt = DateTime.UtcNow;
+            }
+            return _correspondents;
+        }
+
+        private void ShowOther(bool other)
+        {
+            _showingOther = other;
+            UpdateListHeader();
+            LoadMessages(keepSelection: false);
+        }
+
+        /// <summary>Sposta sempre in Evidenziata o in Altro i messaggi di questo mittente.</summary>
+        private void MoveSenderTo(bool focused)
+        {
+            if (_selected?.FromAddress is not { Length: > 0 } address) return;
+            var s = App.Settings;
+            s.FocusedSenders.RemoveAll(a => a.Equals(address, StringComparison.OrdinalIgnoreCase));
+            s.OtherSenders.RemoveAll(a => a.Equals(address, StringComparison.OrdinalIgnoreCase));
+            (focused ? s.FocusedSenders : s.OtherSenders).Add(address);
+            App.SettingsStore.Save(s);
+            _status.Text = F(focused ? "focused.movedFocused" : "focused.movedOther", address);
+            LoadMessages(keepSelection: false);
         }
 
         // ---- Conversazioni ---------------------------------------------------------------------------------
@@ -727,11 +796,23 @@ namespace DockPost.Views
             Add("home.blockSender", async () => await BlockSelectedSender());
             Add("home.forwardAttachment", async () => { if (_selected is { } r) await ForwardAsAttachment(r); });
             Add("action.openWindow", () => { if (_selected is { } r) OpenInWindow(r); });
+            var toFocused = new MenuItem { Header = T("focused.alwaysFocused") };
+            toFocused.Click += (_, _) => MoveSenderTo(focused: true);
+            var toOther = new MenuItem { Header = T("focused.alwaysOther") };
+            toOther.Click += (_, _) => MoveSenderTo(focused: false);
+            menu.Items.Add(toFocused);
+            menu.Items.Add(toOther);
             menu.Items.Add(new Separator());
             Add("action.archive", async () => await MoveSelectedTo(FolderKind.Archive));
             Add("action.junk", async () => await MoveSelectedTo(FolderKind.Junk));
             Add("action.delete", async () => await DeleteSelected(false));
-            menu.Opening += (_, e) => { if (_selected == null) e.Cancel = true; };
+            menu.Opening += (_, e) =>
+            {
+                if (_selected == null) { e.Cancel = true; return; }
+                // nella Posta in arrivo evidenziata: sposta il mittente nell'altra scheda
+                toFocused.IsVisible = FocusedShown && _showingOther;
+                toOther.IsVisible = FocusedShown && !_showingOther;
+            };
             return menu;
         }
 

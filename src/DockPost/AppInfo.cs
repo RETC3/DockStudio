@@ -119,6 +119,11 @@ namespace DockPost
         public double ToDoBarWidth { get; set; } = 260;
         /// <summary>Giorno (yyyy-MM-dd) in cui la Finestra promemoria si è aperta da sola: una volta al giorno.</summary>
         public string? RemindersShownOn { get; set; }
+        /// <summary>Mostra Posta in arrivo evidenziata: la Posta in arrivo divisa in Evidenziata e Altro.</summary>
+        public bool FocusedInbox { get; set; }
+        /// <summary>Mittenti spostati a mano: sempre in Evidenziata, o sempre in Altro.</summary>
+        public System.Collections.Generic.List<string> FocusedSenders { get; set; } = new();
+        public System.Collections.Generic.List<string> OtherSenders { get; set; } = new();
         public bool FavoritesCollapsed { get; set; }
         public bool SearchFoldersCollapsed { get; set; }
         public System.Collections.Generic.List<string> CollapsedAccounts { get; set; } = new();

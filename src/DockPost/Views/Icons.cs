@@ -113,6 +113,8 @@ namespace DockPost.Views
         public const string ToDo = "\uE9D5";
         public const string Reminder = "\uEA8F";
         public const string CloseAll = "\uE8BB";
+        public const string Focused = "\uE728";
+        public const string FlagStart = "\uE787";
 
         public static TextBlock Glyph(string glyph, double size = 15, IBrush? brush = null)
         {

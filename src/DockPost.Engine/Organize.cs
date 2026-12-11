@@ -274,4 +274,40 @@ namespace DockPost.Engine
             return a.Length >= 20 && b.Length > a.Length && b.Contains(a, StringComparison.Ordinal);
         }
     }
+
+    /// <summary>
+    /// Posta in arrivo evidenziata: divide la Posta in arrivo in Evidenziata (le persone) e Altro (newsletter,
+    /// notifiche, mittenti automatici). Contano prima le scelte fatte a mano per un mittente, poi i messaggi
+    /// contrassegnati o a cui hai risposto, poi le persone a cui hai scritto; gli indirizzi automatici vanno in Altro.
+    /// </summary>
+    public static class FocusedInbox
+    {
+        private static readonly string[] Automatic =
+        {
+            "noreply", "no-reply", "no_reply", "donotreply", "do-not-reply", "newsletter", "news", "notifica", "notifiche", "notification",
+            "notify", "mailer", "marketing", "promo", "offerte", "offers", "digest", "updates", "aggiornamenti", "alert", "alerts",
+            "bounce", "info", "comunicazioni", "mailing",
+        };
+
+        /// <summary>Un indirizzo che manda posta in automatico (newsletter, notifiche, noreply).</summary>
+        public static bool IsAutomatic(string? address)
+        {
+            if (string.IsNullOrWhiteSpace(address)) return false;
+            var local = address.Split('@')[0].ToLowerInvariant();
+            // le parole del nome prima della @ (news.it-team → news, it, team); le parole lunghe valgono anche attaccate
+            var parts = local.Split('.', '-', '_', '+');
+            return Automatic.Any(word => parts.Contains(word) || (word.Length >= 6 && local.Contains(word)))
+                   || local.Contains("noreply") || local == "mailer-daemon";
+        }
+
+        public static bool IsFocused(MessageRow row, ISet<string> correspondents, ICollection<string>? alwaysFocused = null, ICollection<string>? alwaysOther = null)
+        {
+            var address = row.FromAddress?.Trim() ?? "";
+            if (alwaysOther != null && alwaysOther.Contains(address, StringComparer.OrdinalIgnoreCase)) return false;
+            if (alwaysFocused != null && alwaysFocused.Contains(address, StringComparer.OrdinalIgnoreCase)) return true;
+            if (row.Flagged || row.Answered || (row.Due != null && !row.Completed)) return true;
+            if (correspondents.Contains(address)) return true;
+            return !IsAutomatic(address);
+        }
+    }
 }

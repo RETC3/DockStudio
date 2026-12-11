@@ -46,14 +46,35 @@ namespace DockPost.Checks
                 check(store.Messages(new[] { inbox }, null, MessageSort.To, true).Count == rows.Count
                       && store.Messages(new[] { inbox }, null, MessageSort.Attachments, true)[0].HasAttachments, "ordine per destinatario e per allegati");
 
+                // Contrassegno: Data inizio e Data di scadenza, i contrassegnati prima e gli altri in fondo
+                var open = store.ToDo().Select(r => r.Id).ToHashSet();
+                var byStart = store.Messages(new[] { inbox }, null, MessageSort.FlagStart, false);
+                check(byStart.Take(open.Count).All(r => open.Contains(r.Id)) && !open.Contains(byStart[^1].Id), "ordine Contrassegno: Data inizio");
+                var byDue = store.Messages(new[] { inbox }, null, MessageSort.FlagDue, false);
+                check(byDue[0].Due != null && !open.Contains(byDue[^1].Id), "ordine Contrassegno: Data di scadenza");
+
+                // Posta in arrivo evidenziata: newsletter e notifiche in Altro, le persone in Evidenziata
+                check(FocusedInbox.IsAutomatic("news@example.com") && FocusedInbox.IsAutomatic("notifiche@banca.it") && FocusedInbox.IsAutomatic("no-reply@x.it")
+                      && FocusedInbox.IsAutomatic("info@negozio.it") && !FocusedInbox.IsAutomatic("marco@example.com") && !FocusedInbox.IsAutomatic("newsome@x.it"),
+                    "Evidenziata: indirizzi automatici");
+                var people = store.Correspondents();
+                check(people.Count >= 1, $"Evidenziata: persone a cui hai scritto ({people.Count})");
+                var other = rows.Where(r => !FocusedInbox.IsFocused(r, people)).Select(r => r.FromAddress).ToList();
+                check(other.Count == 2 && other.All(FocusedInbox.IsAutomatic), $"Evidenziata: in Altro {string.Join(", ", other)}");
+                var news = rows.First(r => r.FromAddress == "news@example.com");
+                check(FocusedInbox.IsFocused(news, people, alwaysFocused: new[] { "NEWS@example.com" })
+                      && !FocusedInbox.IsFocused(rows.First(r => r.FromAddress == "marco@example.com"), people, alwaysOther: new[] { "marco@example.com" })
+                      && FocusedInbox.IsFocused(news, new System.Collections.Generic.HashSet<string> { "news@example.com" })
+                      && FocusedInbox.IsFocused(news with { Flagged = true }, people), "Evidenziata: scelte a mano, persone a cui scrivi, contrassegnati");
+
                 // Barra Da fare: contrassegnati e con scadenza, non completati, fuori dal Cestino
                 var todo = store.ToDo();
                 check(todo.Count == 2 && todo.Any(r => r.Due != null), $"Da fare: due messaggi ({todo.Count})");
                 var withDue = todo.First(r => r.Due != null);
                 session.SetFollowUpAsync(withDue, FollowUp.Complete).GetAwaiter().GetResult();
                 check(store.ToDo().Count == 1, "Da fare: completato, non c'è più");
-                var other = store.ToDo()[0];
-                session.MoveAsync(other, store.Folders(account.Id).First(f => f.Kind == FolderKind.Trash).Id).GetAwaiter().GetResult();
+                var last = store.ToDo()[0];
+                session.MoveAsync(last, store.Folders(account.Id).First(f => f.Kind == FolderKind.Trash).Id).GetAwaiter().GetResult();
                 check(store.ToDo().Count == 0, "Da fare: nel Cestino non conta");
 
                 var today = new DateTime(2026, 12, 3); // giovedì

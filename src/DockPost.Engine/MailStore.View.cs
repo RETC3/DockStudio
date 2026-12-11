@@ -40,6 +40,25 @@ namespace DockPost.Engine
             }
         }
 
+        /// <summary>Indirizzi a cui hai scritto (destinatari della Posta inviata di tutti gli account), in minuscolo.</summary>
+        public HashSet<string> Correspondents()
+        {
+            var set = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            lock (_gate)
+            {
+                using var c = Open();
+                using var cmd = c.CreateCommand();
+                cmd.CommandText = "SELECT m.to_text, m.cc_text FROM messages m JOIN folders f ON f.id = m.folder WHERE f.kind = $sent";
+                cmd.Parameters.AddWithValue("$sent", (int)FolderKind.Sent);
+                using var r = cmd.ExecuteReader();
+                while (r.Read())
+                    for (int i = 0; i < 2; i++)
+                        if (!r.IsDBNull(i))
+                            foreach (var a in DockPost.Engine.AddressBook.AddressesIn(r.GetString(i))) set.Add(a);
+            }
+            return set;
+        }
+
         /// <summary>Messaggi delle cartelle di un tipo (per esempio Posta inviata) di un account, dal più recente.</summary>
         public IReadOnlyList<MessageRow> MessagesOfKind(string account, FolderKind kind, int limit = 2000)
         {

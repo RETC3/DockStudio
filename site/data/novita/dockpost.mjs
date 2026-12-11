@@ -8,6 +8,18 @@
 
 export const versioni = [
   {
+    versione: '1.4.0',
+    data: '2026-12-11',
+    titolo: 'Posta in arrivo evidenziata e nastro Visualizza completo',
+    voci: [
+      ['nuovo', "**Posta in arrivo evidenziata**: la Posta in arrivo si divide in Evidenziata (le persone) e Altro (newsletter e notifiche). Con il tasto destro sposti sempre un mittente in una delle due."],
+      ['nuovo', "**Disposizione** con otto tessere: anche Stato contrassegno, Contrassegno: Data inizio, Contrassegno: Data di scadenza e Dimensioni."],
+      ['nuovo', "**Apri in un'altra finestra** nel gruppo Finestra e la freccia per comprimere il nastro."],
+      ['migliorato', "Nastro **Visualizza** con pulsanti grandi e testi interi; nelle finestre strette si compatta da solo un passo alla volta."],
+      ['migliorato', "**Impostazioni conversazioni** è spento finché le conversazioni non sono attive."],
+    ],
+  },
+  {
     versione: '1.3.1',
     data: '2026-12-04',
     titolo: 'Porta dei server leggibile',
