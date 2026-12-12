@@ -14,6 +14,57 @@
 
 export const articoli = [
   {
+    slug: 'dockpost-1-4-0-posta-in-ordine',
+    data: '2026-12-12',
+    app: 'dockpost',
+    versione: '1.4.0',
+    tipo: 'uscita',
+    titolo: 'DockPost 1.4: le persone da una parte, le newsletter dall\'altra',
+    sommario: "In dieci giorni DockPost è passato dalla 1.0 alla 1.4: Posta in arrivo evidenziata, conversazioni, lavoro offline, regole e una Barra Da fare con le scadenze.",
+    fatto: [
+      '**Posta in arrivo evidenziata**: le persone in Evidenziata, newsletter e notifiche in Altro.',
+      'Conversazioni, elenco a colonne e **Barra Da fare** con i messaggi da completare.',
+      '**Offline** e **Posta in uscita**: leggi, sposti e scrivi anche senza rete.',
+      'Regole, categorie colorate, azioni rapide, Ignora, Pulisci e Blocca mittente.',
+    ],
+    meglio: [
+      'I nastri Home, Invia/Ricevi e Visualizza hanno i comandi divisi in gruppi, e nelle finestre strette Home e Visualizza si compattano da soli.',
+      "L'elenco si ordina anche per destinatario, categoria, allegati e scadenza del contrassegno.",
+      'Il numero della porta IMAP e SMTP si vede mentre lo scrivi: prima le frecce coprivano il campo.',
+    ],
+    peggio: [
+      'Nella 1.1.0 i menu del nastro Home si aprivano invisibili. Li abbiamo corretti due giorni dopo, con la 1.1.1.',
+      "L'Offline ha superato i nostri controlli automatici, ma non l'abbiamo ancora provato a fondo con caselle vere.",
+      "Evidenziata e Altro si basano soprattutto sull'indirizzo: un negozio che ti scrive da `info@` finisce in Altro finché non lo sposti tu.",
+      "Mancano ancora calendario, contatti, l'accesso a Gmail con l'account Google e la firma digitale dell'installer.",
+    ],
+    testo: `La 1.0 di DockPost è uscita il 2 dicembre e sapeva leggere, scrivere e cercare. Da allora abbiamo lavorato su quello che viene dopo: tenere in ordine la posta che arriva. Qui raccontiamo insieme tutte le versioni dalla 1.1 alla 1.4.
+
+## Prima le persone
+
+Con **Mostra Posta in arrivo evidenziata**, nella scheda Visualizza, la Posta in arrivo si divide in due. In **Evidenziata** restano i messaggi delle persone, quelli contrassegnati e quelli a cui hai risposto. In **Altro** vanno newsletter, notifiche e indirizzi automatici come \`noreply\`.
+
+Se hai già scritto a un indirizzo, i suoi messaggi restano in Evidenziata. Quando DockPost sbaglia, con il tasto destro scegli **Sposta sempre in Evidenziata** o **Sposta sempre in Altro**, e per quel mittente vale la tua scelta. La divisione avviene sul tuo computer ed è spenta finché non la accendi.
+
+## Il filo del discorso
+
+**Mostra come conversazioni** riunisce i messaggi dello stesso scambio in una riga sola, con le tue risposte prese da Posta inviata. Se preferisci una tabella, la visualizzazione **Singola** mostra le colonne che scegli tu e si ordina con un clic sull'intestazione.
+
+## Le cose da fare
+
+Un messaggio può avere una scadenza: oggi, domani, questa settimana o la prossima. La **Barra Da fare** li raccoglie a destra, divisi per scadenza, e la **Finestra promemoria** ti mostra quelli scaduti o in scadenza oggi.
+
+Al resto pensano le **regole**, che sistemano la posta appena arriva, e le **azioni rapide**, che fanno più passi con un clic.
+
+## Anche senza rete
+
+Con **Offline** lavori sulla posta già scaricata. I messaggi che scrivi aspettano in **Posta in uscita**; spostamenti ed eliminazioni arrivano al server quando torni online. È la parte più delicata di queste versioni: se usi DockPost in viaggio, raccontaci come si comporta.
+
+## Come aggiornare
+
+Apri DockStudio e premi **Aggiorna**, oppure scarica DockPost dalla sua pagina. Se un mittente finisce dalla parte sbagliata o qualcosa non torna, scrivici a info@getdockstudio.it.`,
+  },
+  {
     slug: 'dockstudio-0-2-0-aggiornamenti-subito',
     data: '2026-12-02',
     app: 'dockstudio',
