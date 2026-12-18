@@ -8,6 +8,14 @@
 
 export const versioni = [
   {
+    versione: '1.4.1',
+    data: '2026-12-18',
+    titolo: 'Server giusti nella finestra account',
+    voci: [
+      ['corretto', "**Aggiungi account**: tornando indietro e scegliendo un altro tipo di casella, nei campi dei server non restano più quelli della casella di prima (per esempio i server Microsoft su una casella IMAP). I server scritti a mano restano."],
+    ],
+  },
+  {
     versione: '1.4.0',
     data: '2026-12-11',
     titolo: 'Posta in arrivo evidenziata e nastro Visualizza completo',

@@ -242,6 +242,9 @@ namespace DockPost.Views
 
         private void ShowGuess(ProviderGuess? guess)
         {
+            // indirizzo non (più) riconosciuto: via i server messi dal riconoscimento di prima (per esempio quelli
+            // Microsoft dopo essere tornati indietro e aver scelto IMAP), ma non quelli scritti a mano
+            if (guess == null && _filled is { } old && FilledUnchanged(old)) ClearServers();
             _guess = guess;
             _guessedFor = null;
             _provider.IsVisible = guess != null && guess.Source != "chosen";
@@ -259,8 +262,29 @@ namespace DockPost.Views
             _smtpPort.Value = guess.Smtp.Port;
             _smtpSecurity.SelectedIndex = Index(guess.Smtp.Security);
             _user.Text = guess.UserName;
+            _filled = guess;
             if (guess.Source == "guess") _manual.IsExpanded = true;
         }
+
+        /// <summary>Le impostazioni messe nei campi dall'ultimo riconoscimento (null se scritte a mano o vuote).</summary>
+        private ProviderGuess? _filled;
+
+        private bool FilledUnchanged(ProviderGuess g) =>
+            (_imapHost.Text ?? "") == g.Imap.Host && (_smtpHost.Text ?? "") == g.Smtp.Host && (_user.Text ?? "") == g.UserName
+            && (int)(_imapPort.Value ?? 0) == g.Imap.Port && (int)(_smtpPort.Value ?? 0) == g.Smtp.Port;
+
+        private void ClearServers()
+        {
+            _imapHost.Text = _smtpHost.Text = _user.Text = "";
+            _imapPort.Value = 993;
+            _smtpPort.Value = 465;
+            _imapSecurity.SelectedIndex = _smtpSecurity.SelectedIndex = Index(Security.Tls);
+            _filled = null;
+        }
+
+        internal string ImapHostForChecks => _imapHost.Text ?? "";
+        internal string SmtpHostForChecks => _smtpHost.Text ?? "";
+        internal void TypeImapHostForChecks(string host) => _imapHost.Text = host;
 
         private void Busy(bool busy)
         {

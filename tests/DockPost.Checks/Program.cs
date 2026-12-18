@@ -848,9 +848,20 @@ namespace DockPost.Checks
                     Pump();
                     Check(!account.PasswordVisibleForChecks, "Microsoft 365 con il dominio dell'azienda: accesso nel browser, niente password");
                     Save(account, "account-microsoft-" + suffix);
+                    string microsoftImap = account.ImapHostForChecks;
                     account.ShowFormForChecks("imap", "mario@aruba.it");
                     Pump();
                     Check(account.PasswordVisibleForChecks, "IMAP: con la password");
+                    Check(microsoftImap.Length > 0 && account.ImapHostForChecks == "" && account.SmtpHostForChecks == "",
+                        $"IMAP dopo Microsoft 365: niente server Microsoft rimasti ({microsoftImap} → \"{account.ImapHostForChecks}\")");
+                    // i server scritti a mano restano anche se si cambia l'indirizzo
+                    account.TypeImapHostForChecks("imap.mio-server.it");
+                    account.ShowFormForChecks("imap", "mario@altro.it");
+                    Pump();
+                    Check(account.ImapHostForChecks == "imap.mio-server.it", $"IMAP: il server scritto a mano resta ({account.ImapHostForChecks})");
+                    account.TypeImapHostForChecks("");
+                    account.ShowFormForChecks("imap", "mario@aruba.it");
+                    Pump();
                     account.ExpandManualForChecks();
                     Pump();
                     Save(account, "account-manuale-" + suffix);
