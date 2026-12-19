@@ -1,0 +1,3 @@
+# DockVoice è uscita dal piano: al suo posto c'è DockPassword.
+/dockvoice /dockpassword/ 301
+/dockvoice/* /dockpassword/ 301

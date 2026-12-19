@@ -65,13 +65,13 @@
       "pagina": "https://getdockstudio.it/dockpost/"
     },
     {
-      "slug": "dockvoice",
-      "nome": "DockVoice",
+      "slug": "dockpassword",
+      "nome": "DockPassword",
       "colore": "#EC4899",
-      "icona": "V",
-      "breve": "Registra riunioni e note vocali e trasformale in testo, senza mandarle su internet.",
+      "icona": "Pw",
+      "breve": "Le tue password in un archivio cifrato sul tuo computer, non su un server.",
       "stato": "arrivo",
-      "pagina": "https://getdockstudio.it/dockvoice/"
+      "pagina": "https://getdockstudio.it/dockpassword/"
     },
     {
       "slug": "dockframe",
