@@ -8,6 +8,21 @@
 
 export const versioni = [
   {
+    versione: '1.5.0',
+    data: '2026-12-20',
+    titolo: 'Firme con formattazione, quante ne vuoi',
+    voci: [
+      ['nuovo', "**Firme**: una finestra per crearne quante ne vuoi, con carattere, dimensione, colore, allineamento, immagini e collegamenti. La apri da File › Informazioni o dal pulsante Firma mentre scrivi."],
+      ['nuovo', "**Firma predefinita** per ogni account: una per i nuovi messaggi e una per risposte e inoltri."],
+      ['nuovo', "**Biglietto da visita** e tre **modelli di firma** per partire già con i tuoi dati in ordine."],
+      ['migliorato', "Il pulsante **Firma** apre un menu per cambiare o togliere la firma nel messaggio. Cambiando account nel campo Da cambia anche la firma, se non l'hai ritoccata."],
+      ['migliorato', "La firma che avevi già passa da sola nell'elenco. Sopra la firma non c'è più la riga con i due trattini."],
+      ['migliorato', "**Immagini nel testo**: con il clic destro ne scegli la larghezza."],
+      ['corretto', "Chiudendo un messaggio nuovo ancora vuoto non si chiede più conferma."],
+      ['corretto', "Modificando i server di un account resta la preferenza di scaricare solo le intestazioni."],
+    ],
+  },
+  {
     versione: '1.4.1',
     data: '2026-12-18',
     titolo: 'Server giusti nella finestra account',

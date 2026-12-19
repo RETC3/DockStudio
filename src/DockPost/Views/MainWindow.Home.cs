@@ -90,7 +90,7 @@ namespace DockPost.Views
         /// Menu che si riempie a ogni apertura. Le voci vanno messe prima di mostrarlo: riempito nell'evento Opening,
         /// su Windows la finestrella del menu veniva misurata ancora vuota (2 pixel di larghezza) e non si vedeva nulla.
         /// </summary>
-        private sealed class FilledMenuFlyout : MenuFlyout
+        internal sealed class FilledMenuFlyout : MenuFlyout
         {
             private readonly Action<MenuFlyout> _fill;
             public FilledMenuFlyout(Action<MenuFlyout> fill) => _fill = fill;

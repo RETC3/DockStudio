@@ -63,6 +63,9 @@ namespace DockPost.Editor
         public string DefaultFont { get; set; } = "Segoe UI";
         public double DefaultSize { get; set; } = 11; // punti
 
+        /// <summary>Larghezza massima con cui entra un'immagine nuova (null = quella originale); poi si cambia con il clic destro.</summary>
+        public double? MaxNewImageWidth { get; set; }
+
         /// <summary>Il documento è cambiato (per il conteggio delle parole e "modificato").</summary>
         public event Action? TextChanged;
 
@@ -96,6 +99,14 @@ namespace DockPost.Editor
             ResetBlink();
             InvalidateVisual();
             SelectionChanged?.Invoke();
+            ShowCaret();
+        }
+
+        /// <summary>Scorre quanto serve perché il cursore si veda mentre si scrive.</summary>
+        private void ShowCaret()
+        {
+            if (!IsFocused) return;
+            Dispatcher.UIThread.Post(() => { if (IsFocused && Bounds.Width > 0) this.BringIntoView(CaretRect().Inflate(4)); }, DispatcherPriority.Background);
         }
 
         public void SelectAll()
@@ -133,6 +144,7 @@ namespace DockPost.Editor
             ResetBlink();
             TextChanged?.Invoke();
             SelectionChanged?.Invoke();
+            ShowCaret();
         }
 
         public void Undo()
@@ -250,7 +262,58 @@ namespace DockPost.Editor
             Snapshot("image");
             DeleteSelection();
             _caret = _anchor = _doc.InsertImage(_caret, data, name, type);
+            var para = _doc.Paras[_caret.Para - 1];
+            if (MaxNewImageWidth is { } max && BitmapOf(para) is { } bmp && bmp.Size.Width > max) para.ImageWidth = max;
             Changed();
+        }
+
+        /// <summary>Inserisce al cursore i paragrafi di un altro documento, con il loro stile.</summary>
+        public void InsertDocument(RichDocument other)
+        {
+            Snapshot("insert");
+            DeleteSelection();
+            _caret = _anchor = _doc.InsertDocument(_caret, other);
+            _pending = null;
+            Changed();
+        }
+
+        /// <summary>Cambia la firma del messaggio (null la toglie); si annulla con Ctrl+Z.</summary>
+        public void SetSignature(RichDocument? signature)
+        {
+            Snapshot("signature");
+            _doc.SetSignature(signature);
+            _caret = _anchor = _doc.Clamp(_caret);
+            _pending = null;
+            Changed();
+        }
+
+        private Bitmap? BitmapOf(Para p)
+        {
+            if (_bitmaps.TryGetValue(p, out var bmp)) return bmp;
+            try { using var ms = new MemoryStream(p.Image!); bmp = new Bitmap(ms); } catch (Exception) { bmp = null; }
+            return _bitmaps[p] = bmp;
+        }
+
+        private void ShowImageMenu(Para para)
+        {
+            var menu = new MenuFlyout();
+            foreach (var width in new double?[] { 80, 120, 200, 320, 480, null })
+            {
+                var item = new MenuItem
+                {
+                    Header = width is { } w ? DockPost.Text.F("image.width", w) : DockPost.Text.T("image.original"),
+                    Icon = para.ImageWidth == width ? Views.Icons.Glyph(Views.Icons.CheckMark, 12) : null,
+                };
+                item.Click += (_, _) =>
+                {
+                    if (!_doc.Paras.Contains(para)) return;
+                    Snapshot("image");
+                    para.ImageWidth = width;
+                    Changed();
+                };
+                menu.Items.Add(item);
+            }
+            menu.ShowAt(this, showAtPointer: true);
         }
 
         // ---- Disposizione e disegno ----------------------------------------------------------------------
@@ -263,6 +326,17 @@ namespace DockPost.Editor
         }
 
         private IBrush TextBrush => (IBrush?)this.FindResource(ActualThemeVariant, "DockText") ?? Brushes.Black;
+
+        /// <summary>
+        /// Con il tema scuro i colori scuri (il grigio di una firma) si vedrebbero appena: si schiariscono solo sullo
+        /// schermo, nel messaggio restano quelli scelti.
+        /// </summary>
+        private Color Readable(Color c)
+        {
+            if (ActualThemeVariant != Avalonia.Styling.ThemeVariant.Dark) return c;
+            var hsl = c.ToHsl();
+            return hsl.L >= 0.55 ? c : new HslColor(1, hsl.H, hsl.S, 1 - hsl.L).ToRgb();
+        }
 
         private static double Px(double points) => points * 96.0 / 72.0;
 
@@ -282,16 +356,14 @@ namespace DockPost.Editor
                 double maxW = Math.Max(40, width - laid.Left);
                 if (p.Image != null)
                 {
-                    if (!_bitmaps.TryGetValue(p, out var bmp))
-                    {
-                        try { using var ms = new MemoryStream(p.Image); bmp = new Bitmap(ms); } catch (Exception) { bmp = null; }
-                        _bitmaps[p] = bmp;
-                    }
+                    var bmp = BitmapOf(p);
                     laid.Image = bmp;
                     var size = bmp?.Size ?? new Size(120, 80);
-                    double scale = Math.Min(1, maxW / Math.Max(1, size.Width));
+                    double scale = Math.Min(p.ImageWidth ?? size.Width, maxW) / Math.Max(1, size.Width);
                     laid.ImageSize = new Size(size.Width * scale, size.Height * scale);
                     laid.Height = laid.ImageSize.Height;
+                    if (p.Align == TextAlignment.Center) laid.Left += (maxW - laid.ImageSize.Width) / 2;
+                    else if (p.Align == TextAlignment.Right) laid.Left += maxW - laid.ImageSize.Width;
                 }
                 else
                 {
@@ -308,7 +380,7 @@ namespace DockPost.Editor
                         else if (s.Underline) deco = TextDecorations.Underline;
                         else if (s.Strike) deco = TextDecorations.Strikethrough;
                         var props = new GenericTextRunProperties(Face(s), Px(s.Size ?? DefaultSize), deco,
-                            s.Color is { } c ? new SolidColorBrush(c) : brush,
+                            s.Color is { } c ? new SolidColorBrush(s.Highlight == null ? Readable(c) : c) : brush,
                             s.Highlight is { } h ? new SolidColorBrush(h) : null);
                         overrides.Add(new ValueSpan<TextRunProperties>(pos, r.Text.Length, props));
                         pos += r.Text.Length;
@@ -612,6 +684,12 @@ namespace DockPost.Editor
         {
             base.OnPointerPressed(e);
             var point = e.GetCurrentPoint(this);
+            if (point.Properties.IsRightButtonPressed && ImageAt(point.Position) is { } image)
+            {
+                ShowImageMenu(image);
+                e.Handled = true;
+                return;
+            }
             if (!point.Properties.IsLeftButtonPressed) return;
             Focus();
             var pos = HitTest(point.Position);
@@ -642,6 +720,14 @@ namespace DockPost.Editor
                 e.Pointer.Capture(this);
             }
             e.Handled = true;
+        }
+
+        private Para? ImageAt(Point point)
+        {
+            var l = Layout(Bounds.Width);
+            for (int i = 0; i < l.Count; i++)
+                if (l[i].Image != null && new Rect(new Point(l[i].Left, l[i].Top), l[i].ImageSize).Contains(point)) return _doc.Paras[i];
+            return null;
         }
 
         private string? LinkAt(Pos pos)

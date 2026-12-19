@@ -241,10 +241,15 @@ namespace DockPost.Views
             body.Children.Add(Card(T("info.accountSettings"), T("info.accountSettingsIntro"),
                 Row(string.IsNullOrWhiteSpace(account.DisplayName) ? account.Email : $"{account.DisplayName} <{account.Email}>", server, serverButton, secret),
                 Row(T("info.keepMail"), T("info.keepMailDetail"), days),
-                Row(T("info.signature"), account.Signature.Length == 0 ? T("info.noSignature") : account.Signature.Split('\n')[0],
+                Row(T("info.signature"), F("info.signatureDetail",
+                        _main.Mail.Signatures.For(account, response: false)?.Name ?? T("info.noSignature"),
+                        _main.Mail.Signatures.For(account, response: true)?.Name ?? T("info.noSignature")),
                     Command(T("info.signatureButton"), async () =>
                     {
-                        if (Owner is { } owner && await new SignatureWindow(_main.Mail, account).ShowDialog<bool>(owner)) Show("info");
+                        if (Owner is not { } owner) return;
+                        var window = new SignatureWindow(_main.Mail, account.Id);
+                        await window.ShowDialog(owner);
+                        if (window.Saved) Show("info");
                     })),
                 Row(T("info.remove"), null, Command(T("info.removeButton"), async () =>
                 {

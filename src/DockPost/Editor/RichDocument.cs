@@ -35,13 +35,19 @@ namespace DockPost.Editor
         public string ImageName { get; set; } = "immagine.png";
         public string ImageType { get; set; } = "image/png";
 
+        /// <summary>Larghezza scelta per l'immagine in pixel (null = quella originale).</summary>
+        public double? ImageWidth { get; set; }
+
+        /// <summary>Il paragrafo fa parte della firma: cambiando account o firma si sostituisce.</summary>
+        public bool Signature { get; set; }
+
         public string Text => string.Concat(Runs.Select(r => r.Text));
         public int Length => Image != null ? 1 : Runs.Sum(r => r.Text.Length);
 
         public Para Clone() => new()
         {
             Runs = Runs.Select(r => r.Clone()).ToList(), Align = Align, List = List, Indent = Indent,
-            Image = Image, ImageName = ImageName, ImageType = ImageType,
+            Image = Image, ImageName = ImageName, ImageType = ImageType, ImageWidth = ImageWidth, Signature = Signature,
         };
 
         /// <summary>Stile del carattere prima di <paramref name="offset"/> (quello che si continua scrivendo).</summary>
@@ -151,7 +157,12 @@ namespace DockPost.Editor
         {
             at = Clamp(at);
             var para = Paras[at.Para];
-            var next = new Para { Align = para.Align, List = para.List, Indent = para.Indent };
+            // una riga nuova sopra o sotto la firma è testo del messaggio, non firma
+            bool first = at.Para == 0 || !Paras[at.Para - 1].Signature;
+            bool last = at.Para == Paras.Count - 1 || !Paras[at.Para + 1].Signature;
+            bool below = last && at.Offset > 0 && at.Offset == para.Length;
+            var next = new Para { Align = para.Align, List = para.List, Indent = para.Indent, Signature = para.Signature && !below };
+            if (para.Image == null && first && at.Offset == 0 && para.Length > 0) para.Signature = false;
             if (para.Image != null)
             {
                 next.List = ListKind.None;
@@ -270,10 +281,57 @@ namespace DockPost.Editor
             if (para.Image == null && para.Length == 0) { Paras.RemoveAt(at.Para); index = at.Para; }
             else if (at.Offset == 0 && para.Image == null) index = at.Para;
             else { SplitParagraph(at); index = at.Para + 1; }
-            Paras.Insert(index, new Para { Image = data, ImageName = name, ImageType = type, Runs = { new Run("", default) } });
+            Paras.Insert(index, new Para { Image = data, ImageName = name, ImageType = type, Signature = para.Signature, Runs = { new Run("", default) } });
             if (index + 1 >= Paras.Count || Paras[index + 1].Image != null)
-                Paras.Insert(index + 1, new Para { Runs = { new Run("", default) } });
+                Paras.Insert(index + 1, new Para { Signature = para.Signature, Runs = { new Run("", default) } });
             return new Pos(index + 1, 0);
+        }
+
+        /// <summary>Mette i paragrafi di un altro documento in <paramref name="at"/>; restituisce la posizione alla fine.</summary>
+        public Pos InsertDocument(Pos at, RichDocument other)
+        {
+            at = Clamp(at);
+            var para = Paras[at.Para];
+            bool signature = para.Signature;
+            int index = at.Para;
+            if (para.Image == null && para.Length == 0) Paras.RemoveAt(index);
+            else if (at.Offset > 0)
+            {
+                SplitParagraph(at);
+                index++;
+                if (Paras[index].Image == null && Paras[index].Length == 0) Paras.RemoveAt(index);
+            }
+            var added = other.Paras.Select(p => p.Clone()).ToList();
+            foreach (var p in added) p.Signature = signature;
+            Paras.InsertRange(index, added);
+            return new Pos(index + added.Count - 1, added[^1].Length);
+        }
+
+        // ---- Firma nel messaggio --------------------------------------------------------------------------
+
+        public IEnumerable<Para> SignatureParas => Paras.Where(p => p.Signature);
+
+        /// <summary>
+        /// Mette la firma al posto di quella che c'è, oppure in fondo dopo una riga vuota; null la toglie.
+        /// Il resto del testo non cambia.
+        /// </summary>
+        public void SetSignature(RichDocument? signature)
+        {
+            int index = Paras.FindIndex(p => p.Signature);
+            Paras.RemoveAll(p => p.Signature);
+            if (signature != null && !signature.IsEmpty)
+            {
+                if (index < 0)
+                {
+                    bool blank = Paras.Count > 1 && Paras[^1].Image == null && Paras[^1].Length == 0;
+                    if (!blank) Paras.Add(new Para { Runs = { new Run("", default) } });
+                    index = Paras.Count;
+                }
+                var added = signature.Paras.Select(p => p.Clone()).ToList();
+                foreach (var p in added) p.Signature = true;
+                Paras.InsertRange(index, added);
+            }
+            EnsureOne();
         }
 
         public string TextIn(Pos a, Pos b)
@@ -309,8 +367,9 @@ namespace DockPost.Editor
             return sb.ToString().TrimEnd('\r', '\n');
         }
 
+        /// <summary>Parole scritte nel messaggio, senza contare la firma.</summary>
         public int WordCount =>
-            Paras.Where(p => p.Image == null).Sum(p => p.Text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Count(w => w.Any(char.IsLetterOrDigit)));
+            Paras.Where(p => p.Image == null && !p.Signature).Sum(p => p.Text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Count(w => w.Any(char.IsLetterOrDigit)));
 
         private static string Css(Color c) => $"#{c.R:X2}{c.G:X2}{c.B:X2}";
 
@@ -346,7 +405,9 @@ namespace DockPost.Editor
                 {
                     var cid = $"img{images.Count + 1}.{Guid.NewGuid():N}@dockpost";
                     images.Add((cid, p.ImageName, p.Image, p.ImageType));
-                    sb.Append($"<img src=\"cid:{cid}\" alt=\"{WebUtility.HtmlEncode(p.ImageName)}\" style=\"max-width:100%\">");
+                    // la larghezza come attributo: Outlook non legge quella nello stile
+                    var width = p.ImageWidth is { } w ? $" width=\"{w:0}\"" : "";
+                    sb.Append($"<img src=\"cid:{cid}\" alt=\"{WebUtility.HtmlEncode(p.ImageName)}\"{width} style=\"max-width:100%\">");
                 }
                 else if (p.Length == 0) sb.Append("<br>");
                 else foreach (var r in p.Runs) sb.Append(RunHtml(r));
@@ -380,6 +441,13 @@ namespace DockPost.Editor
         {
             var doc = new RichDocument();
             doc.Insert(new Pos(0, 0), text, default);
+            return doc;
+        }
+
+        public static RichDocument FromParas(IEnumerable<Para> paras)
+        {
+            var doc = new RichDocument { Paras = paras.ToList() };
+            doc.EnsureOne();
             return doc;
         }
 

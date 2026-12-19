@@ -44,6 +44,7 @@ namespace DockPost.Checks
             Section("Visualizza", () => ViewChecks.Run(Check, TempFolder));
             Section("Tipi di cartella", CheckFolderKinds);
             Section("Editor di testo ricco", CheckEditorDocument);
+            Section("Firme", () => SignatureChecks.Run(Check, TempFolder));
             Section("Gruppi per data e avatar", CheckGroups);
             Section("Stampa e allegati", CheckExport);
             Section("Suggerimenti dei destinatari", CheckAddressBook);
@@ -876,6 +877,8 @@ namespace DockPost.Checks
                     Check(compose.Composer.Draft.QuotedText?.Contains("> Testo del messaggio.") == true, "risposta con l'originale citato");
                     Save(compose, "risposta-" + suffix);
                     compose.Close();
+
+                    SignatureChecks.Windows(Check, session, () => Pump(), Save, suffix);
 
                     // organizzare la posta: categorie, regola, azioni rapide, mittenti bloccati
                     var categories = MainWindow.DefaultCategories();

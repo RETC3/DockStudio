@@ -32,6 +32,8 @@ namespace DockPost.Mail
             Microsoft = microsoft;
             Offline = offline;
             Accounts = new AccountList(Path.Combine(dataFolder, "accounts.json"));
+            Signatures = new SignatureList(Path.Combine(dataFolder, "signatures.json"));
+            Signatures.Migrate(Accounts);
             Store = new MailStore(Path.Combine(dataFolder, "mail"));
         }
 
@@ -40,6 +42,7 @@ namespace DockPost.Mail
         public MicrosoftSignIn? Microsoft { get; }
         public bool Offline { get; }
         public AccountList Accounts { get; }
+        public SignatureList Signatures { get; }
         public MailStore Store { get; }
 
         /// <summary>L'archivio è cambiato (posta nuova, letti, spostati): l'interfaccia ricarica. Arriva da qualsiasi thread.</summary>

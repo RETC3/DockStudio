@@ -92,7 +92,8 @@ namespace DockPost.Views
                 var candidate = new Account
                 {
                     Id = account.Id, Email = account.Email, Auth = account.Auth, ProviderId = account.ProviderId,
-                    ServerSavesSent = account.ServerSavesSent, Signature = account.Signature, DaysToKeep = account.DaysToKeep,
+                    ServerSavesSent = account.ServerSavesSent, NewSignatureId = account.NewSignatureId, ReplySignatureId = account.ReplySignatureId,
+                    DaysToKeep = account.DaysToKeep, HeadersOnly = account.HeadersOnly,
                     DisplayName = (name.Text ?? "").Trim(),
                     UserName = string.IsNullOrWhiteSpace(user.Text) ? account.Email : user.Text.Trim(),
                     Imap = new ServerSettings((imapHost.Text ?? "").Trim(), (int)(imapPort.Value ?? 993), imapSec.SelectedIndex == 1 ? Security.StartTls : Security.Tls),
@@ -137,27 +138,6 @@ namespace DockPost.Views
                 Busy, Error,
                 Buttons(ButtonFor(P("common.cancel"), () => Close(false)), save));
             Opened += (_, _) => password.Focus();
-        }
-    }
-
-    /// <summary>Firma aggiunta ai nuovi messaggi dell'account.</summary>
-    public sealed class SignatureWindow : AccountDialog
-    {
-        public SignatureWindow(MailSession mail, Account account) : base(mail, account, P("info.signature"))
-        {
-            Width = 560;
-            var text = new TextBox { Text = account.Signature, AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, Height = 160, PlaceholderText = P("info.signatureHint") };
-            SetBody(
-                Text(P("info.signature"), "heading"),
-                Text(P("info.signatureIntro"), "muted"),
-                text,
-                Buttons(ButtonFor(P("common.cancel"), () => Close(false)), ButtonFor(P("info.save"), () =>
-                {
-                    account.Signature = (text.Text ?? "").TrimEnd();
-                    mail.Accounts.Save();
-                    Close(true);
-                }, accent: true)));
-            Opened += (_, _) => text.Focus();
         }
     }
 }

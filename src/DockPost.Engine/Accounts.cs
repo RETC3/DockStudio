@@ -61,8 +61,14 @@ namespace DockPost.Engine
         /// </summary>
         public bool ServerSavesSent { get; set; }
 
-        /// <summary>Firma aggiunta ai nuovi messaggi, o vuota.</summary>
+        /// <summary>Firma di solo testo fino alla 1.4: all'avvio diventa una firma dell'elenco e qui resta vuota.</summary>
         public string Signature { get; set; } = "";
+
+        /// <summary>Firma messa nei nuovi messaggi (null = nessuna).</summary>
+        public string? NewSignatureId { get; set; }
+
+        /// <summary>Firma messa in risposte e inoltri (null = nessuna).</summary>
+        public string? ReplySignatureId { get; set; }
 
         /// <summary>Quanti giorni di posta scaricare la prima volta per ogni cartella (0 = tutta).</summary>
         public int DaysToKeep { get; set; } = 90;

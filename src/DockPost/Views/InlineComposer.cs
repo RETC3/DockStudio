@@ -18,6 +18,7 @@ using DockPost.Mail;
 using DockStudio.Core.Localization;
 using MimeKit;
 using static DockPost.Text;
+using static DockPost.Views.EditorTools;
 using UiTextBlock = Avalonia.Controls.TextBlock;
 
 namespace DockPost.Views
@@ -30,11 +31,6 @@ namespace DockPost.Views
     public sealed class InlineComposer : Border
     {
         private const long AttachmentWarning = 20L * 1024 * 1024;
-
-        private static readonly string[] Fonts = { "Segoe UI", "Arial", "Calibri", "Cambria", "Georgia", "Times New Roman", "Verdana", "Tahoma", "Consolas", "Courier New" };
-        private static readonly double[] Sizes = { 8, 9, 10, 11, 12, 14, 16, 18, 20, 24, 28, 36 };
-        private static readonly string[] Palette = { "#000000", "#404040", "#7F7F7F", "#C00000", "#E8590C", "#F0A30A", "#2B8A3E", "#1A5FB4", "#6741D9", "#C2255C" };
-        private static readonly string[] HighlightPalette = { "#FFF3A3", "#C3FAE8", "#D0EBFF", "#FFDEEB", "#FFE8CC" };
 
         private readonly MailSession _mail;
         private readonly Draft _draft;
@@ -60,6 +56,8 @@ namespace DockPost.Views
         private AddressBook? _addressBook;
         private bool _updatingBar;
         private bool _dirty;
+        private string? _signatureId;
+        private string _signatureAsInserted = "";
         private bool _sent;
 
         public InlineComposer(MailSession mail, Draft draft, bool inWindow = false)
@@ -68,7 +66,11 @@ namespace DockPost.Views
             _draft = draft;
             this.Bind(BackgroundProperty, this.GetResourceObservable("DockSurface"));
 
-            _editor.Document = RichDocument.FromPlainText(draft.Body);
+            var document = RichDocument.FromPlainText(draft.Body);
+            var signature = mail.Signatures.For(mail.Accounts.Find(draft.AccountId), draft.IsResponse);
+            document.SetSignature(signature?.ToDocument());
+            SignatureApplied(signature, document);
+            _editor.Document = document;
             _editor.SetCaret(new Pos(0, 0));
             _editor.TextChanged += () => { _dirty = true; _words.Text = F("compose.words", _editor.Document.WordCount); };
             _editor.SelectionChanged += UpdateBar;
@@ -76,12 +78,18 @@ namespace DockPost.Views
 
             _from.ItemsSource = mail.Accounts.Items.Select(a => a.Title).ToList();
             _from.SelectedIndex = Math.Max(0, mail.Accounts.Items.ToList().FindIndex(a => a.Id == draft.AccountId));
+            _from.SelectionChanged += (_, _) => AccountChanged();
             _to.Text = draft.To;
             _cc.Text = draft.Cc;
             _bcc.Text = draft.Bcc;
             _subject.Text = draft.Subject;
             _to.PlaceholderText = T("compose.toHint");
-            foreach (var box in new[] { _to, _cc, _bcc, _subject }) box.TextChanged += (_, _) => _dirty = true;
+            foreach (var box in new[] { _to, _cc, _bcc, _subject })
+            {
+                // Avalonia avvisa dopo, anche per il testo messo qui sopra: conta solo quello che cambia davvero
+                var initial = box.Text ?? "";
+                box.TextChanged += (_, _) => { if ((box.Text ?? "") != initial) _dirty = true; };
+            }
 
             _formatBar = BuildFormatBar();
             var options = BuildOptionsBar(inWindow);
@@ -197,27 +205,6 @@ namespace DockPost.Views
 
         // ---- Barre ----------------------------------------------------------------------------------------
 
-        private static ToggleButton Toggle(ToggleButton b, string glyph, string tip, Action click)
-        {
-            b.Content = Icons.Glyph(glyph, 14);
-            b.Padding = new Thickness(7, 5);
-            b.Background = Brushes.Transparent;
-            b.BorderThickness = new Thickness(0);
-            ToolTip.SetTip(b, tip);
-            b.Click += (_, _) => click();
-            return b;
-        }
-
-        private static Button Flat(string glyph, string? text, string? tip, Action click)
-        {
-            var b = new Button { Content = Icons.Label(glyph, text), Padding = new Thickness(7, 5), Background = Brushes.Transparent, BorderThickness = new Thickness(0) };
-            if (tip != null) ToolTip.SetTip(b, tip);
-            b.Click += (_, _) => click();
-            return b;
-        }
-
-        private static Border Separator() => new() { Width = 1, Margin = new Thickness(4, 4), Background = new SolidColorBrush(Colors.Gray, 0.35) };
-
         private WrapPanel BuildFormatBar()
         {
             _font.ItemsSource = Fonts;
@@ -235,10 +222,13 @@ namespace DockPost.Views
 
             var color = new Button { Content = Icons.Label(Icons.FontColor, null, dropDown: true), Padding = new Thickness(7, 5), Background = Brushes.Transparent, BorderThickness = new Thickness(0) };
             ToolTip.SetTip(color, T("format.color"));
-            color.Flyout = ColorFlyout(Palette, c => _editor.SetColor(c));
+            color.Flyout = ColorFlyout(_editor, Palette, c => _editor.SetColor(c));
             var highlight = new Button { Content = Icons.Label(Icons.Highlight, null, dropDown: true), Padding = new Thickness(7, 5), Background = Brushes.Transparent, BorderThickness = new Thickness(0) };
             ToolTip.SetTip(highlight, T("format.highlight"));
-            highlight.Flyout = ColorFlyout(HighlightPalette, c => _editor.SetHighlight(c));
+            highlight.Flyout = ColorFlyout(_editor, HighlightPalette, c => _editor.SetHighlight(c));
+
+            var signature = Flat(Icons.Signature, T("compose.signature"), null, dropDown: true);
+            signature.Flyout = new MainWindow.FilledMenuFlyout(FillSignatureMenu);
 
             var wrap = new WrapPanel { Orientation = Orientation.Horizontal, ItemSpacing = 2, LineSpacing = 2 };
             foreach (var c in new Control[]
@@ -262,7 +252,7 @@ namespace DockPost.Views
                          Flat(Icons.Attach, T("compose.attachFile"), null, async () => await PickAttachments()),
                          Flat(Icons.Link, T("compose.link"), null, async () => await InsertLink()),
                          Flat(Icons.Picture, T("compose.pictures"), null, async () => await InsertPicture()),
-                         Flat(Icons.Signature, T("compose.signature"), null, InsertSignature),
+                         signature,
                          Flat(Icons.Calendar, T("compose.dateTime"), null, () => { _editor.InsertText(DateTime.Now.ToString("f", Languages.Culture)); _editor.Focus(); }),
                          Separator(),
                          _words,
@@ -275,23 +265,6 @@ namespace DockPost.Views
             _words.Text = F("compose.words", 0);
             _words.Margin = new Thickness(6, 0);
             return wrap;
-        }
-
-        private MenuFlyout ColorFlyout(string[] colors, Action<Color?> apply)
-        {
-            var flyout = new MenuFlyout();
-            var panel = new WrapPanel { Width = 170 };
-            foreach (var hex in colors)
-            {
-                var swatch = new Button { Width = 26, Height = 26, Margin = new Thickness(3), Padding = new Thickness(0), Background = new SolidColorBrush(Color.Parse(hex)), CornerRadius = new CornerRadius(4) };
-                swatch.Click += (_, _) => { apply(Color.Parse(hex)); flyout.Hide(); _editor.Focus(); };
-                panel.Children.Add(swatch);
-            }
-            var auto = new Button { Content = T("format.automatic"), Margin = new Thickness(3), Padding = new Thickness(8, 3) };
-            auto.Click += (_, _) => { apply(null); flyout.Hide(); _editor.Focus(); };
-            panel.Children.Add(auto);
-            flyout.Items.Add(new MenuItem { Header = panel, Padding = new Thickness(0) });
-            return flyout;
         }
 
         private Control BuildOptionsBar(bool inWindow)
@@ -429,20 +402,8 @@ namespace DockPost.Views
         private async Task InsertPicture()
         {
             if (Storage is not { } storage) return;
-            var files = await storage.OpenFilePickerAsync(new FilePickerOpenOptions
-            {
-                Title = T("compose.pictures"),
-                FileTypeFilter = new[] { new FilePickerFileType(T("compose.pictures")) { Patterns = new[] { "*.png", "*.jpg", "*.jpeg", "*.gif", "*.bmp", "*.webp" } } },
-            });
-            foreach (var f in files)
-            {
-                var path = f.TryGetLocalPath();
-                if (path == null) continue;
-                var data = await File.ReadAllBytesAsync(path);
-                if (data.Length > 10 * 1024 * 1024) { _status.Text = T("compose.pictureTooBig"); continue; }
-                var ext = Path.GetExtension(path).ToLowerInvariant().TrimStart('.');
-                _editor.InsertImage(data, Path.GetFileName(path), ext switch { "jpg" or "jpeg" => "image/jpeg", "gif" => "image/gif", "bmp" => "image/bmp", "webp" => "image/webp", _ => "image/png" });
-            }
+            foreach (var (data, name, type) in await PickPictures(storage, 10 * 1024 * 1024, () => _status.Text = T("compose.pictureTooBig")))
+                _editor.InsertImage(data, name, type);
             _editor.Focus();
         }
 
@@ -456,12 +417,54 @@ namespace DockPost.Views
             _editor.Focus();
         }
 
-        private void InsertSignature()
+        // ---- Firma ----------------------------------------------------------------------------------------
+
+        private void SignatureApplied(Signature? signature, RichDocument document)
         {
-            var account = CurrentAccount();
-            if (account == null || account.Signature.Length == 0) { _status.Text = T("compose.noSignature"); return; }
-            _editor.InsertText("\n-- \n" + account.Signature);
-            _editor.Focus();
+            _signatureId = signature?.Id;
+            _signatureAsInserted = SignatureList.Fingerprint(document.SignatureParas);
+        }
+
+        private void UseSignature(Signature? signature)
+        {
+            _editor.SetSignature(signature?.ToDocument());
+            SignatureApplied(signature, _editor.Document);
+        }
+
+        /// <summary>Cambiando account cambia la firma, a meno che nel messaggio sia stata ritoccata o tolta a mano.</summary>
+        private void AccountChanged()
+        {
+            if (SignatureList.Fingerprint(_editor.Document.SignatureParas) != _signatureAsInserted) return;
+            var signature = _mail.Signatures.For(CurrentAccount(), _draft.IsResponse);
+            if (signature?.Id != _signatureId) UseSignature(signature);
+        }
+
+        /// <summary>Le firme salvate, nessuna, e Firme… per crearle e modificarle.</summary>
+        private void FillSignatureMenu(MenuFlyout menu)
+        {
+            void Add(string text, bool current, Action action)
+            {
+                var item = new MenuItem { Header = text, Icon = current ? Icons.Glyph(Icons.CheckMark, 12) : null };
+                item.Click += (_, _) => action();
+                menu.Items.Add(item);
+            }
+            bool any = _editor.Document.SignatureParas.Any();
+            foreach (var signature in _mail.Signatures.Items)
+                Add(signature.Name, any && signature.Id == _signatureId, () => { UseSignature(signature); _editor.Focus(); });
+            if (_mail.Signatures.Items.Count > 0)
+            {
+                Add(T("info.noSignature"), !any, () => { UseSignature(null); _editor.Focus(); });
+                menu.Items.Add(new Separator());
+            }
+            Add(T("info.signatureButton"), false, async () =>
+            {
+                if (TopLevel.GetTopLevel(this) is not Window owner) return;
+                var window = new SignatureWindow(_mail, CurrentAccount()?.Id);
+                await window.ShowDialog(owner);
+                // chi crea qui la sua prima firma la vuole anche in questo messaggio
+                if (window.Saved) AccountChanged();
+                _editor.Focus();
+            });
         }
 
         private Account? CurrentAccount()
@@ -554,6 +557,8 @@ namespace DockPost.Views
         // ---- Per i controlli automatici ------------------------------------------------------------------
         internal RichTextEditor Editor => _editor;
         internal void CollectForChecks() => Collect();
+        internal void ChooseAccountForChecks(int index) => _from.SelectedIndex = index;
+        internal void FillSignatureMenuForChecks(MenuFlyout menu) => FillSignatureMenu(menu);
     }
 
     /// <summary>Inserimento di un link: indirizzo e testo da mostrare.</summary>

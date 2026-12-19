@@ -116,7 +116,6 @@ namespace DockPost.Views
                 {
                     var account = _source?.AccountId is { } id && _mail.Accounts.Find(id) is { } a ? a : _mail.Accounts.Items[0];
                     draft = new Draft { AccountId = account.Id };
-                    if (account.Signature.Length > 0) draft.Body = "\n\n-- \n" + account.Signature;
                 }
                 else
                 {
@@ -148,8 +147,7 @@ namespace DockPost.Views
             {
                 if (await _mail.OpenAsync(row, CancellationToken.None) == null || _mail.Store.BodyPath(row.Id) is not { } path) return;
                 var data = await System.IO.File.ReadAllBytesAsync(path);
-                var draft = new Draft { AccountId = account.Id, Subject = Composer.PrefixSubject(row.Subject, T("compose.forwardPrefix")) };
-                if (account.Signature.Length > 0) draft.Body = "\n\n-- \n" + account.Signature;
+                var draft = new Draft { AccountId = account.Id, Subject = Composer.PrefixSubject(row.Subject, T("compose.forwardPrefix")), IsResponse = true };
                 draft.CarriedAttachments.Add((AttachmentName(row.Subject) + ".eml", data, "message/rfc822"));
                 await ShowDraft(draft, false);
             }
@@ -221,7 +219,7 @@ namespace DockPost.Views
             var draft = new Draft
             {
                 AccountId = account.Id, To = mailto.To, Cc = mailto.Cc, Bcc = mailto.Bcc, Subject = mailto.Subject,
-                Body = mailto.Body + (account.Signature.Length > 0 ? "\n\n-- \n" + account.Signature : ""),
+                Body = mailto.Body,
             };
             if (external || App.Settings.ReadingPane == "Off" || _composer is { HasWork: true })
             {

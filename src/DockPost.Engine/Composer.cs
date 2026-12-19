@@ -41,6 +41,9 @@ namespace DockPost.Engine
         /// <summary>Allegati del messaggio originale (inoltro): nome e contenuto.</summary>
         public List<(string Name, byte[] Data, string ContentType)> CarriedAttachments { get; } = new();
 
+        /// <summary>Risposta o inoltro (anche come allegato): prende la firma scelta per le risposte.</summary>
+        public bool IsResponse { get; set; }
+
         public string? InReplyTo { get; set; }
         public List<string> References { get; } = new();
 
@@ -142,7 +145,7 @@ namespace DockPost.Engine
             labels ??= QuoteLabels.Italian;
             culture ??= System.Globalization.CultureInfo.CurrentCulture;
             var m = original.Message;
-            var draft = new Draft { AccountId = account.Id };
+            var draft = new Draft { AccountId = account.Id, IsResponse = true };
             var mine = account.Email;
             bool IsMine(MailboxAddress a) => string.Equals(a.Address, mine, StringComparison.OrdinalIgnoreCase);
 
