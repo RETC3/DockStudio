@@ -16,6 +16,7 @@ import * as screenlove from '../../web/lib/novita.js';
 import * as dockspace from './novita/dockspace.mjs';
 import * as dockpdf from './novita/dockpdf.mjs';
 import * as dockpost from './novita/dockpost.mjs';
+import * as dockpassword from './novita/dockpassword.mjs';
 
 export const apps = [
   {
@@ -191,19 +192,28 @@ export const apps = [
     slug: 'dockpassword',
     nome: 'DockPassword',
     num: '08',
-    colore: '#EC4899',
+    colore: '#2447F5',
     icona: 'Pw',
+    logo: '/apps/dockpassword/logo.svg',
+    copertina: { src: '/apps/dockpassword/copertina.png', larghezza: 1200, altezza: 760,
+      alt: 'DockPassword: la tabella con titolo, utente, password e note, il campo Cerca in alto e la mascotte blu con la chiave gialla in basso a destra.' },
     categoria: 'Password',
-    breve: 'Le tue password in un archivio cifrato sul tuo computer, non su un server.',
-    lead: 'Un gestore di password che tiene tutto in un archivio cifrato sul tuo computer, aperto solo dalla tua password principale.',
-    stato: 'arrivo',
-    piattaforme: ['Windows', 'Mac'],
+    breve: 'Le tue password in una tabella semplice, cifrate sul tuo computer. Le apri con un clic sulla mascotte.',
+    lead: 'Una mascotte sul desktop custodisce le tue password. Un clic e si apre la tabella: cerchi, copi, fatto. Tutto resta cifrato sul tuo computer.',
+    avviso: "**Da sapere**: in questa prima versione non c'è una password principale. Chi usa il tuo account di Windows già aperto può vedere l'archivio: quando ti allontani, blocca il computer con `Win` + `L`.",
+    stato: 'disponibile',
+    // Download dal sito (site/lib/downloads.js): la sezione "Scarica" legge /dockpassword/latest.json.
+    scaricabile: true,
+    piattaforme: ['Windows 10 e 11', 'Mac in arrivo'],
     funzioni: [
-      ['Archivio cifrato', 'Le password restano sul tuo computer, in un archivio che si apre solo con la password principale.'],
-      ['Password forti', 'Un generatore ne crea una diversa per ogni sito, lunga quanto vuoi.'],
-      ['Trova e copia', 'Cerchi il sito e copi la password. Dopo poco gli appunti si svuotano e l\'archivio si blocca da solo.'],
-      ['Importa', 'Porti dentro le password salvate nel browser o in un altro gestore.'],
+      ['Sempre lì', "La mascotte resta sul desktop, dove la metti tu. Si fa da parte quando guardi un video o giochi a **schermo intero**."],
+      ['Una tabella sola', 'Titolo, utente, password e note. Niente cartelle né moduli: scrivi nella riga e si salva da sola.'],
+      ['Trova e copia', 'Cerchi mentre scrivi e copi con un clic. Dopo **30 secondi** la password sparisce dagli appunti.'],
+      ['Password forti', '**Genera** ne crea una di 16 caratteri, diversa per ogni sito. Se cambi idea, riprendi quella di prima.'],
+      ['Dal browser', 'Esporti le password dal browser in un file CSV e le **importi** qui. Quelle che hai già non si duplicano.'],
+      ['Cifrate e tue', "L'archivio è **cifrato** e si apre solo con il tuo account di Windows, su questo computer. Nessun server, nessuna registrazione."],
     ],
+    novita: { versioni: dockpassword.versioni, inArrivo: dockpassword.inArrivo },
   },
   {
     slug: 'dockframe',

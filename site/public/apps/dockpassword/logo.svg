@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" role="img" aria-label="DockPassword">
+  <!-- La mascotte di DockStudio in bianco, con la chiave gialla, sul blu della suite.
+       Stesso disegno di scripts/make-dockpassword-icon.ps1. -->
+  <rect x="1" y="1" width="30" height="30" rx="7" fill="#2447F5"/>
+  <g transform="translate(1.6 3.6) scale(.22)">
+    <path d="M26 18h8a4 4 0 0 1 4 4v70a4 4 0 0 1-4 4h-8a4 4 0 0 1-4-4v-70a4 4 0 0 1 4-4zM43 18h9a39 39 0 0 1 36.7 26h-45.7zM46 49h42a3 3 0 0 1 3 3v8a3 3 0 0 1-3 3h-42a3 3 0 0 1-3-3v-8a3 3 0 0 1 3-3zM43 68h46.1a39 39 0 0 1-37.1 28h-9z" fill="#fff"/>
+    <g fill="#2447F5"><circle cx="55" cy="33" r="5"/><circle cx="72" cy="33" r="5"/></g>
+    <g fill="none" stroke="#FFC94D" stroke-width="8" stroke-linecap="round"><circle cx="106.5" cy="44.5" r="8.5"/><path d="M106 53v39M106 76h10M106 92h10"/></g>
+  </g>
+</svg>

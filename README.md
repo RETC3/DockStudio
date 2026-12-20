@@ -1,7 +1,7 @@
 # ScreenLove ♥
 
 Questo repository contiene le app della suite **DockStudio** (https://getdockstudio.it) e il loro nucleo comune:
-ScreenLove (catture dello schermo e video), DockSpace (spazio su disco), DockPDF (PDF) e il launcher DockStudio.
+ScreenLove (catture dello schermo e video), DockSpace (spazio su disco), DockPDF (PDF), DockPost (posta), DockPassword (password) e il launcher DockStudio.
 Software libero con licenza **GPL-3.0-or-later**: vedi [Licenza](#licenza).
 
 Questa pagina descrive soprattutto **ScreenLove**, strumento di cattura dello schermo per Windows (C# · .NET 10 · WPF).
