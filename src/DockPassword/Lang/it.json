@@ -1,0 +1,62 @@
+{
+  // Testi di DockPassword (italiano, lingua base).
+  "app.tagline": "Le tue password, a un clic.",
+  "common.cancel": "Annulla",
+
+  "mascot.tip": "Apri le tue password",
+  "menu.open": "Apri le password",
+  "menu.show": "Mostra la mascotte",
+  "menu.hide": "Nascondi la mascotte",
+  "menu.autostart": "Avvia con Windows",
+  "menu.exit": "Esci",
+
+  "search": "Cerca",
+  "add": "Aggiungi",
+  "more": "Altro",
+  "close": "Chiudi",
+  "undo": "Annulla",
+  "edit": "Modifica",
+  "delete": "Elimina",
+  "done": "Fatto",
+  "show": "Mostra",
+  "hide": "Nascondi",
+  "generate": "Genera",
+  "generate.tip": "Crea una password nuova e sicura",
+
+  "col.title": "Titolo",
+  "col.user": "Utente",
+  "col.password": "Password",
+  "col.notes": "Note",
+
+  "copy.tip": "Clic per copiare",
+  "copy.user": "Copia l'utente",
+  "copy.password": "Copia la password",
+  "copy.failed": "Non riesco a copiare: gli appunti sono occupati da un altro programma. Riprova.",
+  "copied.user": "Utente copiato.",
+  "copied.password": "Password copiata. Tra 30 secondi sparisce dagli appunti.",
+
+  "empty.title": "Aggiungi la tua prima password",
+  "empty.body": "Oppure porta qui quelle del browser: nelle sue impostazioni, alla voce Password, scegli Esporta. Poi importa qui il file.",
+  "empty.add": "Aggiungi una password",
+  "noResults": "Nessuna password corrisponde alla ricerca.",
+
+  "deleted": "Eliminata: {0}.",
+  "generated": "Password nuova creata.",
+  "recovered": "L'archivio era rovinato: ho ripreso la copia precedente. L'ultima modifica potrebbe mancare.",
+  "save.failed": "Non salvato: {0}",
+
+  "unreadable.title": "Non riesco a leggere l'archivio",
+  "unreadable.body": "Può succedere se un altro programma lo sta usando o se viene da un altro computer. Prova a uscire da DockPassword e a riaprirlo. Se ricominci da vuoto, il vecchio archivio resta salvato nella stessa cartella.",
+  "unreadable.startOver": "Ricomincia da vuoto",
+
+  "import": "Importa da un file CSV…",
+  "import.pick": "Scegli il file CSV esportato dal browser",
+  "import.unknown": "In questo file non trovo una colonna con le password. Serve il CSV esportato dal browser.",
+  "imported": "Importate: {0}. Già presenti: {1}. Ora elimina il file CSV: non è protetto.",
+
+  "export": "Esporta in un file CSV…",
+  "export.title": "Esporta le password",
+  "export.warning": "Il file conterrà tutte le password, leggibili da chiunque lo apra. Usalo per passare a un altro computer o come copia di sicurezza, e tienilo in un posto sicuro.",
+  "export.confirm": "Esporta",
+  "exported": "Password esportate. Il file non è protetto: tienilo in un posto sicuro."
+}

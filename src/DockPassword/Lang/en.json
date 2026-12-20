@@ -1,0 +1,62 @@
+{
+  // Testi di DockPassword (inglese).
+  "app.tagline": "Your passwords, one click away.",
+  "common.cancel": "Cancel",
+
+  "mascot.tip": "Open your passwords",
+  "menu.open": "Open passwords",
+  "menu.show": "Show the mascot",
+  "menu.hide": "Hide the mascot",
+  "menu.autostart": "Start with Windows",
+  "menu.exit": "Quit",
+
+  "search": "Search",
+  "add": "Add",
+  "more": "More",
+  "close": "Close",
+  "undo": "Undo",
+  "edit": "Edit",
+  "delete": "Delete",
+  "done": "Done",
+  "show": "Show",
+  "hide": "Hide",
+  "generate": "Generate",
+  "generate.tip": "Create a new, strong password",
+
+  "col.title": "Title",
+  "col.user": "User",
+  "col.password": "Password",
+  "col.notes": "Notes",
+
+  "copy.tip": "Click to copy",
+  "copy.user": "Copy user",
+  "copy.password": "Copy password",
+  "copy.failed": "Couldn't copy: another program is using the clipboard. Try again.",
+  "copied.user": "User copied.",
+  "copied.password": "Password copied. It leaves the clipboard in 30 seconds.",
+
+  "empty.title": "Add your first password",
+  "empty.body": "Or bring in the ones from your browser: in its settings, under Passwords, choose Export. Then import the file here.",
+  "empty.add": "Add a password",
+  "noResults": "No passwords match your search.",
+
+  "deleted": "Deleted: {0}.",
+  "generated": "New password created.",
+  "recovered": "The vault was damaged, so the previous copy was restored. Your last change may be missing.",
+  "save.failed": "Not saved: {0}",
+
+  "unreadable.title": "Couldn't read the vault",
+  "unreadable.body": "This can happen if another program is using it or if it comes from another computer. Try quitting DockPassword and opening it again. If you start over, the old vault stays in the same folder.",
+  "unreadable.startOver": "Start over",
+
+  "import": "Import from a CSV file…",
+  "import.pick": "Choose the CSV file exported from your browser",
+  "import.unknown": "There's no password column in this file. Use the CSV exported from your browser.",
+  "imported": "Imported: {0}. Already here: {1}. Now delete the CSV file: it isn't protected.",
+
+  "export": "Export to a CSV file…",
+  "export.title": "Export passwords",
+  "export.warning": "The file will contain all your passwords, readable by anyone who opens it. Use it to move to another computer or as a backup, and keep it somewhere safe.",
+  "export.confirm": "Export",
+  "exported": "Passwords exported. The file isn't protected: keep it somewhere safe."
+}
