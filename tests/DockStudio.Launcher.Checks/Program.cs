@@ -73,6 +73,10 @@ namespace DockStudio.Launcher.Checks
                 "ScreenLove si scarica da screenlove.it (riserva GitHub)");
             var pdf = apps.First(a => a.Slug == "dockpdf");
             Check(pdf.Identity.SiteUrl == "https://getdockstudio.it/dockpdf" && pdf.RunningMutex == "DockPDF.Running", "DockPDF: getdockstudio.it/dockpdf e segnale DockPDF.Running");
+            var password = apps.First(a => a.Slug == "dockpassword");
+            Check(password.RunningMutex == "DockPassword.Running" && Installs.CanExit(password, new Version(0, 1, 0)), "DockPassword si chiude da sola prima di aggiornarsi");
+            Check(apps.Where(Installs.ReopensAfterUpdate).Select(a => a.Slug).SequenceEqual(["dockpassword"]), "dopo l'aggiornamento si riapre solo DockPassword, con la mascotte");
+            Check(Installs.CanExit(pdf, new Version(0, 1, 1)) && !Installs.CanExit(pdf, new Version(0, 1, 0)) && !Installs.CanExit(apps.First(a => a.Slug == "dockspace"), new Version(9, 0, 0)), "le altre app non si chiudono da sole");
             Check(pdf.Updates.IsTrustedDownload("https://getdockstudio.it/dockpdf/download/DockPDF-Setup-0.2.0.exe")
                   && !pdf.Updates.IsTrustedDownload("https://example.com/DockPDF-Setup-0.2.0.exe"), "si scarica solo dal sito dell'app");
 

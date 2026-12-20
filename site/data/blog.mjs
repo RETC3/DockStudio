@@ -14,6 +14,34 @@
 
 export const articoli = [
   {
+    slug: 'dockstudio-0-2-1-aggiorna-dockpassword',
+    data: '2026-12-20',
+    app: 'dockstudio',
+    versione: '0.2.1',
+    tipo: 'uscita',
+    titolo: 'DockStudio ora aggiorna DockPassword senza farti chiudere nulla',
+    sommario: "DockPassword resta sempre aperta con la sua mascotte. Il launcher ora la chiude, la aggiorna e la riapre da solo.",
+    fatto: [
+      "DockPassword si chiude da sola quando premi **Aggiorna** in DockStudio.",
+      "Alla fine si riapre da sola: la mascotte torna al suo posto.",
+      "L'icona di DockPassword nell'elenco delle app.",
+    ],
+    meglio: [
+      "Se l'aggiornamento non riesce, DockPassword torna comunque aperta con la versione che avevi.",
+    ],
+    peggio: [
+      "DockPDF si chiude da solo ma dopo l'aggiornamento va riaperto a mano.",
+      'ScreenLove, DockSpace e DockPost non sanno ancora chiudersi da sole: se sono aperte, DockStudio ti chiede di farlo.',
+    ],
+    testo: `DockPassword è la prima app della suite pensata per restare sempre aperta. Con la versione precedente, per aggiornarla da DockStudio avresti dovuto prima chiuderla dalla mascotte.
+
+Ora ci pensa DockStudio: le chiede di chiudersi, e lei salva quello che stavi scrivendo. Poi la aggiorna e la riapre.
+
+## Come aggiornare
+
+Apri DockStudio e aggiorna il launcher quando te lo propone, oppure scaricalo dalla sua pagina.`,
+  },
+  {
     slug: 'dockpassword-0-1-0-la-mascotte-delle-password',
     data: '2026-12-20',
     app: 'dockpassword',
