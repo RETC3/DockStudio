@@ -68,7 +68,7 @@ namespace DockStudio.Launcher.Checks
         {
             var apps = Catalog.Embedded();
             Check(apps.Count == 11, $"elenco incluso: 11 app ({apps.Count})");
-            Check(apps.Count(a => a.IsAvailable) == 4, "disponibili: ScreenLove, DockSpace, DockPDF e DockPost");
+            Check(apps.Count(a => a.IsAvailable) == 5, "disponibili: ScreenLove, DockSpace, DockPDF, DockPost e DockPassword");
             Check(apps[0].Slug == "screenlove" && apps[0].Identity.SiteUrl == "https://screenlove.it" && apps[0].Identity.GitHubRepo == "RETC3/ScreenLove",
                 "ScreenLove si scarica da screenlove.it (riserva GitHub)");
             var pdf = apps.First(a => a.Slug == "dockpdf");

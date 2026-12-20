@@ -9,6 +9,14 @@
   "menu.hide": "Hide the mascot",
   "menu.autostart": "Start with Windows",
   "menu.exit": "Quit",
+  "menu.checkUpdates": "Check for updates",
+  "menu.privacy": "Statistics and errors…",
+  "menu.about": "About DockPassword",
+
+  "update.button": "Update to {0}",
+  "update.checking": "Checking for updates…",
+  "update.none": "DockPassword is up to date (version {0}).",
+  "update.failed": "Couldn't check for updates. Check your connection and try again.",
 
   "search": "Search",
   "add": "Add",

@@ -60,6 +60,13 @@ Prova in locale senza pubblicare: la variabile `DOCKSPACE_UPDATE_FEED` indica un
 Si pubblica come DockSpace e DockPDF: tag `dockpost-vX.Y.Z` e workflow `release-dockpost.yml`, file nella cartella
 `dockpost/` del bucket, serviti da `https://getdockstudio.it/dockpost/...`. Novità in `site/data/novita/dockpost.mjs`.
 
+### DockPassword
+
+Tag `dockpassword-vX.Y.Z` e workflow `release-dockpassword.yml`, file nella cartella `dockpassword/` del bucket.
+Novità in `site/data/novita/dockpassword.mjs`. Prima di caricare i file il workflow prova l'installer sul computer di
+GitHub (`scripts/test-dockpassword-setup.ps1`): installa, apre, reinstalla con l'app aperta, disinstalla e controlla
+che l'archivio delle password resti al suo posto. Aggiornamenti di prova: `DOCKPASSWORD_UPDATE_FEED`.
+
 ### DockPost: aggiornamenti di prova
 
 Finché DockPost non esce, le prove si fanno con l'app installata e un feed sul disco, senza pubblicare nulla:

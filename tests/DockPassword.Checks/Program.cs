@@ -12,6 +12,7 @@ using Avalonia.Threading;
 using Avalonia.VisualTree;
 using DockPassword.Engine;
 using DockPassword.Views;
+using DockStudio.Core;
 using DockStudio.Core.Localization;
 using DockStudio.UI;
 
@@ -31,6 +32,7 @@ namespace DockPassword.Checks
         private static int Main(string[] args)
         {
             if (args is ["--appunti"]) return ClipboardChecks.Run();
+            if (args is ["--copertina", var cover]) return MakeCover(Path.GetFullPath(cover));
             _images = Path.GetFullPath(args.Length > 0 ? args[0] : Path.Combine(Path.GetTempPath(), "dockpassword-checks"));
             Directory.CreateDirectory(_images);
             _folder = Path.Combine(Path.GetTempPath(), "dockpassword-" + Guid.NewGuid().ToString("N")[..8]);
@@ -50,6 +52,7 @@ namespace DockPassword.Checks
                     Check(run.ExitCode == 0, "password copiata, fuori dalla cronologia e tolta solo se non si è copiato altro");
                 });
                 Section("Tabella", CheckWindow);
+                Section("Aggiornamenti e privacy", CheckOnline);
             }
             finally
             {
@@ -278,6 +281,96 @@ namespace DockPassword.Checks
             Pump();
             Check(Buttons(big).Count() < 200, $"2000 voci: si disegnano solo le righe visibili ({Buttons(big).Count()} pulsanti)");
             big.Close();
+        }
+
+        private static void CheckOnline()
+        {
+            var settings = new Settings();
+            var store = new JsonSettingsStore<Settings>(Path.Combine(_folder, "impostazioni.json"));
+            var online = new Online(settings, store, () => { });
+            var w = new VaultWindow(Sample("online.dat"), (_, _) => true, online);
+            w.Show();
+            Pump();
+            Button? Update() => Buttons(w).FirstOrDefault(b => b.Content is string s && s.StartsWith("Aggiorna a", StringComparison.Ordinal));
+            Check(Update() == null, "senza novità non c'è il pulsante Aggiorna");
+
+            var feed = Path.Combine(_folder, "latest.json");
+            Environment.SetEnvironmentVariable("DOCKPASSWORD_UPDATE_FEED", feed);
+            try
+            {
+                foreach (var (version, found) in new[] { (AppInfo.Version.ToString(3), false), ("99.1.0", true) })
+                {
+                    File.WriteAllText(feed, $$"""
+                        {"tag_name":"v{{version}}","html_url":"https://getdockstudio.it/dockpassword/","body":"Novità di prova","assets":[
+                        {"name":"DockPassword-Setup-{{version}}.exe","size":1,"sha256":"{{new string('0', 64)}}","browser_download_url":"https://getdockstudio.it/dockpassword/download/DockPassword-Setup-{{version}}.exe"}]}
+                        """);
+                    var check = online.CheckAsync();
+                    while (!check.IsCompleted) { Pump(); System.Threading.Thread.Sleep(5); }
+                    Check(check.IsCompletedSuccessfully && online.Available != null == found, $"versione {version}: {(found ? "si propone" : "già aggiornato")}");
+                }
+                Pump();
+                Check(Update() is { Content: "Aggiorna a 99.1.0" }, "compare il pulsante Aggiorna");
+                Check(online.Available!.SetupUrl != null, "con l'installer dal sito ufficiale");
+                Save(w, "aggiornamento");
+                Check(online.Launch == null, "versione portatile: non avvia installer");
+            }
+            finally { Environment.SetEnvironmentVariable("DOCKPASSWORD_UPDATE_FEED", null); }
+
+            online.CountMinute();
+            Check(!online.PrivacyChosen && !online.UsageChosen && settings.UsageMinutes == 0, "finché non si sceglie non si conta nulla");
+            w.AskPrivacy();
+            Pump();
+            var ask = w.OwnedWindows.Single();
+            Save(ask, "privacy");
+            ask.Close();
+            Pump();
+            Check(online.PrivacyChosen && !online.UsageChosen && !online.ErrorsChosen, "chiudere la domanda vale come no");
+            online.ApplyPrivacy(true, false);
+            online.CountMinute();
+            Check(store.Load() is { SendUsageStats: true, SendErrorReports: false, UsageMinutes: 1 }, "la scelta resta salvata");
+            Check(!File.ReadAllText(Path.Combine(_folder, "impostazioni.json")).Contains("Mela-42"), "nessuna password nelle impostazioni");
+            w.Close();
+        }
+
+        /// <summary>L'immagine della pagina del sito: site/public/apps/dockpassword/copertina.png.</summary>
+        private static int MakeCover(string file)
+        {
+            _folder = Path.Combine(Path.GetTempPath(), "dockpassword-" + Guid.NewGuid().ToString("N")[..8]);
+            AppBuilder.Configure<TestApp>().UseSkia()
+                .UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false }).SetupWithoutStarting();
+            Languages.Set("it");
+            DockTheme.SetAppearance(Application.Current!, Appearance.Light);
+            var vault = Sample("copertina.dat");
+            vault.Add(Entry("Bolletta della luce", "anna@esempio.it", "Faro-31-prova", "Scade a giugno"));
+            vault.Add(Entry("Palestra", "anna.r", "Remo-84-prova", "Tessera 2201"));
+            vault.Add(Entry("Scuola", "famiglia.rossi", "Nido-65-prova", "Registro elettronico"));
+            var table = new VaultWindow(vault, (_, _) => true) { Width = 980, Height = 500 };
+            table.Show();
+            Pump();
+            var shot = table.CaptureRenderedFrame()!;
+            table.Close();
+            var canvas = new Canvas();
+            var card = new Border
+            {
+                Width = 980, Height = 500, CornerRadius = new CornerRadius(12), ClipToBounds = false,
+                BoxShadow = Avalonia.Media.BoxShadows.Parse("0 18 48 0 #332447F5"),
+                Background = new Avalonia.Media.ImageBrush(shot),
+            };
+            Canvas.SetLeft(card, 110);
+            Canvas.SetTop(card, 50);
+            var mascot = new DockMascot { Width = 170, Height = 170, Animated = false, IsOpen = true };
+            Canvas.SetLeft(mascot, 940);
+            Canvas.SetTop(mascot, 568);
+            canvas.Children.AddRange(new Control[] { card, mascot });
+            var page = new Window { Width = 1200, Height = 760, Background = Avalonia.Media.Brush.Parse("#DDE3FF"), Content = canvas };
+            page.Show();
+            Pump();
+            Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+            page.CaptureRenderedFrame()!.Save(file, Avalonia.Media.Imaging.PngBitmapEncoderOptions.Default);
+            page.Close();
+            Directory.Delete(_folder, recursive: true);
+            Console.WriteLine(file);
+            return 0;
         }
 
         private static Vault Sample(string name)

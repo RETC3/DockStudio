@@ -79,13 +79,14 @@ namespace DockStudio.Launcher
         }
 
         /// <summary>
-        /// Chiede a un'app aperta di chiudersi, se lo sa fare: DockPDF dalla 0.1.1 (resta aperto in background).
+        /// Chiede a un'app aperta di chiudersi, se lo sa fare: DockPDF dalla 0.1.1 e DockPassword (restano aperte in background).
         /// Aspetta al massimo 10 secondi; false se è ancora aperta.
         /// </summary>
         public static async Task<bool> AskToExitAsync(CatalogApp app, InstalledApp installed, CancellationToken ct)
         {
             if (!IsRunning(app)) return true;
-            if (app.Slug != "dockpdf" || installed.Version < new Version(0, 1, 1)) return false;
+            bool canExit = app.Slug == "dockpassword" || (app.Slug == "dockpdf" && installed.Version >= new Version(0, 1, 1));
+            if (!canExit) return false;
             Launch(installed, "--exit");
             for (int i = 0; i < 40 && IsRunning(app); i++) await Task.Delay(250, ct);
             return !IsRunning(app);

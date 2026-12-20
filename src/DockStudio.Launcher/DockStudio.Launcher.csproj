@@ -39,6 +39,7 @@
     <AvaloniaResource Include="..\ScreenLove\app.ico" Link="Assets\Apps\screenlove.ico" />
     <AvaloniaResource Include="..\DockSpace\Assets\app.ico" Link="Assets\Apps\dockspace.ico" />
     <AvaloniaResource Include="..\DockPDF\Assets\app.ico" Link="Assets\Apps\dockpdf.ico" />
+    <AvaloniaResource Include="..\DockPassword\Assets\app.ico" Link="Assets\Apps\dockpassword.ico" />
   </ItemGroup>
 
   <ItemGroup>

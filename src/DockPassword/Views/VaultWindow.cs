@@ -16,7 +16,11 @@ using Avalonia.Media;
 using Avalonia.Platform.Storage;
 using Avalonia.Threading;
 using DockPassword.Engine;
+using DockStudio.Core.Licensing;
+using DockStudio.Core.Suite;
+using DockStudio.Core.Updates;
 using DockStudio.UI;
+using DockStudio.UI.Windows;
 
 namespace DockPassword.Views
 {
@@ -31,6 +35,8 @@ namespace DockPassword.Views
 
         private readonly Vault _vault;
         private readonly Func<string, bool, bool> _copy;
+        private readonly Online? _online;
+        private readonly Button _update;
         private readonly DispatcherTimer _save = new() { Interval = TimeSpan.FromMilliseconds(500) };
         private readonly DispatcherTimer _idle = new() { Interval = TimeSpan.FromMinutes(5) };
         private readonly ItemsControl _rows;
@@ -46,10 +52,12 @@ namespace DockPassword.Views
 
         /// <param name="vault">L'archivio già aperto.</param>
         /// <param name="copy">Copia negli appunti (testo, è un segreto); false se non riesce.</param>
-        public VaultWindow(Vault vault, Func<string, bool, bool> copy)
+        /// <param name="online">Aggiornamenti e statistiche; null nei controlli automatici, che non usano internet.</param>
+        public VaultWindow(Vault vault, Func<string, bool, bool> copy, Online? online = null)
         {
             _vault = vault;
             _copy = copy;
+            _online = online;
             Title = "DockPassword";
             Icon = AppInfo.Icon;
             Classes.Add("dock");
@@ -74,15 +82,28 @@ namespace DockPassword.Views
             var add = Make(T("add"), AddEntry);
             add.Classes.Add("accent");
             var more = new Button { Content = T("more") };
-            more.Flyout = new MenuFlyout { Items = { Item("import", () => _ = ImportAsync()), Item("export", () => _ = ExportAsync()) } };
+            more.Flyout = new MenuFlyout
+            {
+                Items =
+                {
+                    Item("import", () => _ = ImportAsync()),
+                    Item("export", () => _ = ExportAsync()),
+                    new Separator(),
+                    Item("menu.checkUpdates", () => _ = CheckUpdatesAsync()),
+                    Item("menu.privacy", AskPrivacy),
+                    Item("menu.about", ShowAbout),
+                },
+            };
+            _update = Make("", () => { if (_online?.Available is { } update) ShowUpdate(update); });
+            _update.Classes.Add("accent");
             var close = Make("✕", Close);
             close.Background = Brushes.Transparent;
             AutomationProperties.SetName(close, T("close"));
             ToolTip.SetTip(close, T("close"));
-            foreach (var b in new[] { add, more, close }) b.MinHeight = 38;
+            foreach (var b in new[] { _update, add, more, close }) b.MinHeight = 38;
 
-            var top = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto,Auto,Auto"), ColumnSpacing = 8, Background = Brushes.Transparent };
-            Place(top, new DockMascot { Width = 38, Height = 38, Animated = false }, Search, add, more, close);
+            var top = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto,Auto,Auto,Auto"), ColumnSpacing = 8, Background = Brushes.Transparent };
+            Place(top, new DockMascot { Width = 38, Height = 38, Animated = false }, Search, _update, add, more, close);
             // Senza barra del titolo, la finestra si sposta prendendola dalla riga in alto.
             top.PointerPressed += (_, e) => { if (e.GetCurrentPoint(this).Properties.IsLeftButtonPressed) BeginMoveDrag(e); };
 
@@ -116,7 +137,8 @@ namespace DockPassword.Views
             Content = layout;
 
             _save.Tick += (_, _) => SaveNow();
-            _idle.Tick += (_, _) => Close();
+            // Con una finestra aperta sopra (per esempio un aggiornamento che si scarica) non ci si chiude.
+            _idle.Tick += (_, _) => { if (OwnedWindows.Count == 0) Close(); };
             _idle.Start();
             AddHandler(PointerMovedEvent, (_, _) => KeepOpen(), RoutingStrategies.Tunnel, handledEventsToo: true);
             AddHandler(KeyDownEvent, (_, _) => KeepOpen(), RoutingStrategies.Tunnel, handledEventsToo: true);
@@ -128,6 +150,12 @@ namespace DockPassword.Views
                 if (_save.IsEnabled) SaveNow();
             };
             Closed += (_, _) => { _idle.Stop(); _save.Stop(); };
+            if (_online != null)
+            {
+                _online.Changed += ShowAvailable;
+                Closed += (_, _) => _online.Changed -= ShowAvailable;
+            }
+            ShowAvailable();
 
             Say(_vault.State == VaultState.Recovered ? T("recovered") : "");
             Refresh();
@@ -480,6 +508,53 @@ namespace DockPassword.Views
                 Say(T("exported"));
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { ShowError(ex.Message); }
+        }
+
+        // ---- Aggiornamenti, privacy, informazioni --------------------------------------------------------
+
+        private void ShowAvailable()
+        {
+            _update.IsVisible = _online?.Available != null;
+            if (_online?.Available is { } update) _update.Content = F("update.button", update.Version.ToString(3));
+        }
+
+        private async Task CheckUpdatesAsync()
+        {
+            if (_online == null) return;
+            Say(T("update.checking"));
+            try
+            {
+                var update = await _online.CheckAsync();
+                if (!IsVisible) return; // tabella chiusa nel frattempo
+                Say(update == null ? F("update.none", AppInfo.Version.ToString(3)) : "");
+                if (update != null) ShowUpdate(update);
+            }
+            catch (Exception)
+            {
+                ShowError(T("update.failed"));
+            }
+        }
+
+        private void ShowUpdate(UpdateInfo update)
+        {
+            if (_editing != null) EndEdit();
+            new UpdateWindow(AppInfo.Branding, _online!.Updates, update, _online.Launch) { Icon = AppInfo.Icon }.ShowDialog(this);
+        }
+
+        /// <summary>"Aiutaci a migliorare": dal menu, e alla prima apertura se l'installer non l'ha già chiesto.</summary>
+        public void AskPrivacy()
+        {
+            if (_online == null) return;
+            var window = new PrivacyWindow(AppInfo.Branding, _online.UsageChosen, _online.ErrorsChosen) { Icon = AppInfo.Icon };
+            window.Chosen += _online.ApplyPrivacy;
+            window.ShowDialog(this);
+        }
+
+        private void ShowAbout()
+        {
+            var licenses = new LicenseManager(AppInfo.Identity.Name);
+            new AboutWindow(AppInfo.Branding, AppInfo.Version, _online is { Launch: null }, licenses.Check(), new SuiteRegistry().Installed()) { Icon = AppInfo.Icon }
+                .ShowDialog(this);
         }
 
         // ---- Messaggi e piccoli aiuti --------------------------------------------------------------------

@@ -5,6 +5,7 @@ using Avalonia.Media;
 using Avalonia.Platform;
 using DockStudio.Core;
 using DockStudio.Core.Localization;
+using DockStudio.Core.Updates;
 using DockStudio.UI;
 
 namespace DockPassword
@@ -49,7 +50,7 @@ namespace DockPassword
     }
 
     /// <summary>Impostazioni salvate. Mai password qui: il file non è cifrato.</summary>
-    public sealed class Settings
+    public sealed class Settings : IUsageStatsSettings
     {
         public string Language { get; set; } = Languages.Auto;
         public string Appearance { get; set; } = "System";
@@ -58,5 +59,28 @@ namespace DockPassword
         public int? X { get; set; }
         public int? Y { get; set; }
         public bool MascotHidden { get; set; }
+
+        /// <summary>Ultimo controllo automatico degli aggiornamenti (UTC): al massimo uno al giorno.</summary>
+        public DateTime? LastUpdateCheck { get; set; }
+
+        public bool CheckForUpdates => true;
+
+        /// <summary>Finché è false non si invia nulla.</summary>
+        public bool PrivacyChoiceMade { get; set; }
+        public bool SendUsageStats { get; set; }
+        public bool SendErrorReports { get; set; }
+        public string? InstallId { get; set; }
+        public int UsageMinutes { get; set; }
+
+        /// <summary>Registra la scelta; senza statistiche si cancellano codice e minuti accumulati.</summary>
+        public void ApplyPrivacy(bool usage, bool errors)
+        {
+            PrivacyChoiceMade = true;
+            SendUsageStats = usage;
+            SendErrorReports = errors;
+            if (usage) return;
+            InstallId = null;
+            UsageMinutes = 0;
+        }
     }
 }

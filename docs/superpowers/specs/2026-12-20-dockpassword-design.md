@@ -27,4 +27,4 @@
 - Icona nell'area di notifica per ritrovare la mascotte nascosta; "Avvia con Windows" nel menu, spento all'inizio.
 - La password copiata resta fuori dalla cronologia degli appunti di Windows.
 - Un archivio illeggibile non viene mai sovrascritto: si prova la copia precedente, poi si chiede.
-- Nessuna connessione a internet. Aggiornamenti, installer e pagina del sito arrivano con la pubblicazione.
+- L'archivio non esce mai dal computer. L'app va su internet solo per cercare aggiornamenti e, se l'utente lo sceglie, per statistiche anonime e segnalazioni degli errori (`Online.cs`).

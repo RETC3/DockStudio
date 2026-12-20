@@ -1,5 +1,8 @@
 using System;
 using System.IO;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
@@ -26,6 +29,7 @@ namespace DockPassword
         private TrayIcon? _tray;
         private Vault? _vault;
         private uint? _secretCopied;
+        private Online? _online;
 
         internal static SingleInstance? Instance { get; set; }
 
@@ -44,12 +48,22 @@ namespace DockPassword
                 desktop.Exit += (_, _) => ForgetSecret();
                 _vault = new Vault(AppInfo.VaultPath, new WindowsProtector());
                 _forget.Tick += (_, _) => ForgetSecret();
+                _online = new Online(_settings, Store, Exit);
+                var minutes = new DispatcherTimer { Interval = TimeSpan.FromMinutes(1) };
+                minutes.Tick += (_, _) => { if (_panel is { IsActive: true }) _online.CountMinute(); };
+                minutes.Start();
 
                 // Un errore in un'azione non deve far sparire la mascotte: si mostra e si continua.
                 Dispatcher.UIThread.UnhandledException += (_, e) =>
                 {
                     e.Handled = true;
                     _panel?.ShowError(e.Exception.Message);
+                    _ = _online!.Report(e.Exception);
+                };
+                // Errore che chiude l'app: si prova a segnalarlo (se scelto) prima di uscire.
+                AppDomain.CurrentDomain.UnhandledException += (_, e) =>
+                {
+                    if (e.ExceptionObject is Exception ex) Task.Run(() => _online!.Report(ex, fatal: true)).Wait(4000);
                 };
 
                 _mascot = new MascotWindow(_settings);
@@ -57,11 +71,19 @@ namespace DockPassword
                 _mascot.Moved += () => Store.Save(_settings);
                 _mascot.HideRequested += () => SetMascotVisible(false);
                 _mascot.ExitRequested += Exit;
+                // Chiusa da tastiera (Alt+F4), la mascotte si nasconde: l'app resta nell'area di notifica.
+                _mascot.Closing += (_, e) =>
+                {
+                    if (e.CloseReason != WindowCloseReason.WindowClosing) return;
+                    e.Cancel = true;
+                    SetMascotVisible(false);
+                };
                 CreateTray();
                 if (!_settings.MascotHidden) _mascot.Show();
 
-                // Seconda apertura dell'exe: ricompaiono la mascotte e la tabella.
-                Instance?.ListenForShowRequests(() => Dispatcher.UIThread.Post(ShowAll));
+                // Seconda apertura dell'exe: ricompaiono la mascotte e la tabella. Con --exit, invece, si chiude.
+                Instance?.ListenForShowRequests(args => Dispatcher.UIThread.Post(args.Contains(Program.ExitArgument) ? Exit : ShowAll), AppInfo.Identity);
+                _online.Start();
 
                 if (Environment.ProcessPath is { } exe) new SuiteRegistry().Register(AppInfo.Identity.Name, AppInfo.Version, exe);
             }
@@ -113,7 +135,7 @@ namespace DockPassword
                 _panel.Activate();
                 return;
             }
-            _panel = new VaultWindow(_vault!, Copy);
+            _panel = new VaultWindow(_vault!, Copy, _online);
             _panel.Closed += (_, _) =>
             {
                 _panel = null;
@@ -121,6 +143,7 @@ namespace DockPassword
             };
             _mascot!.Mascot.IsOpen = true;
             _panel.ShowBeside(_mascot);
+            if (!_online!.PrivacyChosen) _panel.AskPrivacy();
         }
 
         private bool Copy(string text, bool secret)
@@ -149,6 +172,12 @@ namespace DockPassword
 
     internal static class Program
     {
+        /// <summary>Lo stesso nome sta in installer/DockPassword.iss (AppMutexName).</summary>
+        public const string RunningMutexName = "DockPassword.Running";
+
+        /// <summary>Chiude la copia già aperta: lo usano l'installer e il launcher DockStudio prima di aggiornare.</summary>
+        public const string ExitArgument = "--exit";
+
         [STAThread]
         public static int Main(string[] args)
         {
@@ -156,10 +185,12 @@ namespace DockPassword
             using var instance = SingleInstance.TryAcquire(AppInfo.Identity);
             if (instance == null)
             {
-                SingleInstance.RequestShow(AppInfo.Identity);
+                SingleInstance.RequestShow(AppInfo.Identity, args);
                 return 0;
             }
+            if (args.Contains(ExitArgument)) return 0; // niente da chiudere
             App.Instance = instance;
+            using var running = new Mutex(false, RunningMutexName); // "è aperta", per installer e launcher
             // Si resta attivi anche con la mascotte nascosta: si esce solo da Esci.
             return BuildAvaloniaApp().StartWithClassicDesktopLifetime(args, ShutdownMode.OnExplicitShutdown);
         }

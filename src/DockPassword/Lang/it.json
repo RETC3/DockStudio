@@ -9,6 +9,14 @@
   "menu.hide": "Nascondi la mascotte",
   "menu.autostart": "Avvia con Windows",
   "menu.exit": "Esci",
+  "menu.checkUpdates": "Controlla gli aggiornamenti",
+  "menu.privacy": "Statistiche ed errori…",
+  "menu.about": "Informazioni su DockPassword",
+
+  "update.button": "Aggiorna a {0}",
+  "update.checking": "Controllo degli aggiornamenti…",
+  "update.none": "DockPassword è aggiornato (versione {0}).",
+  "update.failed": "Non riesco a controllare gli aggiornamenti. Verifica la connessione e riprova.",
 
   "search": "Cerca",
   "add": "Aggiungi",
