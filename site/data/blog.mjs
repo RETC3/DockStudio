@@ -14,6 +14,38 @@
 
 export const articoli = [
   {
+    slug: 'dockpassword-0-2-0-profili',
+    data: '2026-12-22',
+    app: 'dockpassword',
+    versione: '0.2.0',
+    tipo: 'uscita',
+    titolo: 'DockPassword 0.2: le password di lavoro separate da quelle di casa',
+    sommario: "Con i profili tieni elenchi di password separati, e con un comando svuoti un elenco in un colpo, con Annulla se cambi idea.",
+    fatto: [
+      'I **profili**: elenchi separati, ognuno nel suo archivio cifrato. Li scegli dal pulsante accanto alla mascotte.',
+      "**Elimina tutto l'elenco**, nel menu Altro, con conferma e **Annulla**.",
+      'Le password che avevi sono nel profilo **Personale**, senza spostare nulla.',
+    ],
+    meglio: [
+      'Se un salvataggio non riesce, DockPassword non cambia profilo e non elimina nulla.',
+      "Se l'elenco dei profili si rovina, DockPassword ritrova i profili dai loro file.",
+    ],
+    peggio: [
+      'I profili servono a tenere in ordine, non a nascondere: chi usa il tuo account di Windows li vede tutti. Lo sblocco con una password o con Windows Hello è ancora in programma.',
+    ],
+    testo: `Molti tengono insieme le password di lavoro e quelle di casa, e dopo un po' la tabella diventa lunga. Con DockPassword 0.2 le separi in profili.
+
+## Come si usa
+
+In alto nella tabella, accanto alla mascotte, c'è il nome del profilo aperto. Un clic mostra gli altri profili e i comandi per crearne uno nuovo, rinominarlo o eliminarlo. La mascotte riapre sempre l'ultimo profilo che hai usato.
+
+Per ricominciare da zero c'è **Elimina tutto l'elenco**, nel menu Altro. Prima ti chiede conferma e ti ricorda che puoi esportare una copia. Subito dopo puoi ancora premere **Annulla**.
+
+## Come aggiornare
+
+Premi **Aggiorna** nella tabella quando compare, oppure aggiorna da DockStudio. Le tue password restano dove sono.`,
+  },
+  {
     slug: 'dockstudio-0-2-1-aggiorna-dockpassword',
     data: '2026-12-20',
     app: 'dockstudio',

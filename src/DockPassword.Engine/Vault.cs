@@ -94,6 +94,17 @@ namespace DockPassword.Engine
 
         public void Insert(int index, VaultEntry entry) => _entries.Insert(Math.Clamp(index, 0, _entries.Count), entry);
 
+        /// <summary>Toglie tutte le voci e le restituisce, nell'ordine, per poter annullare con <see cref="Restore"/>.</summary>
+        public List<VaultEntry> Clear()
+        {
+            var removed = _entries;
+            _entries = new List<VaultEntry>();
+            return removed;
+        }
+
+        /// <summary>Annulla <see cref="Clear"/>: rimette le voci prima di quelle aggiunte nel frattempo.</summary>
+        public void Restore(List<VaultEntry> entries) => _entries.InsertRange(0, entries);
+
         /// <summary>Toglie la voce e restituisce la posizione che aveva, per poter annullare (-1 se non c'era).</summary>
         public int Remove(VaultEntry entry)
         {

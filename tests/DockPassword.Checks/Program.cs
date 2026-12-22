@@ -41,6 +41,7 @@ namespace DockPassword.Checks
                 Section("Testi", () => Check(Text.Strings.Problems().Count == 0, "italiano e inglese combaciano " + string.Join("; ", Text.Strings.Problems())));
                 Section("Archivio", CheckVault);
                 Section("Archivio rovinato", CheckDamage);
+                Section("Profili", CheckProfiles);
                 Section("Ricerca", CheckSearch);
                 Section("Generatore", CheckGenerator);
                 Section("CSV", CheckCsv);
@@ -81,11 +82,19 @@ namespace DockPassword.Checks
         }
 
 #pragma warning disable CA1416 // l'app e i suoi controlli girano solo su Windows
-        private static Vault Open(string name) => new(Path.Combine(_folder, name), new WindowsProtector());
+        private static Vault Open(string name) => new(Path.Combine(_folder, name), Protector());
+        private static IProtector Protector() => new WindowsProtector();
 #pragma warning restore CA1416
 
         private static VaultEntry Entry(string title, string user = "anna", string password = "Segreta-123", string notes = "") =>
             new() { Title = title, User = user, Password = password, Notes = notes };
+
+        /// <summary>File occupato: Windows risponde con IOException o UnauthorizedAccessException.</summary>
+        private static bool FileError(Action run)
+        {
+            try { run(); return false; }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return true; }
+        }
 
         private static bool Throws<T>(Action run) where T : Exception
         {
@@ -133,6 +142,86 @@ namespace DockPassword.Checks
             lost.Add(Entry("Nuova"));
             lost.Save();
             Check(Directory.GetFiles(_folder, "b.dat*illeggibile*").Length == 2 && Open("b.dat").Entries.Count == 1, "ricominciare conserva i vecchi file");
+        }
+
+        private static void CheckProfiles()
+        {
+            var folder = Path.Combine(_folder, "profili");
+            var p = new Profiles(folder, "Personale");
+            Check(p.All.Count == 1 && p.All[0].Name == "Personale" && p.All[0].FileName == "password.dat", "all'inizio un profilo, Personale, sul file di sempre");
+            var work = p.Create("  Lavoro ");
+            Check(work.Name == "Lavoro" && System.Text.RegularExpressions.Regex.IsMatch(work.FileName, "^profilo-[0-9a-f]{8}\\.dat$"), "profilo nuovo con il suo file");
+            Check(new Profiles(folder, "Personale").All.Select(x => x.Name).SequenceEqual(new[] { "Personale", "Lavoro" }), "i profili si rileggono");
+            Check(Profiles.Problem("  ", p.All) == "empty" && Profiles.Problem(new string('a', 41), p.All) == "long"
+                  && Profiles.Problem("lavoro", p.All) == "taken" && Profiles.Problem(new string('a', 40), p.All) == null, "nomi vuoti, lunghi o già usati non vanno");
+            Check(Throws<ArgumentException>(() => p.Create("LAVORO")), "non si crea un doppione");
+            p.Rename(work, "Ufficio");
+            Check(new Profiles(folder, "Personale").Find(work.Id).Name == "Ufficio", "il nuovo nome resta");
+            Check(p.Find("inesistente").Id == p.All[0].Id && p.Find(null).Id == p.All[0].Id, "profilo sconosciuto: si apre il primo");
+
+            var v = new Vault(p.PathOf(p.Find(work.Id)), Protector());
+            v.Add(Entry("Intranet"));
+            v.Save();
+            v.Save(); // crea anche la copia .bak
+            int index = p.Remove(p.Find(work.Id));
+            Check(index == 1 && p.All.Count == 1 && !File.Exists(v.FilePath), "profilo eliminato: sparisce dall'elenco e dal disco");
+            p.Restore(work with { Name = "Ufficio" }, index);
+            Check(p.All.Count == 2 && new Vault(v.FilePath, Protector()).Entries.Single().Title == "Intranet", "Annulla rimette profilo e password");
+            Check(Throws<InvalidOperationException>(() => { var only = new Profiles(Path.Combine(_folder, "solo"), "Personale"); only.Remove(only.All[0]); }), "l'ultimo profilo non si elimina");
+
+            p.Remove(p.Find(work.Id));
+            var after = new Profiles(folder, "Personale");
+            after.PurgeRemoved();
+            Check(Directory.GetFiles(folder, "profilo-*").Length == 0 && after.All.Count == 1, "al riavvio i profili eliminati si cancellano davvero");
+
+            var kept = after.Create("Casa");
+            File.WriteAllText(Path.Combine(folder, "password.dat"), "non toccare");
+            File.WriteAllText(Path.Combine(folder, "profiles.json"), "{rovinato");
+            var broken = new Profiles(folder, "Personale");
+            broken.PurgeRemoved();
+            Check(broken.All.Count == 1 && broken.All[0].FileName == "password.dat" && File.Exists(Path.Combine(folder, "password.dat")),
+                "elenco dei profili rovinato: si riparte da Personale senza toccare i file");
+
+            CheckProfileFailures();
+
+            var clear = Open("svuota.dat");
+            clear.Add(Entry("Uno"));
+            clear.Add(Entry("Due"));
+            var removed = clear.Clear();
+            Check(removed.Count == 2 && clear.Entries.Count == 0, "Elimina tutto svuota l'elenco");
+            clear.Restore(removed);
+            Check(clear.Entries.Select(e => e.Title).SequenceEqual(new[] { "Uno", "Due" }), "Annulla rimette tutto, nello stesso ordine");
+        }
+
+        private static void CheckProfileFailures()
+        {
+            var folder = Path.Combine(_folder, "profili-guasti");
+            var p = new Profiles(folder, "Personale", "Profilo ritrovato");
+            var work = p.Create("Lavoro");
+            var file = p.PathOf(work);
+            File.WriteAllText(file, "dati");
+            var list = Path.Combine(folder, "profiles.json");
+            using (File.Open(list, FileMode.Open, FileAccess.Read, FileShare.None))
+                Check(FileError(() => p.Remove(work)) && File.Exists(file) && p.All.Count == 2, "elenco non salvabile: il profilo non si elimina e i file restano");
+            Check(new Profiles(folder, "Personale").All.Count == 2, "e su disco è ancora elencato");
+
+            File.Move(file, file + ".eliminato"); // come dopo un'interruzione a metà
+            File.WriteAllText(Path.Combine(folder, "altro.txt.eliminato"), "non mio");
+            new Profiles(folder, "Personale").PurgeRemoved();
+            Check(File.Exists(file) && File.ReadAllText(file) == "dati", "file messo da parte di un profilo ancora elencato: si rimette, non si cancella");
+            Check(File.Exists(Path.Combine(folder, "altro.txt.eliminato")), "si cancellano solo i file dei profili");
+
+            int index = p.Remove(work);
+            using (File.Open(list, FileMode.Open, FileAccess.Read, FileShare.None))
+                Check(FileError(() => p.Restore(work, index)) && p.All.Count == 1 && File.Exists(file + ".eliminato"), "Annulla non salvabile: tutto resta com'era");
+            p.Restore(work, index);
+            Check(new Profiles(folder, "Personale").All.Count == 2 && File.Exists(file), "Annulla riuscito");
+
+            File.WriteAllText(list, "{rovinato");
+            var found = new Profiles(folder, "Personale", "Profilo ritrovato");
+            Check(found.All.Count == 2 && found.All[1].FileName == work.FileName && found.All[1].Name == "Profilo ritrovato",
+                "elenco rovinato: i profili rimasti su disco si ritrovano");
+            Check(Directory.GetFiles(folder, "profiles.json.illeggibile-*").Length == 1, "l'elenco rovinato si mette da parte");
         }
 
         private static void CheckSearch()
@@ -206,6 +295,7 @@ namespace DockPassword.Checks
                 full.Close();
             }
             Languages.Set("it");
+            CheckProfileWindow();
 
             var mascots = new Window
             {
@@ -371,6 +461,74 @@ namespace DockPassword.Checks
             Directory.Delete(_folder, recursive: true);
             Console.WriteLine(file);
             return 0;
+        }
+
+        private static void CheckProfileWindow()
+        {
+            var folder = Path.Combine(_folder, "profili-tabella");
+            var profiles = new Profiles(folder, "Personale");
+            var home = profiles.All[0];
+            var work = profiles.Create("Lavoro");
+            Vault OpenProfile(Profile p) => new(profiles.PathOf(p), Protector());
+            var homeVault = OpenProfile(home);
+            homeVault.Add(Entry("Posta"));
+            homeVault.Add(Entry("Banca"));
+            homeVault.Save();
+            var workVault = OpenProfile(work);
+            workVault.Add(Entry("Intranet"));
+            workVault.Save();
+
+            Profile? chosen = null;
+            var w = new VaultWindow(OpenProfile(home), (_, _) => true, profiles: new ProfileChoice(profiles, home, OpenProfile));
+            w.ProfileChanged += (p, _) => chosen = p;
+            w.Show();
+            Save(w, "profili");
+            Check(w.ProfileMenu.SequenceEqual(new[] { "Personale", "Lavoro", "Nuovo profilo…", "Rinomina il profilo…", "Elimina il profilo…" }), "menu dei profili");
+            w.SwitchTo(work);
+            Pump();
+            Check(w.Active.Id == work.Id && chosen?.Id == work.Id && w.Shown.Single().Title == "Intranet", "cambiando profilo si vedono le sue password");
+
+            w.BeginEdit(w.Shown[0]);
+            w.SwitchTo(home);
+            Pump();
+            Check(OpenProfile(work).Entries.Single().Title == "Intranet" && OpenProfile(home).Entries.Count == 2, "una riga in modifica resta nel suo profilo");
+
+            w.ClearAll();
+            Pump();
+            Check(w.Shown.Count == 0 && OpenProfile(home).Entries.Count == 0 && w.Status.Contains('2') && w.Status.Contains("Personale"), "Elimina tutto svuota il profilo attivo e lo dice");
+            Check(OpenProfile(work).Entries.Count == 1, "gli altri profili non si toccano");
+            w.Undo();
+            Pump();
+            Check(w.Shown.Count == 2 && OpenProfile(home).Entries.Count == 2, "Annulla rimette le password");
+
+            w.AddEntry();
+            w.KeyTextInput("Non salvata");
+            using (File.Open(profiles.PathOf(home), FileMode.Open, FileAccess.Read, FileShare.None))
+            {
+                w.SwitchTo(work);
+                Pump();
+                Check(w.Active.Id == home.Id && w.Status.Length > 0, "salvataggio non riuscito: non si cambia profilo");
+            }
+            w.SwitchTo(work);
+            Pump();
+            Check(w.Active.Id == work.Id && OpenProfile(home).Entries.Any(e => e.Title == "Non salvata"), "al secondo tentativo si salva e si cambia");
+
+            File.WriteAllText(profiles.PathOf(work), "rovinato");
+            w.SwitchTo(home);
+            w.SwitchTo(work);
+            Pump();
+            w.DeleteProfile(work);
+            Check(profiles.All.Count == 2 && File.ReadAllText(profiles.PathOf(work)) == "rovinato", "un profilo illeggibile non si elimina");
+            w.Close();
+
+            DockTheme.SetAppearance(Application.Current!, Appearance.Light);
+            var ask = new NameWindow(Text.T("profile.new.title"), Text.T("profile.new.body"), Text.T("profile.create"), "Lavoro",
+                n => Profiles.Problem(n, profiles.All) is { } problem ? Text.T("profile.name." + problem) : null);
+            ask.Show();
+            ask.KeyPressQwerty(PhysicalKey.Enter, RawInputModifiers.None);
+            Save(ask, "profilo-nuovo");
+            Check(ask.IsVisible, "un nome già usato non chiude la finestra");
+            ask.Close();
         }
 
         private static Vault Sample(string name)
