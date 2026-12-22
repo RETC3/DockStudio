@@ -305,6 +305,30 @@ namespace DockPost.Editor
             return _bitmaps[p] = bmp;
         }
 
+        private void ShowEditMenu()
+        {
+            var menu = new MenuFlyout();
+            MenuItem Item(string key, string glyph, string gesture, bool enabled, Func<System.Threading.Tasks.Task> run)
+            {
+                var item = new MenuItem { Header = DockPost.Text.T(key), Icon = Views.Icons.Glyph(glyph, 13), InputGesture = KeyGesture.Parse(gesture), IsEnabled = enabled };
+                item.Click += async (_, _) => await run();
+                menu.Items.Add(item);
+                return item;
+            }
+            Item("edit.cut", Views.Icons.Cut, "Ctrl+X", HasSelection, async () =>
+            {
+                await CopyAsync();
+                Snapshot("delete");
+                DeleteSelection();
+                Changed();
+            });
+            Item("edit.copy", Views.Icons.Copy, "Ctrl+C", HasSelection, CopyAsync);
+            Item("edit.paste", Views.Icons.Paste, "Ctrl+V", true, PasteAsync);
+            menu.Items.Add(new Separator());
+            Item("edit.selectAll", Views.Icons.CheckMark, "Ctrl+A", true, () => { SelectAll(); return System.Threading.Tasks.Task.CompletedTask; });
+            menu.ShowAt(this, showAtPointer: true);
+        }
+
         private void ShowImageMenu(Para para)
         {
             var menu = new MenuFlyout();
@@ -740,12 +764,30 @@ namespace DockPost.Editor
         /// <summary>Si sta incollando HTML (true) o si è finito (false): le immagini possono richiedere qualche secondo.</summary>
         public event Action<bool>? PastingFormatted;
 
+        /// <summary>Incolla non ha trovato niente negli appunti (o gli appunti non hanno risposto): chi ospita l'editor lo dice.</summary>
+        public event Action? PasteFoundNothing;
+
+        /// <summary>
+        /// Gli appunti di Windows a volte non rispondono (il programma che ha copiato è occupato, o li prepara solo quando
+        /// servono): dopo qualche secondo si lascia perdere invece di restare fermi per sempre.
+        /// </summary>
+        private static async System.Threading.Tasks.Task<T?> ReadClipboard<T>(Func<System.Threading.Tasks.Task<T?>> read)
+        {
+            try
+            {
+                var task = read();
+                var done = await System.Threading.Tasks.Task.WhenAny(task, System.Threading.Tasks.Task.Delay(4000));
+                return done == task ? await task : default;
+            }
+            catch (Exception) { return default; }
+        }
+
         private static readonly DataFormat<byte[]> HtmlFormat = DataFormat.CreateBytesPlatformFormat("HTML Format");
 
         private async System.Threading.Tasks.Task<bool> PasteHtmlAsync(IClipboard cb)
         {
             byte[]? data = null;
-            try { data = await cb.TryGetValueAsync(HtmlFormat); } catch (Exception) { }
+            data = await ReadClipboard(() => cb.TryGetValueAsync(HtmlFormat));
             if (data is not { Length: > 0 }) return false;
             var html = HtmlPaste.FromClipboard(data, out var source);
             PastingFormatted?.Invoke(true);
@@ -768,14 +810,15 @@ namespace DockPost.Editor
             InsertDocument(doc);
         }
 
-        private async System.Threading.Tasks.Task PasteAsync()
+        /// <summary>Incolla quello che c'è negli appunti (Ctrl+V, tasto destro o il pulsante Incolla di chi ospita l'editor).</summary>
+        public async System.Threading.Tasks.Task PasteAsync()
         {
-            if (Clipboard is not { } cb) return;
+            if (Clipboard is not { } cb) { PasteFoundNothing?.Invoke(); return; }
             if (PasteFormatted && await PasteHtmlAsync(cb)) return;
-            var text = await cb.TryGetTextAsync();
+            var text = await ReadClipboard(() => cb.TryGetTextAsync());
             if (!string.IsNullOrEmpty(text)) { InsertText(text); return; }
-            using var bitmap = await cb.TryGetBitmapAsync();
-            if (bitmap == null) return;
+            using var bitmap = await ReadClipboard(() => cb.TryGetBitmapAsync());
+            if (bitmap == null) { PasteFoundNothing?.Invoke(); return; }
             using var ms = new MemoryStream();
             bitmap.Save(ms, PngBitmapEncoderOptions.Default);
             InsertImage(ms.ToArray(), "immagine.png", "image/png");
@@ -792,6 +835,14 @@ namespace DockPost.Editor
             if (point.Properties.IsRightButtonPressed && ImageAt(point.Position) is { } image)
             {
                 ShowImageMenu(image);
+                e.Handled = true;
+                return;
+            }
+            if (point.Properties.IsRightButtonPressed)
+            {
+                // come in Outlook: taglia, copia e incolla anche con il tasto destro
+                Focus();
+                ShowEditMenu();
                 e.Handled = true;
                 return;
             }

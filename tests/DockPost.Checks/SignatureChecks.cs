@@ -1,3 +1,4 @@
+using Avalonia.Input.Platform;
 using System;
 using System.IO;
 using System.Linq;
@@ -153,6 +154,7 @@ namespace DockPost.Checks
         /// <summary>Finestra Firme e scrittura, sulla casella di prova.</summary>
         public static void Windows(Action<bool, string> check, MailSession session, Action pump, Action<Window, string> save, string suffix)
         {
+            Paste(check, pump);
             var first = session.Accounts.Items[0];
             var second = new Account { Id = "altro", DisplayName = first.DisplayName, Email = "giulia@example.org" };
             session.Accounts.Add(second);
@@ -252,6 +254,33 @@ namespace DockPost.Checks
             session.Signatures.Replace(Array.Empty<Signature>());
             session.Accounts.Remove(second.Id);
             first.NewSignatureId = first.ReplySignatureId = null;
+        }
+        /// <summary>Aspetta un lavoro asincrono facendo girare la coda dell'interfaccia (al massimo 10 secondi).</summary>
+        private static void Until(System.Threading.Tasks.Task task, Action pump)
+        {
+            var end = DateTime.Now.AddSeconds(10);
+            while (!task.IsCompleted && DateTime.Now < end) { pump(); System.Threading.Thread.Sleep(20); }
+        }
+
+        /// <summary>Incolla dagli appunti: il testo arriva; con gli appunti vuoti l'editor lo dice invece di non fare niente.</summary>
+        private static void Paste(Action<bool, string> check, Action pump)
+        {
+            var editor = new RichTextEditor { PasteFormatted = true, MinHeight = 100 };
+            var window = new Window { Width = 400, Height = 200, Content = editor };
+            window.Show();
+            pump();
+            bool nothing = false;
+            editor.PasteFoundNothing += () => nothing = true;
+            var cb = window.Clipboard!;
+            Until(cb.SetTextAsync("Giulia Bianchi"), pump);
+            Until(editor.PasteAsync(), pump);
+            pump();
+            check(editor.Document.ToPlainText().Contains("Giulia Bianchi") && !nothing, "Incolla: il testo degli appunti arriva");
+            Until(cb.ClearAsync(), pump);
+            Until(editor.PasteAsync(), pump);
+            pump();
+            check(nothing, "Incolla con gli appunti vuoti: lo dice, invece di non fare niente");
+            window.Close();
         }
     }
 }

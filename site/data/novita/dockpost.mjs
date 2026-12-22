@@ -8,6 +8,16 @@
 
 export const versioni = [
   {
+    versione: '1.8.2',
+    data: '2026-12-22',
+    titolo: 'Il numero dei messaggi da leggere sulle icone, e Incolla anche con il tasto destro',
+    voci: [
+      ['nuovo', "Nell'editor della firma c'è il pulsante **Incolla**, e con il tasto destro trovi **Taglia, Copia, Incolla e Seleziona tutto**, come in Outlook."],
+      ['nuovo', "**Numero dei messaggi da leggere sulle icone**, come in Outlook: un cerchio rosso con il numero sull'icona vicino all'orologio, anche a finestra chiusa, e sul pulsante di DockPost nella barra delle applicazioni."],
+      ['corretto', "Incollando una firma a volte non succedeva niente: se gli appunti non rispondono DockPost non resta più fermo, e se non c'è niente da incollare lo dice."],
+    ],
+  },
+  {
     versione: '1.8.1',
     data: '2026-12-22',
     titolo: 'Le bozze si modificano come in Outlook, e un logo nuovo',

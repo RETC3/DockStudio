@@ -757,5 +757,11 @@
   "options.checkEveryDetail": "Full Send/Receive: Outbox and all the other folders.",
   "reading.previousMessage": "Previous message",
   "list.draftTag": "[Draft]",
-  "list.noRecipients": "(no recipients)"
+  "list.noRecipients": "(no recipients)",
+  "edit.cut": "Cut",
+  "edit.copy": "Copy",
+  "edit.paste": "Paste",
+  "edit.selectAll": "Select all",
+  "signature.pasteTip": "Paste the signature copied from Outlook or from an email, with its formatting and images (Ctrl+V)",
+  "signature.pasteNothing": "There's nothing to paste on the clipboard. Copy the signature again (select all, Ctrl+C) and try again."
 }

@@ -75,6 +75,28 @@ namespace DockPost.Checks
                 }
             }
             sheet.Save(Path.Combine(images, "logo-misure.png"), PngBitmapEncoderOptions.Default);
+
+            // il numero dei messaggi da leggere sull'icona nell'area di notifica e sulla barra delle applicazioni
+            check(UnreadBadge.Label(7) == "7" && UnreadBadge.Label(42) == "42" && UnreadBadge.Label(150) == "99+", "numero da leggere: 7, 42, oltre 99 «99+»");
+            var plain = UnreadBadge.TrayPng(0);
+            var seven = UnreadBadge.TrayPng(7);
+            check(!plain.AsSpan().SequenceEqual(seven) && UnreadBadge.OverlayPng(15).Length > 100, "icona con il numero diversa da quella senza; numero per la barra delle applicazioni");
+            using var badges = new RenderTargetBitmap(new PixelSize(560, 120), new Vector(96, 96));
+            using (var context = badges.CreateDrawingContext())
+            {
+                context.DrawRectangle(new SolidColorBrush(Color.Parse("#F6F7F9")), null, new Rect(0, 0, 280, 120));
+                context.DrawRectangle(new SolidColorBrush(Color.Parse("#1B1C20")), null, new Rect(280, 0, 280, 120));
+                double x = 10;
+                foreach (var (n, size) in new[] { (1, 16), (7, 24), (23, 32), (150, 64), (1, 16), (7, 24), (23, 32), (150, 64) })
+                {
+                    using var img = new Bitmap(new MemoryStream(UnreadBadge.TrayPng(n, size)));
+                    context.DrawImage(img, new Rect(x, 60 - size / 2.0, size, size));
+                    x += size + 22;
+                }
+                using var overlay = new Bitmap(new MemoryStream(UnreadBadge.OverlayPng(23)));
+                context.DrawImage(overlay, new Rect(250, 8, 16, 16));
+            }
+            badges.Save(Path.Combine(images, "numero-da-leggere.png"), PngBitmapEncoderOptions.Default);
         }
     }
 }

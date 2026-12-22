@@ -73,6 +73,7 @@ namespace DockPost.Views
             _editor.TextChanged += () => { if (!_loading) Touch(); };
             _editor.SelectionChanged += UpdateBar;
             _editor.PastingFormatted += busy => _note.Text = busy ? P("signature.pasting") : P("signature.pasted");
+            _editor.PasteFoundNothing += () => _note.Text = P("signature.pasteNothing");
             // la pagina resta chiara anche con il tema scuro: si vede come la vedrà chi riceve il messaggio
             _page = new Border
             {
@@ -172,6 +173,8 @@ namespace DockPost.Views
                          EditorTools.Toggle(_left, Icons.AlignLeft, P("format.left"), () => Do(() => _editor.SetAlign(TextAlignment.Left))),
                          EditorTools.Toggle(_center, Icons.AlignCenter, P("format.center"), () => Do(() => _editor.SetAlign(TextAlignment.Center))),
                          EditorTools.Toggle(_right, Icons.AlignRight, P("format.right"), () => Do(() => _editor.SetAlign(TextAlignment.Right))),
+                         EditorTools.Separator(),
+                         EditorTools.Flat(Icons.Paste, P("edit.paste"), P("signature.pasteTip"), async () => { _editor.Focus(); await _editor.PasteAsync(); }),
                          EditorTools.Separator(),
                          EditorTools.Flat(Icons.Contact, P("signature.card"), P("signature.cardTip"), async () => await InsertCard()),
                          EditorTools.Separator(),

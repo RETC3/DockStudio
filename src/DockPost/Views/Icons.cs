@@ -33,6 +33,9 @@ namespace DockPost.Views
         public const string ChevronRight = "";
         public const string ChevronLeft = "";
         public const string Add = "";
+        public const string Paste = "";
+        public const string Copy = "";
+        public const string Cut = "";
         public const string Folder = "";
         public const string Inbox = "";
         public const string Sent = "";

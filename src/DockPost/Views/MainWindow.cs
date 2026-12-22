@@ -207,7 +207,7 @@ namespace DockPost.Views
                 };
             }
             // una finestra più grande dello schermo (portatili, risoluzioni basse) finirebbe con la barra fuori
-            Opened += (_, _) => FitToScreen();
+            Opened += (_, _) => { FitToScreen(); App.QueueTrayCount(); };
             AddFlatStyles(Styles);
 
             _folderCard = new Border { Classes = { "card" }, Padding = new Thickness(0), ClipToBounds = true, Child = BuildFolderPane() };

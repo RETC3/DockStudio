@@ -180,7 +180,7 @@ namespace DockPost
         private static int _trayCountQueued;
 
         /// <summary>L'archivio cambia spesso durante la sincronizzazione: il conteggio dei non letti si rifà una volta sola.</summary>
-        private static void QueueTrayCount()
+        internal static void QueueTrayCount()
         {
             if (System.Threading.Interlocked.Exchange(ref _trayCountQueued, 1) == 1) return;
             Dispatcher.UIThread.Post(() =>
@@ -199,13 +199,25 @@ namespace DockPost
             return session.Store.Counts(inboxes).Unread;
         }
 
-        /// <summary>Il suggerimento dell'icona nell'area di notifica dice quanti messaggi ci sono da leggere.</summary>
-        private static void UpdateTrayCount()
+        private static int _badgeShown = -1;
+
+        /// <summary>
+        /// Quanti messaggi ci sono da leggere, come in Outlook: nel suggerimento e con il numero rosso sull'icona
+        /// nell'area di notifica, e sul pulsante della barra delle applicazioni.
+        /// </summary>
+        internal static void UpdateTrayCount()
         {
-            if (_tray == null || Session == null) return;
+            if (Session == null || Start.Sample) return;
             int unread;
             try { unread = UnreadInInbox(Session); } catch { return; }
-            _tray.ToolTipText = TrayTip(unread);
+            if (_tray != null)
+            {
+                _tray.ToolTipText = TrayTip(unread);
+                if (unread != _badgeShown) _tray.Icon = unread > 0 ? Views.UnreadBadge.TrayIcon(unread) : AppInfo.Icon;
+            }
+            if (Current?.ApplicationLifetime is IClassicDesktopStyleApplicationLifetime { MainWindow: { IsVisible: true } main })
+                Views.UnreadBadge.SetTaskbar(main, unread, TrayTip(unread));
+            _badgeShown = unread;
         }
 
         internal static string TrayTip(int unread) => unread switch
@@ -269,6 +281,7 @@ namespace DockPost
             menu.Items.Add(exit);
             _tray = new TrayIcon { Icon = AppInfo.Icon, ToolTipText = "DockPost", Menu = menu, IsVisible = true };
             _tray.Clicked += (_, _) => (Current as App)?.ShowMain();
+            _badgeShown = -1;
             UpdateTrayCount();
         }
 
@@ -292,6 +305,8 @@ namespace DockPost
             if (main.WindowState == WindowState.Minimized) main.WindowState = WindowState.Normal;
             main.Show();
             main.Activate();
+            // il pulsante nella barra delle applicazioni torna senza numero: si rimette
+            QueueTrayCount();
         }
     }
 
