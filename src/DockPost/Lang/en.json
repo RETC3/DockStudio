@@ -763,5 +763,7 @@
   "edit.paste": "Paste",
   "edit.selectAll": "Select all",
   "signature.pasteTip": "Paste the signature copied from Outlook or from an email, with its formatting and images (Ctrl+V)",
-  "signature.pasteNothing": "There's nothing to paste on the clipboard. Copy the signature again (select all, Ctrl+C) and try again."
+  "signature.pasteNothing": "There's nothing to paste on the clipboard. Copy the signature again (select all, Ctrl+C) and try again.",
+  "compose.pasteNothing": "There's nothing to paste on the clipboard.",
+  "compose.pasting": "Pasting with formatting and images…"
 }

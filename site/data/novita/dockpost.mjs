@@ -8,6 +8,15 @@
 
 export const versioni = [
   {
+    versione: '1.8.3',
+    data: '2026-12-22',
+    titolo: 'Incolla con la formattazione anche quando scrivi',
+    voci: [
+      ['migliorato', "**Incolla con la formattazione anche nei messaggi**: copiando da una mail o da una pagina arrivano caratteri, colori, link e immagini, come già nelle Firme. Con il tasto destro trovi Taglia, Copia, Incolla e Seleziona tutto."],
+      ['corretto', "Se negli appunti non c'è niente da incollare, DockPost lo dice invece di non fare niente."],
+    ],
+  },
+  {
     versione: '1.8.2',
     data: '2026-12-22',
     titolo: 'Il numero dei messaggi da leggere sulle icone, e Incolla anche con il tasto destro',

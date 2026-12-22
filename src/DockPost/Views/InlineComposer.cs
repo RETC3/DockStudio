@@ -34,7 +34,7 @@ namespace DockPost.Views
 
         private readonly MailSession _mail;
         private readonly Draft _draft;
-        private readonly RichTextEditor _editor = new() { MinHeight = 160 };
+        private readonly RichTextEditor _editor = new() { MinHeight = 160, PasteFormatted = true, MaxNewImageWidth = 640 };
         private readonly ComboBox _from = new() { HorizontalAlignment = HorizontalAlignment.Stretch, BorderThickness = new Thickness(0), Background = Brushes.Transparent };
         private readonly TextBox _to = new() { BorderThickness = new Thickness(0, 0, 0, 1), Background = Brushes.Transparent };
         private readonly TextBox _cc = new() { BorderThickness = new Thickness(0, 0, 0, 1), Background = Brushes.Transparent };
@@ -89,6 +89,9 @@ namespace DockPost.Views
             _editor.SetCaret(new Pos(0, 0));
             _editor.TextChanged += () => { _dirty = true; _words.Text = F("compose.words", _editor.Document.WordCount); };
             _editor.SelectionChanged += UpdateBar;
+            // incollando da una mail o da una pagina arrivano formattazione e immagini (le immagini possono richiedere qualche secondo)
+            _editor.PastingFormatted += busy => _status.Text = busy ? T("compose.pasting") : null;
+            _editor.PasteFoundNothing += () => _status.Text = T("compose.pasteNothing");
             _words.Text = F("compose.words", _editor.Document.WordCount);
 
             _from.ItemsSource = mail.Accounts.Items.Select(a => a.Title).ToList();
@@ -211,6 +214,7 @@ namespace DockPost.Views
         public Draft Draft => _draft;
 
         internal RichDocument DocumentForChecks => _editor.Document;
+        internal bool PastesFormattedForChecks => _editor.PasteFormatted;
 
         public bool HasWork => _dirty && !_sent;
 

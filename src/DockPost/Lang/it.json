@@ -763,5 +763,7 @@
   "edit.paste": "Incolla",
   "edit.selectAll": "Seleziona tutto",
   "signature.pasteTip": "Incolla la firma copiata da Outlook o da una mail, con la formattazione e le immagini (Ctrl+V)",
-  "signature.pasteNothing": "Negli appunti non c'è niente da incollare. Copia di nuovo la firma (seleziona tutto e Ctrl+C) e riprova."
+  "signature.pasteNothing": "Negli appunti non c'è niente da incollare. Copia di nuovo la firma (seleziona tutto e Ctrl+C) e riprova.",
+  "compose.pasteNothing": "Negli appunti non c'è niente da incollare.",
+  "compose.pasting": "Incollo con la formattazione e le immagini…"
 }

@@ -151,7 +151,7 @@ namespace DockStudio.Launcher.Checks
                 .SetupWithoutStarting();
 
             var apps = Catalog.Embedded();
-            foreach (var slug in new[] { "screenlove", "dockspace", "dockpdf" })
+            foreach (var slug in new[] { "screenlove", "dockspace", "dockpdf", "dockpassword", "dockpost" })
                 Check(new AppTile(apps.First(a => a.Slug == slug)).HasIcon, $"icona vera di {slug}");
             Check(!new AppTile(apps.First(a => a.Slug == "dockplay")).HasIcon, "DockPlay: lettera colorata");
 

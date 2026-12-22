@@ -106,6 +106,7 @@ namespace DockPost.Checks
                   "bozza aperta: il testo com'era, con l'immagine");
             check(text.Split("Giulia Bianchi").Length == 2, "bozza aperta: la firma non si aggiunge una seconda volta");
             check(composer?.HasWork == false, "bozza aperta e non toccata: niente da salvare");
+            check(composer?.PastesFormattedForChecks == true, "scrittura: Incolla porta formattazione e immagini, come nelle firme");
             check(composer?.DocumentForChecks.Paras.All(p => !p.Signature) == true && composer.DocumentForChecks.WordCount >= 6,
                   $"bozza aperta: è testo del messaggio, non firma (il menu Firma non lo sostituisce; {composer?.DocumentForChecks.WordCount} parole)");
             save(window, "bozza-aperta-" + suffix);

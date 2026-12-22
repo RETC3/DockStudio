@@ -14,6 +14,62 @@
 
 export const articoli = [
   {
+    slug: 'dockpost-1-8-posta-istantanea-bozze-numero-da-leggere',
+    data: '2026-12-22',
+    app: 'dockpost',
+    versione: '1.8.2',
+    tipo: 'uscita',
+    titolo: 'DockPost 1.8: la posta arriva appena arriva',
+    sommario: "Il server avvisa DockPost appena arriva un messaggio, i thread si leggono, le bozze si riprendono come in Outlook e il numero dei messaggi da leggere compare sulle icone. In più un logo nuovo, con la mascotte.",
+    fatto: [
+      "**Posta istantanea**: DockPost resta collegato alla Posta in arrivo e il server lo avvisa appena arriva un messaggio, anche a finestra chiusa.",
+      "**Thread leggibili**: ogni messaggio precedente in una risposta comincia con una riga e un riquadro con Da, Inviato, A e Oggetto.",
+      "**Bozze da continuare** direttamente nel riquadro di lettura, con testo, immagini, allegati e destinatari com'erano; passando a un altro messaggio si salvano da sole.",
+      "**Numero dei messaggi da leggere** in un cerchio rosso sull'icona vicino all'orologio e sul pulsante nella barra delle applicazioni.",
+      "**Incolla** con il tasto destro e con un pulsante nelle Firme; quando scrivi un messaggio, Incolla porta anche formattazione e immagini.",
+      "**Logo nuovo**: la mascotte di DockStudio spunta dalla busta.",
+    ],
+    meglio: [
+      "Con i server che non sanno avvisare, DockPost controlla la Posta in arrivo ogni 30 secondi; il controllo completo si può fare ogni minuto.",
+      "Se la connessione cade, DockPost si ricollega da solo.",
+      "L'avviso della posta nuova resta in basso a destra: a volte compariva a metà schermo.",
+      "Le bozze salvate da Outlook non mostrano più la data «lunedì 1 gennaio 0001».",
+      "Se gli appunti non rispondono DockPost non resta fermo, e se non c'è niente da incollare lo dice.",
+    ],
+    peggio: [
+      "Restare collegati alla Posta in arrivo tiene aperta una connessione in più per ogni account. Se il tuo provider ne permette poche, spegni «Ricevi la posta appena arriva» in File › Opzioni.",
+      "Le immagini di una firma copiata dal nuovo Outlook a volte stanno su server Microsoft che chiedono l'accesso: in quel caso arriva il testo senza il logo.",
+      "Mancano ancora calendario, contatti, l'accesso a Gmail con l'account Google e la firma digitale dell'installer.",
+    ],
+    testo: `La 1.8 è uscita in tre passi nella stessa giornata: 1.8.0, 1.8.1 e 1.8.2. L'obiettivo era uno: usare DockPost come si usa Outlook, senza dover pensare a quando arriva la posta.
+
+## La posta arriva subito
+
+Prima DockPost controllava la posta a intervalli: ogni cinque minuti, per esempio. Ora resta collegato alla Posta in arrivo di ogni account e aspetta che sia il server a dirgli «è arrivato qualcosa». È lo stesso modo in cui Outlook lavora con Exchange, e vale anche quando la finestra è chiusa e DockPost è nell'area di notifica.
+
+Non tutti i server sanno avvisare: con quelli DockPost guarda la Posta in arrivo ogni 30 secondi. Le altre cartelle si controllano con il giro completo, che ora puoi fare anche ogni minuto.
+
+## Dove finisce un messaggio e comincia l'altro
+
+Nei messaggi con tante risposte non si capiva dove finiva uno e cominciava l'altro. Ora ogni messaggio precedente comincia con una riga colorata e un riquadro con mittente, data, destinatari e oggetto. Funziona con le risposte di Outlook, Gmail e Apple Mail e con «Messaggio originale».
+
+## Le bozze
+
+Scegliendo una bozza nella cartella **Bozze** prima la leggevi soltanto. Ora si apre nel riquadro di lettura pronta da continuare, come in Outlook. Se passi a un altro messaggio si salva da sola. Nell'elenco le bozze hanno **[Bozza]** in rosso e i destinatari al posto del mittente.
+
+## Quanti messaggi hai da leggere
+
+Sull'icona vicino all'orologio e sul pulsante di DockPost nella barra delle applicazioni c'è un cerchio rosso con il numero dei messaggi da leggere nella Posta in arrivo. Oltre 99 diventa «99+».
+
+## Incolla
+
+Nelle Firme c'è il pulsante **Incolla**, e in tutti gli editor il tasto destro apre **Taglia, Copia, Incolla e Seleziona tutto**. Quando scrivi un messaggio, Incolla ora porta anche caratteri, colori, link e immagini, come succedeva già nelle Firme.
+
+## Come aggiornare
+
+DockPost si aggiorna da solo; puoi anche aprire DockStudio e premere **Aggiorna**, oppure scaricarlo dalla sua pagina. Se la posta non arriva subito con il tuo provider, scrivici a info@getdockstudio.it dicendoci quale usi.`,
+  },
+  {
     slug: 'dockpost-1-7-stato-invio-finestra-messaggio-firme',
     data: '2026-12-22',
     app: 'dockpost',
@@ -63,6 +119,45 @@ Se il logo è a sinistra e il testo a destra, resta così. Con il clic destro su
 ## Come aggiornare
 
 Apri DockStudio e premi **Aggiorna**, oppure scarica DockPost dalla sua pagina. Se una firma incollata non viene come l'originale, scrivici a info@getdockstudio.it: ci aiuta vedere com'era.`,
+  },
+  {
+    slug: 'dockpost-1-6-sempre-attivo-avviso-posta-nuova',
+    data: '2026-12-22',
+    app: 'dockpost',
+    versione: '1.6.0',
+    tipo: 'uscita',
+    titolo: 'DockPost 1.6: resta attivo anche a finestra chiusa',
+    sommario: "Chiudendo la finestra DockPost si sposta vicino all'orologio e continua a ricevere la posta. Quando arriva un messaggio te lo dice un avviso in basso a destra.",
+    fatto: [
+      "**Resta attivo a finestra chiusa**: DockPost va nell'area di notifica e continua a controllare la posta.",
+      "**Esci** nella pagina File e nel menu dell'icona, per chiuderlo davvero.",
+      "**Avviso sul desktop** per la posta nuova, con mittente, oggetto e inizio del testo; un clic apre il messaggio.",
+    ],
+    meglio: [
+      "Se arrivano più messaggi insieme l'avviso è uno solo.",
+      "L'avviso non compare per la posta che le regole spostano o segnano come letta, né per i mittenti bloccati.",
+      "Passando il mouse sull'icona vicino all'orologio vedi quanti messaggi hai da leggere.",
+      "Il nuovo intervallo di controllo scelto nelle Opzioni vale subito, senza riavviare.",
+    ],
+    peggio: [
+      "Chi era abituato a chiudere DockPost con la X ora lo trova ancora acceso: se preferisci il comportamento di prima, lo spegni da File › Opzioni.",
+      "In questa versione la posta si controllava ancora a intervalli: è diventata istantanea con la 1.8.",
+    ],
+    testo: `Fino alla 1.5, chiudere la finestra di DockPost voleva dire chiudere il programma: la posta arrivava solo quando lo riaprivi. Con la 1.6 DockPost si comporta come Outlook e come le app di posta del telefono: resta acceso in silenzio e ti avvisa.
+
+## Vicino all'orologio
+
+Quando chiudi la finestra, DockPost si sposta nell'area di notifica, accanto all'orologio di Windows. Da lì continua a sincronizzare gli account. Un clic sull'icona riapre la finestra; il menu dell'icona ha anche **Invia/Ricevi** ed **Esci**.
+
+Se lo avvii con Windows, parte direttamente lì, senza aprire la finestra.
+
+## L'avviso della posta nuova
+
+Quando arriva un messaggio compare un avviso in basso a destra con mittente, oggetto e le prime parole. Un clic lo apre. Se ne arrivano tanti insieme vedi un avviso solo. L'avviso non compare se la finestra di DockPost è già davanti a te, e lo puoi spegnere da **File › Opzioni › Posta**.
+
+## Come aggiornare
+
+DockPost si aggiorna da solo, oppure puoi aprire DockStudio e premere **Aggiorna**.`,
   },
   {
     slug: 'dockpassword-0-2-1-ordina-le-colonne',
@@ -121,6 +216,46 @@ Per ricominciare da zero c'è **Elimina tutto l'elenco**, nel menu Altro. Prima 
 ## Come aggiornare
 
 Premi **Aggiorna** nella tabella quando compare, oppure aggiorna da DockStudio. Le tue password restano dove sono.`,
+  },
+  {
+    slug: 'dockpost-1-5-firme',
+    data: '2026-12-20',
+    app: 'dockpost',
+    versione: '1.5.0',
+    tipo: 'uscita',
+    titolo: 'DockPost 1.5: le firme, quante ne vuoi',
+    sommario: "Una finestra per creare le firme con caratteri, colori, immagini e link, una firma predefinita per ogni account e un biglietto da visita per partire con i tuoi dati in ordine.",
+    fatto: [
+      "**Firme**: una finestra per crearne quante ne vuoi, con carattere, dimensione, colore, allineamento, immagini e collegamenti.",
+      "**Firma predefinita** per ogni account, una per i messaggi nuovi e una per risposte e inoltri.",
+      "**Biglietto da visita** e tre **modelli** per partire già con nome, ruolo, telefono e sito.",
+      "Il pulsante **Firma** mentre scrivi apre un menu per cambiare o togliere la firma.",
+    ],
+    meglio: [
+      "Cambiando account nel campo Da cambia anche la firma, se non l'hai ritoccata.",
+      "La firma che avevi già passa da sola nell'elenco, e sopra la firma non c'è più la riga con i due trattini.",
+      "Con il clic destro su un'immagine nel testo ne scegli la larghezza.",
+      "Chiudendo un messaggio nuovo ancora vuoto non si chiede più conferma.",
+    ],
+    peggio: [
+      "In questa versione, incollando una firma da Outlook arrivava solo il testo, senza formattazione: lo abbiamo sistemato con la 1.7.1.",
+      "Mancano gli elementi decorativi e il biglietto da visita in formato .vcf, che arriverà con i contatti.",
+    ],
+    testo: `Una mail di lavoro senza firma sembra scritta di fretta. Con la 1.5 DockPost ha le firme come le conosci da Outlook: una finestra dove prepararle e un posto dove scegliere quale usare.
+
+## La finestra Firme
+
+La apri da **File › Informazioni** o dal pulsante **Firma** mentre scrivi. A sinistra l'elenco delle tue firme, a destra l'editor con carattere, dimensione, grassetto, colore, allineamento, immagini e link. Sotto scegli, per ogni account, la firma dei messaggi nuovi e quella delle risposte e degli inoltri.
+
+Se non sai da dove cominciare, **Biglietto da visita** prepara nome, ruolo, azienda, telefono e sito, e i tre modelli li dispongono in modi diversi.
+
+## Mentre scrivi
+
+La firma si mette da sola in fondo al messaggio. Il pulsante **Firma** apre un menu per cambiarla o toglierla. Se cambi account nel campo **Da**, cambia anche la firma, a meno che tu non l'abbia già ritoccata.
+
+## Come aggiornare
+
+DockPost si aggiorna da solo, oppure puoi aprire DockStudio e premere **Aggiorna**.`,
   },
   {
     slug: 'dockstudio-0-2-1-aggiorna-dockpassword',
@@ -195,6 +330,27 @@ Per ora non chiediamo una password per aprire la tabella. È una scelta di sempl
 ## Provala
 
 Si scarica dalla pagina di DockPassword, oppure si installa da DockStudio. Se qualcosa ti sembra ancora complicato, scrivici a info@getdockstudio.it: è proprio quello che vogliamo sapere.`,
+  },
+  {
+    slug: 'dockpost-1-4-1-server-giusti',
+    data: '2026-12-18',
+    app: 'dockpost',
+    versione: '1.4.1',
+    tipo: 'correzione',
+    titolo: 'DockPost 1.4.1: i server giusti quando aggiungi un account',
+    sommario: "Tornando indietro nella finestra Aggiungi account, i campi dei server restavano quelli della casella scelta prima. Ora si azzerano.",
+    fatto: [
+      "Nella finestra **Aggiungi account**, cambiando tipo di casella i server messi in automatico per quella di prima non restano più nei campi.",
+    ],
+    meglio: [
+      "I server che hai scritto a mano restano dove li hai messi.",
+    ],
+    peggio: [],
+    testo: `Una correzione piccola, ma di quelle che fanno perdere tempo. Se in **Aggiungi account** sceglievi prima Outlook, poi tornavi indietro e sceglievi una casella IMAP, nei campi dei server restavano quelli di Microsoft. L'account non si collegava e non era chiaro perché.
+
+Ora, quando cambi tipo di casella, i server messi da DockPost si tolgono e si cercano quelli giusti per il nuovo indirizzo. Se invece li hai scritti tu, restano.
+
+DockPost si aggiorna da solo, oppure puoi aprire DockStudio e premere **Aggiorna**.`,
   },
   {
     slug: 'dockpost-1-4-0-posta-in-ordine',
