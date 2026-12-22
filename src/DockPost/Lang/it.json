@@ -712,5 +712,13 @@
   "card.website": "Sito web",
   "card.address": "Indirizzo",
   "image.width": "Larghezza {0} px",
-  "image.original": "Dimensioni originali"
+  "image.original": "Dimensioni originali",
+  "alert.many": "{0} messaggi nuovi",
+  "alert.manySenders": "{0} e altri {1}",
+  "alert.noSubject": "(nessun oggetto)",
+  "alert.close": "Chiudi l'avviso",
+  "tray.unreadOne": "1 messaggio da leggere",
+  "tray.unread": "{0} messaggi da leggere",
+  "options.alert": "Avviso sul desktop per la posta nuova",
+  "options.alertDetail": "In basso a destra, con mittente e oggetto, quando la finestra di DockPost non è in primo piano. Un clic apre il messaggio."
 }

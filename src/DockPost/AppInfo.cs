@@ -145,7 +145,14 @@ namespace DockPost
         /// <summary>Data e ora complete nell'elenco dei messaggi.</summary>
         public bool FullDateInList { get; set; }
         /// <summary>Chiudendo la finestra DockPost resta nell'area di notifica e controlla la posta.</summary>
-        public bool KeepRunningInTray { get; set; }
+        public bool KeepRunningInTray { get; set; } = true;
+        /// <summary>Avviso sul desktop quando arriva posta nuova in Posta in arrivo (non con la finestra in primo piano).</summary>
+        public bool NewMailAlert { get; set; } = true;
+        /// <summary>
+        /// Versione delle impostazioni salvate, per cambiare un valore iniziale anche a chi le ha già:
+        /// 1 = DockPost resta nell'area di notifica a finestra chiusa (dalla 1.6.0).
+        /// </summary>
+        public int SettingsVersion { get; set; }
 
         /// <summary>Cartelle di ricerca: nome e testo della ricerca (stesso linguaggio della casella di ricerca).</summary>
         public System.Collections.Generic.List<SavedSearch> SavedSearches { get; set; } = new();

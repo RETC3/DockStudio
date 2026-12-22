@@ -49,6 +49,7 @@ namespace DockPost
         public override void Initialize()
         {
             Settings = SettingsStore.Load();
+            UpgradeSettings(Settings);
             // un colore non più in elenco (es. il verde-acqua delle prime prove) lascia il posto al turchese di DockPost
             if (Settings.AccentColor != null && !Array.Exists(AppInfo.AccentChoices, c => string.Equals(c, Settings.AccentColor, StringComparison.OrdinalIgnoreCase)))
                 Settings.AccentColor = null;
@@ -56,6 +57,20 @@ namespace DockPost
             Languages.Set(Settings.Language);
             var appearance = Enum.TryParse<Appearance>(Settings.Appearance, out var a) ? a : Appearance.System;
             DockTheme.Apply(this, AppInfo.Accent, appearance);
+        }
+
+        /// <summary>
+        /// Valori iniziali cambiati in una versione nuova, anche per chi ha già le impostazioni salvate. Dalla 1.6.0
+        /// DockPost resta nell'area di notifica a finestra chiusa e controlla la posta: prima l'opzione era spenta.
+        /// </summary>
+        internal static void UpgradeSettings(Settings settings)
+        {
+            if (settings.SettingsVersion < 1)
+            {
+                settings.KeepRunningInTray = true;
+                settings.NewMailAlert = true;
+            }
+            settings.SettingsVersion = Math.Max(settings.SettingsVersion, 1);
         }
 
         public static void ApplyPrivacy(bool usage, bool errors)
@@ -129,6 +144,8 @@ namespace DockPost
                 Shell.MailtoHandler = link => (desktop.MainWindow as MainWindow)?.ComposeMailto(link, external: false);
                 if (Start.Mailto is { } link) main.Opened += (_, _) => Dispatcher.UIThread.Post(() => main.ComposeMailto(link, external: true));
                 UpdateTray();
+                session.NewMail += (_, rows) => Dispatcher.UIThread.Post(() => AlertNewMail(rows));
+                session.Changed += QueueTrayCount;
                 desktop.ShutdownRequested += (_, _) =>
                 {
                     SettingsStore.Save(Settings);
@@ -143,6 +160,60 @@ namespace DockPost
         }
 
         public static MailSession? Session { get; private set; }
+
+        /// <summary>
+        /// Avviso sul desktop per la posta nuova, se è attivo e la finestra non è già davanti agli occhi (nascosta
+        /// nell'area di notifica, ridotta a icona o dietro un altro programma). Un clic apre il messaggio.
+        /// </summary>
+        private static void AlertNewMail(System.Collections.Generic.IReadOnlyList<DockPost.Engine.MessageRow> rows)
+        {
+            if (!Settings.NewMailAlert || Start.Sample) return;
+            if (Current?.ApplicationLifetime is not IClassicDesktopStyleApplicationLifetime { MainWindow: MainWindow main }) return;
+            if (main.IsVisible && main.IsActive && main.WindowState != WindowState.Minimized) return;
+            NewMailAlert.Show(rows, row =>
+            {
+                (Current as App)?.ShowMain();
+                if (row != null && Current?.ApplicationLifetime is IClassicDesktopStyleApplicationLifetime { MainWindow: MainWindow now }) now.OpenMessage(row);
+            });
+        }
+
+        private static int _trayCountQueued;
+
+        /// <summary>L'archivio cambia spesso durante la sincronizzazione: il conteggio dei non letti si rifà una volta sola.</summary>
+        private static void QueueTrayCount()
+        {
+            if (System.Threading.Interlocked.Exchange(ref _trayCountQueued, 1) == 1) return;
+            Dispatcher.UIThread.Post(() =>
+            {
+                System.Threading.Volatile.Write(ref _trayCountQueued, 0);
+                UpdateTrayCount();
+            }, DispatcherPriority.Background);
+        }
+
+        /// <summary>Messaggi da leggere in Posta in arrivo, di tutti gli account.</summary>
+        internal static int UnreadInInbox(MailSession session)
+        {
+            var inboxes = session.Accounts.Items
+                .SelectMany(a => session.Store.Folders(a.Id).Where(f => f.Kind == DockPost.Engine.FolderKind.Inbox).Select(f => f.Id))
+                .ToList();
+            return session.Store.Counts(inboxes).Unread;
+        }
+
+        /// <summary>Il suggerimento dell'icona nell'area di notifica dice quanti messaggi ci sono da leggere.</summary>
+        private static void UpdateTrayCount()
+        {
+            if (_tray == null || Session == null) return;
+            int unread;
+            try { unread = UnreadInInbox(Session); } catch { return; }
+            _tray.ToolTipText = TrayTip(unread);
+        }
+
+        internal static string TrayTip(int unread) => unread switch
+        {
+            <= 0 => "DockPost",
+            1 => "DockPost — " + Text.T("tray.unreadOne"),
+            _ => "DockPost — " + Text.F("tray.unread", unread),
+        };
 
         private static TrayIcon? _tray;
 
@@ -198,6 +269,7 @@ namespace DockPost
             menu.Items.Add(exit);
             _tray = new TrayIcon { Icon = AppInfo.Icon, ToolTipText = "DockPost", Menu = menu, IsVisible = true };
             _tray.Clicked += (_, _) => (Current as App)?.ShowMain();
+            UpdateTrayCount();
         }
 
         /// <summary>

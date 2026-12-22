@@ -712,5 +712,13 @@
   "card.website": "Website",
   "card.address": "Address",
   "image.width": "Width {0} px",
-  "image.original": "Original size"
+  "image.original": "Original size",
+  "alert.many": "{0} new messages",
+  "alert.manySenders": "{0} and {1} more",
+  "alert.noSubject": "(no subject)",
+  "alert.close": "Close the alert",
+  "tray.unreadOne": "1 unread message",
+  "tray.unread": "{0} unread messages",
+  "options.alert": "Desktop alert for new mail",
+  "options.alertDetail": "Bottom right, with sender and subject, when the DockPost window isn't in front. Click it to open the message."
 }

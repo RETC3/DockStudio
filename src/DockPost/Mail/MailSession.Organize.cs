@@ -220,6 +220,12 @@ namespace DockPost.Mail
         /// conversazioni ignorate (Cestino), mittenti bloccati (Posta indesiderata) e regole. Il primo giro segna solo
         /// il punto di partenza: le regole non toccano la posta che c'era già. Restituisce quanti messaggi ha trattato.
         /// </summary>
+        /// <summary>
+        /// Posta nuova rimasta in Posta in arrivo e da leggere (dopo regole, conversazioni ignorate e mittenti
+        /// bloccati), dalla più recente. Non arriva al primo giro di un account. Arriva da qualsiasi thread.
+        /// </summary>
+        public event Action<Account, IReadOnlyList<MessageRow>>? NewMail;
+
         public async Task<int> ProcessNewMailAsync(Account account, DateTimeOffset? now = null)
         {
             var at = now ?? DateTimeOffset.Now;
@@ -269,6 +275,10 @@ namespace DockPost.Mail
                 }
                 catch (Exception ex) { Failed?.Invoke(account, ex); }
             }
+            // l'avviso sul desktop: i messaggi rimasti in Posta in arrivo e ancora da leggere dopo regole e blocchi
+            var arrived = fresh.Select(r => Store.Message(r.Id)).OfType<MessageRow>()
+                .Where(r => inbox.Contains(r.FolderId) && !r.Seen).OrderByDescending(r => r.Date).ToList();
+            if (arrived.Count > 0) NewMail?.Invoke(account, arrived);
             return handled;
         }
     }

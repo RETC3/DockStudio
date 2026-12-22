@@ -307,7 +307,10 @@ namespace DockPost.Views
             };
         }
 
-        private void RestartAutoSync()
+        /// <summary>Apre un messaggio dall'avviso della posta nuova: nell'elenco se c'è, se no in una finestra sua.</summary>
+        internal void OpenMessage(MessageRow row) => OpenFromElsewhere(row);
+
+        internal void RestartAutoSync()
         {
             _autoSync.Stop();
             if (App.Settings.CheckEveryMinutes <= 0 || _mail.Offline) return;

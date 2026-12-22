@@ -8,6 +8,17 @@
 
 export const versioni = [
   {
+    versione: '1.6.0',
+    data: '2026-12-22',
+    titolo: 'Sempre attivo, con l\'avviso per la posta nuova',
+    voci: [
+      ['nuovo', "**Resta attivo a finestra chiusa**: DockPost si sposta nell'area di notifica, vicino all'orologio, e continua a controllare la posta. Per chiuderlo davvero c'è «Esci» nella pagina File o nel menu della sua icona. Se preferisci il comportamento di prima, lo spegni da File › Opzioni."],
+      ['nuovo', "**Avviso sul desktop per la posta nuova**: in basso a destra, con mittente, oggetto e inizio del testo; un clic apre il messaggio. Se arrivano più messaggi l'avviso è uno solo. Non compare per la posta che le regole spostano o segnano come letta, né per i mittenti bloccati. Lo spegni da File › Opzioni › Posta."],
+      ['migliorato', "Passando con il mouse sull'icona vicino all'orologio vedi quanti messaggi hai da leggere."],
+      ['corretto', "Cambiando ogni quanto controllare la posta dalle Opzioni, il nuovo intervallo vale subito e non solo dal riavvio."],
+    ],
+  },
+  {
     versione: '1.5.0',
     data: '2026-12-20',
     titolo: 'Firme con formattazione, quante ne vuoi',

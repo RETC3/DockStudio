@@ -45,6 +45,7 @@ namespace DockPost.Checks
             Section("Tipi di cartella", CheckFolderKinds);
             Section("Editor di testo ricco", CheckEditorDocument);
             Section("Firme", () => SignatureChecks.Run(Check, TempFolder));
+            Section("In background e avvisi", CheckBackground);
             Section("Gruppi per data e avatar", CheckGroups);
             Section("Stampa e allegati", CheckExport);
             Section("Suggerimenti dei destinatari", CheckAddressBook);
@@ -62,6 +63,24 @@ namespace DockPost.Checks
             Console.WriteLine($"Immagini: {_images}");
             Console.WriteLine(_failures == 0 ? "Tutti i controlli superati." : $"{_failures} controlli NON superati.");
             return _failures == 0 ? 0 : 1;
+        }
+
+        /// <summary>DockPost resta nell'area di notifica: anche per chi aveva già le impostazioni, una volta sola.</summary>
+        private static void CheckBackground()
+        {
+            var fresh = new Settings();
+            App.UpgradeSettings(fresh);
+            Check(fresh.KeepRunningInTray && fresh.NewMailAlert && fresh.SettingsVersion == 1, "installazione nuova: resta in esecuzione, con l'avviso");
+            var old = new Settings { KeepRunningInTray = false, SettingsVersion = 0 };
+            App.UpgradeSettings(old);
+            Check(old.KeepRunningInTray && old.SettingsVersion == 1, "impostazioni di prima: l'opzione si accende");
+            var chosen = new Settings { KeepRunningInTray = false, NewMailAlert = false, SettingsVersion = 1 };
+            App.UpgradeSettings(chosen);
+            Check(!chosen.KeepRunningInTray && !chosen.NewMailAlert, "spenta dopo l'aggiornamento: resta spenta");
+            var json = System.Text.Json.JsonSerializer.Deserialize<Settings>("{\"KeepRunningInTray\": false}")!;
+            App.UpgradeSettings(json);
+            Check(json.KeepRunningInTray, "file della 1.5 con l'opzione spenta: si accende");
+            Check(App.TrayTip(0) == "DockPost" && App.TrayTip(1).EndsWith(Text.T("tray.unreadOne")) && App.TrayTip(4).Contains('4'), "icona: quanti messaggi da leggere");
         }
 
         private static void Section(string name, Action body)
@@ -420,6 +439,25 @@ namespace DockPost.Checks
                 Check(handled == 3, $"tre messaggi trattati ({handled})");
                 Check(store.IgnoredKeys(account.Id).Contains("<n3@example.com>"), "la risposta entra fra le chiavi ignorate");
                 Check(session.ProcessNewMailAsync(account).Result == 0, "secondo giro: niente di nuovo");
+
+                // avviso sul desktop: solo la posta rimasta in Posta in arrivo e da leggere, dalla più recente
+                var alerted = new System.Collections.Generic.List<MessageRow>();
+                session.NewMail += (_, arrived) => alerted.AddRange(arrived);
+                var later = DateTimeOffset.Now;
+                store.AddMessages(inbox.Id, new[]
+                {
+                    new MessageHeader(105, "<n5@example.com>", null, "Riunione di lunedì", "Anna", "anna@example.com", "io@example.com", "", later, false, false, false, 100, false, "Ci vediamo alle 10."),
+                    new MessageHeader(106, "<n6@example.com>", null, "Fattura 13/2026", "Fornitore", "conti@fornitore.it", "io@example.com", "", later.AddSeconds(1), false, false, false, 100, false, "Seconda fattura."),
+                    new MessageHeader(107, "<n7@example.com>", null, "Altra offerta", "Promo", "promo@spam.example", "io@example.com", "", later.AddSeconds(2), false, false, false, 100, false, "Ancora!"),
+                    new MessageHeader(108, "<n8@example.com>", null, "Già letto altrove", "Luca", "luca@example.com", "io@example.com", "", later.AddSeconds(3), true, false, false, 100, false, "Letto sul telefono."),
+                    new MessageHeader(109, "<n9@example.com>", null, "Cena", "Marta", "marta@example.com", "io@example.com", "", later.AddSeconds(4), false, false, false, 100, false, "Stasera?"),
+                });
+                session.ProcessNewMailAsync(account).Wait();
+                Check(alerted.Select(r => r.Uid).SequenceEqual(new uint[] { 109, 105 }),
+                    $"avviso: solo i nuovi da leggere rimasti in arrivo, dal più recente ({string.Join(",", alerted.Select(r => r.Uid))})");
+                alerted.Clear();
+                session.ProcessNewMailAsync(account).Wait();
+                Check(alerted.Count == 0, "avviso: nessun messaggio nuovo, nessun avviso");
 
                 // Ignora: tutta la conversazione (anche il messaggio inviato) nel Cestino, e di nuovo per smettere
                 var dinner = store.Messages(inbox.Id).First(r => r.MessageId == "<1@example.com>");
@@ -879,6 +917,24 @@ namespace DockPost.Checks
                     compose.Close();
 
                     SignatureChecks.Windows(Check, session, () => Pump(), Save, suffix);
+
+                    // avviso sul desktop per la posta nuova: uno, poi un secondo account che si somma allo stesso avviso
+                    var giulia = new MessageRow(9001, 1, 1, null, "Preventivo per l'ufficio", "Giulia Bianchi", "giulia@example.com", "", "",
+                        DateTimeOffset.Now, false, false, false, false, "Buongiorno, le mando il preventivo per i nuovi arredi dell'ufficio, con i tempi di consegna.", true);
+                    var marta = giulia with { Id = 9002, Subject = "Cena", FromName = "Marta", FromAddress = "marta@example.com", Date = DateTimeOffset.Now.AddMinutes(1) };
+                    var alert = NewMailAlert.Show(new[] { giulia }, _ => { })!;
+                    Pump();
+                    Check(alert.Heading == "Giulia Bianchi" && alert.Detail == "Preventivo per l'ufficio" && !alert.ShowInTaskbar && alert.Topmost,
+                        "avviso: mittente e oggetto, sopra le altre finestre e fuori dalla barra delle applicazioni");
+                    Save(alert, "avviso-" + suffix);
+                    var both = NewMailAlert.Show(new[] { marta }, _ => { })!;
+                    Pump();
+                    Check(NewMailAlert.Current == both && both.Rows.Count == 2 && both.Rows[0].Id == 9002 && both.Heading == Text.F("alert.many", 2)
+                          && both.Detail == "Marta, Giulia Bianchi", $"avviso: i messaggi di due account in uno solo ({both.Heading}: {both.Detail})");
+                    Save(both, "avviso-piu-" + suffix);
+                    both.Close();
+                    Pump();
+                    Check(NewMailAlert.Current == null, "avviso chiuso");
 
                     // organizzare la posta: categorie, regola, azioni rapide, mittenti bloccati
                     var categories = MainWindow.DefaultCategories();
