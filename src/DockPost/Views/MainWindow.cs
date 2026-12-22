@@ -208,7 +208,7 @@ namespace DockPost.Views
             }
             // una finestra più grande dello schermo (portatili, risoluzioni basse) finirebbe con la barra fuori
             Opened += (_, _) => FitToScreen();
-            AddFlatStyles();
+            AddFlatStyles(Styles);
 
             _folderCard = new Border { Classes = { "card" }, Padding = new Thickness(0), ClipToBounds = true, Child = BuildFolderPane() };
             _listCard = new Border { Classes = { "card" }, Padding = new Thickness(0), ClipToBounds = true, Child = BuildMessageList() };
@@ -255,6 +255,9 @@ namespace DockPost.Views
                 _mail.Failed -= failed;
                 _mail.Progress -= progress;
             };
+            // Rispondi, Rispondi a tutti, Inoltra e "⋯" accanto al mittente, come nel nastro Home
+            _reading.Respond += kind => Compose(_selected, kind);
+            _reading.FillMoreMenu = m => FillRespondMore(m, () => _selected, this, inWindow: false);
             _reading.TrustSender += address =>
             {
                 if (!App.Settings.TrustedImageSenders.Contains(address)) App.Settings.TrustedImageSenders.Add(address);
@@ -319,9 +322,10 @@ namespace DockPost.Views
         }
 
         /// <summary>Pulsanti "piatti" del nastro e schede del menu.</summary>
-        private void AddFlatStyles()
+        /// <summary>Pulsanti piatti, schede, righe scelte: anche per la finestra del messaggio.</summary>
+        internal static void AddFlatStyles(Avalonia.Styling.Styles styles)
         {
-            Styles.Add(new Style(x => x.OfType<Button>().Class("flat"))
+            styles.Add(new Style(x => x.OfType<Button>().Class("flat"))
             {
                 Setters =
                 {
@@ -334,7 +338,7 @@ namespace DockPost.Views
             var soft = new SolidColorBrush(AppInfo.Accent, 0.22);
             var softHover = new SolidColorBrush(AppInfo.Accent, 0.30);
             void Selected(Func<Selector?, Selector> state, IBrush brush) =>
-                Styles.Add(new Style(x => state(x).Template().OfType<Avalonia.Controls.Presenters.ContentPresenter>().Name("PART_ContentPresenter"))
+                styles.Add(new Style(x => state(x).Template().OfType<Avalonia.Controls.Presenters.ContentPresenter>().Name("PART_ContentPresenter"))
                 {
                     Setters = { new Setter(Avalonia.Controls.Presenters.ContentPresenter.BackgroundProperty, brush) },
                 });
@@ -344,16 +348,16 @@ namespace DockPost.Views
             Selected(x => x.OfType<ListBoxItem>().Class(":selected").Class(":pressed"), softHover);
             // elenco dei messaggi: Riduci spaziatura e visualizzazione Singola (righe a colonne) più fitte
             void ItemPadding(Func<Selector?, Selector> list, Thickness padding) =>
-                Styles.Add(new Style(x => list(x).Descendant().OfType<ListBoxItem>()) { Setters = { new Setter(ListBoxItem.PaddingProperty, padding) } });
+                styles.Add(new Style(x => list(x).Descendant().OfType<ListBoxItem>()) { Setters = { new Setter(ListBoxItem.PaddingProperty, padding) } });
             ItemPadding(x => x.OfType<ListBox>().Class("tight"), new Thickness(12, 4, 12, 5));
             ItemPadding(x => x.OfType<ListBox>().Class("single"), new Thickness(12, 4, 12, 4));
             ItemPadding(x => x.OfType<ListBox>().Class("single").Class("tight"), new Thickness(12, 1, 12, 1));
             // pulsanti piatti spenti: solo il testo più chiaro, senza il fondo grigio
-            Styles.Add(new Style(x => x.OfType<Button>().Class("flat").Class(":disabled").Template().OfType<Avalonia.Controls.Presenters.ContentPresenter>().Name("PART_ContentPresenter"))
+            styles.Add(new Style(x => x.OfType<Button>().Class("flat").Class(":disabled").Template().OfType<Avalonia.Controls.Presenters.ContentPresenter>().Name("PART_ContentPresenter"))
             {
                 Setters = { new Setter(Avalonia.Controls.Presenters.ContentPresenter.BackgroundProperty, Brushes.Transparent) },
             });
-            Styles.Add(new Style(x => x.OfType<Button>().Class("tab"))
+            styles.Add(new Style(x => x.OfType<Button>().Class("tab"))
             {
                 Setters =
                 {
@@ -364,7 +368,7 @@ namespace DockPost.Views
                     new Setter(Button.CornerRadiusProperty, new CornerRadius(0)),
                 },
             });
-            Styles.Add(new Style(x => x.OfType<Button>().Class("tab").Class("selected"))
+            styles.Add(new Style(x => x.OfType<Button>().Class("tab").Class("selected"))
             {
                 Setters =
                 {
@@ -528,6 +532,8 @@ namespace DockPost.Views
         internal string StatusText => _status.Text ?? "";
         internal InlineComposer? ComposerForChecks => _composer;
         internal MessageRow? SelectedForChecks => _selected;
+        internal ReadingPane ReadingForChecks => _reading;
+        internal void OpenInWindowForChecks(MessageRow row) => OpenInWindow(row);
         internal void ShowTabForChecks(string tab) => ShowTab(tab);
         internal void ClickCurrentFolderForChecks() { if (_source != null) OpenSource(_source); }
         internal string SearchText => _search.Text ?? "";

@@ -10,9 +10,21 @@ using MimeKit;
 
 namespace DockPost.Mail
 {
-    /// <summary>Stato di Invia/Ricevi di un account, per la finestra "Mostra stato".</summary>
+    /// <summary>
+    /// Stato di Invia/Ricevi di un account, per la finestra Stato invio/ricezione. <see cref="Ended"/> è la fine
+    /// dell'ultimo giro, comunque sia andato (completato, errore o annullato).
+    /// </summary>
     public sealed record AccountSyncState(string AccountId, bool Running, string Folder, int Done, int Total,
-        DateTimeOffset? Finished, string? Error);
+        DateTimeOffset? Finished, string? Error, SyncPhase Phase = SyncPhase.Idle, DateTimeOffset? Ended = null, bool Cancelled = false);
+
+    /// <summary>Cosa sta facendo Invia/Ricevi per un account.</summary>
+    public enum SyncPhase { Idle, Connecting, Pending, Outbox, Folders, NewMail }
+
+    /// <summary>Un errore di Invia/Ricevi, per la scheda Errori.</summary>
+    public sealed record SyncError(string AccountId, DateTimeOffset At, string Message);
+
+    /// <summary>Un giro di Invia/Ricevi: quando è partito e per quali account.</summary>
+    public sealed record SyncRun(DateTimeOffset Started, IReadOnlyList<string> AccountIds);
 
     /// <summary>
     /// Invia/Ricevi: Offline (Lavora offline), Posta in uscita, azioni fatte senza connessione portate sul server al
@@ -49,20 +61,90 @@ namespace DockPost.Mail
             var old = Interlocked.Exchange(ref _work, new CancellationTokenSource());
             old.Cancel();
             foreach (var (id, s) in _states)
-                if (s.Running) _states[id] = s with { Running = false, Folder = "", Error = null };
+                if (s.Running) _states[id] = s with { Running = false, Folder = "", Error = null, Phase = SyncPhase.Idle, Ended = DateTimeOffset.Now, Cancelled = true };
             Changed?.Invoke();
+        }
+
+        /// <summary>Annulla attività: ferma Invia/Ricevi di un solo account; gli altri continuano.</summary>
+        public void CancelAccount(string accountId)
+        {
+            if (_accountWork.TryGetValue(accountId, out var work))
+            {
+                try { work.Cancel(); } catch (ObjectDisposedException) { }
+            }
+            if (_states.TryGetValue(accountId, out var s) && s.Running)
+                _states[accountId] = s with { Running = false, Folder = "", Phase = SyncPhase.Idle, Ended = DateTimeOffset.Now, Cancelled = true };
+            Changed?.Invoke();
+        }
+
+        /// <summary>Lavoro in corso di ogni account (Invia/Ricevi): per Annulla attività.</summary>
+        private readonly ConcurrentDictionary<string, CancellationTokenSource> _accountWork = new();
+        private readonly List<SyncError> _errors = new();
+        private SyncRun? _run;
+
+        /// <summary>L'ultimo giro di Invia/Ricevi partito, o null se non ne è partito nessuno.</summary>
+        public SyncRun? CurrentRun => _run;
+
+        /// <summary>Errori di Invia/Ricevi dall'avvio, dal più recente (gli ultimi 50).</summary>
+        public IReadOnlyList<SyncError> Errors
+        {
+            get { lock (_errors) return _errors.AsEnumerable().Reverse().ToList(); }
         }
 
         public IReadOnlyList<AccountSyncState> States =>
             Accounts.Items.Select(a => _states.TryGetValue(a.Id, out var s) ? s : new AccountSyncState(a.Id, false, "", 0, 0, null, null)).ToList();
 
-        private void Track(SyncProgress p) =>
-            _states[p.AccountId] = new AccountSyncState(p.AccountId, p.Done < p.Total, p.Folder, p.Done, p.Total,
-                p.Done >= p.Total ? DateTimeOffset.Now : _states.TryGetValue(p.AccountId, out var s) ? s.Finished : null, null);
+        private AccountSyncState StateOf(string accountId) =>
+            _states.TryGetValue(accountId, out var s) ? s : new AccountSyncState(accountId, false, "", 0, 0, null, null);
 
-        private void TrackFailure(Account account, Exception ex) =>
-            _states[account.Id] = new AccountSyncState(account.Id, false, "", 0, 0,
-                _states.TryGetValue(account.Id, out var s) ? s.Finished : null, ex.Message);
+        /// <summary>Un account comincia una fase di Invia/Ricevi.</summary>
+        private void Begin(Account account, SyncPhase phase)
+        {
+            var s = StateOf(account.Id);
+            _states[account.Id] = phase == SyncPhase.Connecting
+                ? s with { Running = true, Phase = phase, Folder = "", Done = 0, Total = 0, Error = null, Cancelled = false }
+                : s with { Running = true, Phase = phase };
+            Changed?.Invoke();
+        }
+
+        /// <summary>Un account ha finito il suo giro (con o senza errori).</summary>
+        private void End(Account account)
+        {
+            var s = StateOf(account.Id);
+            var now = DateTimeOffset.Now;
+            _states[account.Id] = s with
+            {
+                Running = false, Phase = SyncPhase.Idle, Folder = "", Ended = now,
+                Done = s.Error == null && !s.Cancelled ? s.Total : s.Done,
+                Finished = s.Error == null && !s.Cancelled ? now : s.Finished,
+            };
+        }
+
+        private void Track(SyncProgress p)
+        {
+            var s = StateOf(p.AccountId);
+            // dentro un giro di Invia/Ricevi l'account resta "in corso" fino alla posta nuova; Aggiorna cartella finisce qui
+            bool inRun = _accountWork.ContainsKey(p.AccountId);
+            bool finished = p.Done >= p.Total;
+            _states[p.AccountId] = s with
+            {
+                Running = inRun || !finished, Folder = p.Folder, Done = p.Done, Total = p.Total, Error = null,
+                Phase = finished && !inRun ? SyncPhase.Idle : SyncPhase.Folders,
+                Finished = finished && !inRun ? DateTimeOffset.Now : s.Finished,
+                Ended = finished && !inRun ? DateTimeOffset.Now : s.Ended,
+            };
+        }
+
+        private void TrackFailure(Account account, Exception ex)
+        {
+            var s = StateOf(account.Id);
+            _states[account.Id] = s with { Running = false, Folder = "", Error = ex.Message, Phase = SyncPhase.Idle, Ended = DateTimeOffset.Now };
+            lock (_errors)
+            {
+                _errors.Add(new SyncError(account.Id, DateTimeOffset.Now, ex.Message));
+                if (_errors.Count > 50) _errors.RemoveAt(0);
+            }
+        }
 
         // ---- Posta in uscita -----------------------------------------------------------------------------
 

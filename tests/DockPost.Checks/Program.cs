@@ -46,6 +46,7 @@ namespace DockPost.Checks
             Section("Editor di testo ricco", CheckEditorDocument);
             Section("Firme", () => SignatureChecks.Run(Check, TempFolder));
             Section("In background e avvisi", CheckBackground);
+            Section("Stato invio/ricezione", () => SyncStatusChecks.Run(Check, TempFolder));
             Section("Gruppi per data e avatar", CheckGroups);
             Section("Stampa e allegati", CheckExport);
             Section("Suggerimenti dei destinatari", CheckAddressBook);
@@ -935,6 +936,8 @@ namespace DockPost.Checks
                     both.Close();
                     Pump();
                     Check(NewMailAlert.Current == null, "avviso chiuso");
+
+                    SyncStatusChecks.Windows(Check, () => Pump(), Save, suffix, TempFolder); MessageWindowChecks.Windows(Check, () => Pump(), Save, suffix);
 
                     // organizzare la posta: categorie, regola, azioni rapide, mittenti bloccati
                     var categories = MainWindow.DefaultCategories();

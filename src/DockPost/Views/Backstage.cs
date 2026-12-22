@@ -326,39 +326,59 @@ namespace DockPost.Views
 
         private async Task SaveAs()
         {
-            if (_main.SelectedMessage is not { } row || Owner?.StorageProvider is not { } storage) return;
+            if (_main.SelectedMessage is not { } row || Owner is not { } owner) return;
             var content = await SelectedContent();
             if (content == null) return;
-            var file = await storage.SaveFilePickerAsync(new FilePickerSaveOptions
-            {
-                Title = T("file.saveAs"),
-                SuggestedFileName = SafeName(row.Subject) + ".eml",
-                DefaultExtension = "eml",
-                FileTypeChoices = new[] { new FilePickerFileType(T("open.emlType")) { Patterns = new[] { "*.eml" } } },
-            });
-            if (file == null) return;
-            await using var stream = await file.OpenWriteAsync();
-            await content.Message.WriteToAsync(stream);
-            Back?.Invoke();
+            if (await SaveMessageAs(owner, row, content)) Back?.Invoke();
         }
 
         private async Task SaveAttachments()
         {
-            if (Owner?.StorageProvider is not { } storage) return;
+            if (Owner is not { } owner) return;
             var content = await SelectedContent();
-            if (content == null || content.Attachments.Count == 0) return;
-            var folders = await storage.OpenFolderPickerAsync(new FolderPickerOpenOptions { Title = T("file.saveAttachments") });
-            var folder = folders.FirstOrDefault()?.TryGetLocalPath();
-            if (folder == null) return;
-            MessageExport.SaveAttachments(content, folder);
-            try { Shell.OpenFile(folder); } catch (Exception) { }
-            Back?.Invoke();
+            if (content == null) return;
+            if (await SaveMessageAttachments(owner, content)) Back?.Invoke();
         }
 
         private async Task Print()
         {
             var content = await SelectedContent();
             if (content == null || _main.SelectedMessage is not { } row) return;
+            await PrintMessage(row, content);
+            Back?.Invoke();
+        }
+
+        /// <summary>Salva con nome: il messaggio in un file .eml. Anche dalla finestra del messaggio.</summary>
+        internal static async Task<bool> SaveMessageAs(TopLevel owner, MessageRow row, MessageContent content)
+        {
+            var file = await owner.StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
+            {
+                Title = T("file.saveAs"),
+                SuggestedFileName = SafeName(row.Subject) + ".eml",
+                DefaultExtension = "eml",
+                FileTypeChoices = new[] { new FilePickerFileType(T("open.emlType")) { Patterns = new[] { "*.eml" } } },
+            });
+            if (file == null) return false;
+            await using var stream = await file.OpenWriteAsync();
+            await content.Message.WriteToAsync(stream);
+            return true;
+        }
+
+        /// <summary>Salva allegati in una cartella scelta, che poi si apre.</summary>
+        internal static async Task<bool> SaveMessageAttachments(TopLevel owner, MessageContent content)
+        {
+            if (content.Attachments.Count == 0) return false;
+            var folders = await owner.StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions { Title = T("file.saveAttachments") });
+            var folder = folders.FirstOrDefault()?.TryGetLocalPath();
+            if (folder == null) return false;
+            MessageExport.SaveAttachments(content, folder);
+            try { Shell.OpenFile(folder); } catch (Exception) { }
+            return true;
+        }
+
+        /// <summary>Stampa: il messaggio in una pagina che si apre nel browser, con la finestra di stampa.</summary>
+        internal static async Task PrintMessage(MessageRow row, MessageContent content)
+        {
             var labels = new QuoteLabels(T("compose.replyPrefix"), T("compose.forwardPrefix"), T("quote.from"), T("quote.sent"), T("quote.to"), T("quote.cc"), T("quote.subject"));
             var html = MessageExport.PrintableHtml(content, labels, Languages.Culture, App.Settings.TrustedImageSenders.Contains(row.FromAddress.ToLowerInvariant()));
             var folder = Path.Combine(Path.GetTempPath(), "DockPost");
@@ -367,7 +387,6 @@ namespace DockPost.Views
             await File.WriteAllTextAsync(path, html);
             // si apre nel browser, che mostra subito la finestra di stampa
             Shell.OpenFile(path);
-            Back?.Invoke();
         }
 
         // ---- Opzioni -------------------------------------------------------------------------------------

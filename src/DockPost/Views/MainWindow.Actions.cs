@@ -34,7 +34,7 @@ namespace DockPost.Views
                 case Key.Q when ctrl: if (_selected is { } r) _ = _mail.SetFlagsAsync(r, true, null); break;
                 case Key.U when ctrl: if (_selected is { } u) _ = _mail.SetFlagsAsync(u, false, null); break;
                 case Key.Delete: _ = DeleteSelected(shift); break;
-                case Key.F5: SyncNow(); break;
+                case Key.F5: SendReceive(); break;
                 default: return;
             }
             e.Handled = true;
@@ -61,33 +61,43 @@ namespace DockPost.Views
         private async Task DeleteSelected(bool permanent)
         {
             if (_selected is not { } row) return;
+            int index = SelectedListIndex;
+            if (await DeleteRow(row, permanent, this)) SelectNear(index);
+        }
+
+        /// <summary>Elimina un messaggio (dal nastro o da una finestra del messaggio); false se non si è confermato.</summary>
+        internal async Task<bool> DeleteRow(MessageRow row, bool permanent, Window owner)
+        {
             var folder = _mail.Store.FolderById(row.FolderId);
             bool forever = permanent || folder?.Kind == FolderKind.Trash || _mail.Store.Folders(folder?.AccountId ?? "").All(f => f.Kind != FolderKind.Trash);
             if (forever)
             {
                 var confirm = new ConfirmWindow(T("delete.title"), T("delete.forever"), T("action.delete"));
-                if (!await confirm.ShowDialog<bool>(this)) return;
+                if (!await confirm.ShowDialog<bool>(owner)) return false;
             }
-            int index = SelectedListIndex;
             await Run(async () =>
             {
                 bool gone = await _mail.DeleteAsync(row, permanent);
                 _status.Text = gone ? T("status.deletedForever") : T("status.deleted");
             });
-            SelectNear(index);
+            return true;
         }
 
         private async Task MoveSelectedTo(FolderKind kind)
         {
             if (_selected is not { } row) return;
             int index = SelectedListIndex;
+            await MoveRowTo(row, kind);
+            SelectNear(index);
+        }
+
+        /// <summary>Sposta un messaggio nella cartella del tipo indicato (Archivio, Posta indesiderata, Posta in arrivo).</summary>
+        internal async Task MoveRowTo(MessageRow row, FolderKind kind) =>
             await Run(async () =>
             {
                 var target = await _mail.MoveToKindAsync(row, kind);
                 _status.Text = target == null ? F("status.noFolder", KindName(kind)) : F("status.moved", FolderTitle(target));
             });
-            SelectNear(index);
-        }
 
         private static string KindName(FolderKind kind) => kind switch
         {

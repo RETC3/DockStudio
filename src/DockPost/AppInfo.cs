@@ -85,6 +85,11 @@ namespace DockPost
         /// <summary>Ogni quanti minuti controllare la posta nuova (0 = solo a mano).</summary>
         public int CheckEveryMinutes { get; set; } = 5;
 
+        /// <summary>Stato invio/ricezione: "Non visualizzare questa finestra durante l'invio o la ricezione".</summary>
+        public bool HideSyncStatus { get; set; }
+        /// <summary>Stato invio/ricezione con i dettagli aperti (schede Attività ed Errori).</summary>
+        public bool SyncStatusDetails { get; set; } = true;
+
         /// <summary>Lavora offline: nessuna connessione finché non si toglie (Invia/Ricevi › Offline).</summary>
         public bool WorkOffline { get; set; }
 

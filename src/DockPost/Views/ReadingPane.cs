@@ -52,11 +52,72 @@ namespace DockPost.Views
             surface.Bind(TextElement.ForegroundProperty, surface.GetResourceObservable("DockText"));
             _scope.Child = surface;
             Child = _scope;
+            SizeChanged += (_, _) => FitRespond();
             ShowEmpty();
         }
 
         /// <summary>Chiede di fidarsi sempre delle immagini di un mittente.</summary>
         public event Action<string>? TrustSender;
+
+        /// <summary>
+        /// Rispondi, Rispondi a tutti o Inoltra dai pulsanti accanto al mittente. Senza chi ascolta i pulsanti non ci sono.
+        /// </summary>
+        public event Action<DraftKind>? Respond;
+
+        /// <summary>Riempie il menu "⋯" accanto ai pulsanti di risposta (Stampa, Inoltra come allegato...).</summary>
+        public Action<MenuFlyout>? FillMoreMenu { get; set; }
+
+        private StackPanel? _respondButtons;
+
+        /// <summary>I pulsanti di risposta, se ci sono: per i controlli.</summary>
+        internal Control? RespondButtonsForChecks => _respondButtons;
+
+        /// <summary>Rispondi, Rispondi a tutti, Inoltra e "⋯", uniti come in Outlook; nel riquadro stretto solo le icone.</summary>
+        private StackPanel RespondButtons()
+        {
+            var bar = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(12, 4, 0, 0) };
+            var group = new StackPanel { Orientation = Orientation.Horizontal };
+            var labels = new List<UiTextBlock>();
+            Button Make(string glyph, string text, Action click, CornerRadius corners)
+            {
+                var label = new UiTextBlock { Text = text, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(6, 0, 0, 0) };
+                labels.Add(label);
+                var b = new Button
+                {
+                    Content = new StackPanel { Orientation = Orientation.Horizontal, Children = { Icons.Glyph(glyph, 14), label } },
+                    Padding = new Thickness(10, 5), CornerRadius = corners, BorderThickness = new Thickness(1),
+                };
+                b.Bind(Button.BorderBrushProperty, b.GetResourceObservable("DockLine"));
+                b.Click += (_, _) => click();
+                ToolTip.SetTip(b, text);
+                Avalonia.Automation.AutomationProperties.SetName(b, text);
+                return b;
+            }
+            group.Children.Add(Make(Icons.Reply, T("action.reply"), () => Respond?.Invoke(DraftKind.Reply), new CornerRadius(4, 0, 0, 4)));
+            group.Children.Add(Make(Icons.ReplyAll, T("action.replyAll"), () => Respond?.Invoke(DraftKind.ReplyAll), new CornerRadius(0)));
+            group.Children.Add(Make(Icons.Forward, T("action.forward"), () => Respond?.Invoke(DraftKind.Forward), new CornerRadius(0, 4, 4, 0)));
+            bar.Children.Add(group);
+            if (FillMoreMenu is { } fill)
+            {
+                var more = new Button { Content = Icons.Glyph(Icons.More, 14), Padding = new Thickness(9, 5), BorderThickness = new Thickness(1) };
+                more.Bind(Button.BorderBrushProperty, more.GetResourceObservable("DockLine"));
+                ToolTip.SetTip(more, T("home.more"));
+                Avalonia.Automation.AutomationProperties.SetName(more, T("home.more"));
+                more.Flyout = new MainWindow.FilledMenuFlyout(fill);
+                bar.Children.Add(more);
+            }
+            _respondLabels = labels;
+            FitRespond();
+            return bar;
+        }
+
+        private List<UiTextBlock> _respondLabels = new();
+
+        /// <summary>Riquadro stretto: i pulsanti di risposta restano, con le sole icone.</summary>
+        private void FitRespond()
+        {
+            foreach (var l in _respondLabels) l.IsVisible = Bounds.Width <= 0 || Bounds.Width >= 720;
+        }
 
 
         private static HttpClient CreateImageClient()
@@ -112,12 +173,24 @@ namespace DockPost.Views
             fromLine.Inlines!.Add(new Avalonia.Controls.Documents.Run(from == null ? "" : (string.IsNullOrWhiteSpace(from.Name) ? from.Address : from.Name)) { FontWeight = FontWeight.SemiBold });
             if (from != null && !string.IsNullOrWhiteSpace(from.Name))
                 fromLine.Inlines.Add(new Avalonia.Controls.Documents.Run("  <" + from.Address + ">") { Foreground = Muted });
-            _header.Children.Add(fromLine);
+            // mittente, destinatari e data a sinistra; a destra i pulsanti di risposta (se chi ospita il riquadro li vuole)
+            var info = new StackPanel { Spacing = 4 };
+            info.Children.Add(fromLine);
             var to = Composer.ToText(m.To);
-            if (to.Length > 0) _header.Children.Add(Small(T("message.to") + " " + to));
+            if (to.Length > 0) info.Children.Add(Small(T("message.to") + " " + to));
             var cc = Composer.ToText(m.Cc);
-            if (cc.Length > 0) _header.Children.Add(Small(T("message.cc") + " " + cc));
-            _header.Children.Add(Small(m.Date.ToLocalTime().ToString("f", DockStudio.Core.Localization.Languages.Culture)));
+            if (cc.Length > 0) info.Children.Add(Small(T("message.cc") + " " + cc));
+            info.Children.Add(Small(m.Date.ToLocalTime().ToString("f", DockStudio.Core.Localization.Languages.Culture)));
+            if (Respond != null)
+            {
+                var row2 = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto") };
+                row2.Children.Add(info);
+                _respondButtons = RespondButtons();
+                Grid.SetColumn(_respondButtons, 1);
+                row2.Children.Add(_respondButtons);
+                _header.Children.Add(row2);
+            }
+            else _header.Children.Add(info);
 
             if (content.RemoteImages > 0 && !loadImages)
             {

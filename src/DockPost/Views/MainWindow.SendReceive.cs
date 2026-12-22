@@ -20,7 +20,7 @@ namespace DockPost.Views
         private Control BuildSendReceiveRibbon()
         {
             // Invia e ricevi
-            var all = Account(Big(Icons.Sync, T("sr.syncAll"), SyncNow, labelWidth: 104));
+            var all = Account(Big(Icons.Sync, T("sr.syncAll"), () => SendReceive(), labelWidth: 104));
             var refresh = Account(Small(Icons.RefreshFolder, T("sr.refreshFolder"), () => RefreshFolder(headersOnly: false)));
             var sendAll = Account(Small(Icons.SendAll, T("sr.sendAll"), SendAll));
             var groups = Account(Small(Icons.Groups, T("sr.groups"), null, dropDown: true));
@@ -95,7 +95,7 @@ namespace DockPost.Views
             {
                 m.Items.Add(new Separator());
                 foreach (var account in _mail.Accounts.Items)
-                    m.Items.Add(Item(F("sr.syncOnly", account.Email), () => SyncNow(account), icon: Icons.Glyph(Icons.Sync, 13)));
+                    m.Items.Add(Item(F("sr.syncOnly", account.Email), () => SendReceive(account), icon: Icons.Glyph(Icons.Sync, 13)));
             }
             m.Items.Add(new Separator());
             m.Items.Add(Item(T("menu.addAccount"), async () => await AddAccount(), icon: Icons.Glyph(Icons.Add, 13)));
@@ -162,13 +162,36 @@ namespace DockPost.Views
             ((TextBlock)_offlineBadge.Child!).Text = T("status.offlineBadge");
         }
 
-        private void ShowSyncStatus()
+        /// <summary>Mostra stato: la finestra Stato invio/ricezione, che resta aperta finché non la si chiude.</summary>
+        private void ShowSyncStatus() => OpenSyncStatus(fromSendReceive: false);
+
+        /// <summary>
+        /// Invia/Ricevi fatto a mano (pulsante, F5, barra superiore): parte e apre lo stato, che a fine giro si chiude
+        /// da solo se non ci sono errori. Non si apre con "Non visualizzare questa finestra…", a finestra nascosta o
+        /// ridotta a icona, né se il giro non è partito (offline, nessun account, già in corso).
+        /// </summary>
+        internal void SendReceive(Account? only = null)
         {
-            if (_statusWindow is { } open) { open.Activate(); return; }
-            _statusWindow = new SyncStatusWindow(_mail, CancelAll);
-            _statusWindow.Closed += (_, _) => _statusWindow = null;
-            _statusWindow.Show(this);
+            SyncNow(only);
+            if (!_mail.IsSyncing || App.Settings.HideSyncStatus || !IsVisible || WindowState == WindowState.Minimized) return;
+            OpenSyncStatus(fromSendReceive: true);
         }
+
+        private void OpenSyncStatus(bool fromSendReceive)
+        {
+            if (_statusWindow is { } open)
+            {
+                if (fromSendReceive) open.Follow(closeWhenDone: open.CloseWhenDone || !open.IsActive);
+                open.Activate();
+                return;
+            }
+            var window = _statusWindow = new SyncStatusWindow(_mail, CancelAll);
+            window.Follow(closeWhenDone: fromSendReceive);
+            window.Closed += (_, _) => _statusWindow = null;
+            window.Show(this);
+        }
+
+        internal SyncStatusWindow? StatusWindowForChecks => _statusWindow;
 
         private void MarkForDownload(bool selectedOnly, bool on)
         {
@@ -201,61 +224,6 @@ namespace DockPost.Views
             _status.Text = T(on ? "status.offline" : "status.online");
             // tornando online: subito le azioni in attesa, la Posta in uscita e la posta nuova
             if (!on) SyncNow();
-        }
-    }
-
-    /// <summary>Mostra stato: avanzamento di Invia/Ricevi per ogni account, Posta in uscita e azioni in attesa.</summary>
-    public sealed class SyncStatusWindow : DockStudio.UI.Windows.DockWindow
-    {
-        private readonly DockPost.Mail.MailSession _mail;
-        private readonly StackPanel _rows = new() { Spacing = 10 };
-        private readonly TextBlock _summary = new() { TextWrapping = TextWrapping.Wrap };
-        private readonly Avalonia.Threading.DispatcherTimer _timer = new() { Interval = TimeSpan.FromMilliseconds(500) };
-
-        public SyncStatusWindow(DockPost.Mail.MailSession mail, Action cancelAll) : base(AppInfo.Branding)
-        {
-            _mail = mail;
-            Title = T("sr.statusTitle");
-            Icon = AppInfo.Icon;
-            Width = 520;
-            SizeToContent = SizeToContent.Height;
-            WindowStartupLocation = WindowStartupLocation.CenterOwner;
-            var cancel = new Button { Content = T("sr.cancelAll") };
-            cancel.Click += (_, _) => cancelAll();
-            var close = new Button { Content = T("common.close"), Classes = { "accent" } };
-            close.Click += (_, _) => Close();
-            var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Right, Children = { cancel, close } };
-            Content = new StackPanel
-            {
-                Margin = new Thickness(20), Spacing = 14,
-                Children = { _rows, _summary, buttons },
-            };
-            _timer.Tick += (_, _) => Refresh();
-            Opened += (_, _) => { Refresh(); _timer.Start(); };
-            Closed += (_, _) => _timer.Stop();
-        }
-
-        private void Refresh()
-        {
-            _rows.Children.Clear();
-            var states = _mail.States;
-            if (states.Count == 0) _rows.Children.Add(new TextBlock { Text = T("sr.noAccounts"), Classes = { "muted" } });
-            foreach (var s in states)
-            {
-                var account = _mail.Accounts.Find(s.AccountId);
-                var name = new TextBlock { Text = account?.Email ?? s.AccountId, FontWeight = FontWeight.SemiBold };
-                string text = _mail.WorkOffline ? T("sr.stateOffline")
-                    : s.Error != null ? F("sr.stateError", s.Error)
-                    : s.Running ? F("sr.stateRunning", s.Folder, s.Done + 1, s.Total)
-                    : s.Finished is { } when ? F("sr.stateDone", when.ToLocalTime().ToString("t", DockStudio.Core.Localization.Languages.Culture))
-                    : T("sr.stateIdle");
-                var line = new TextBlock { Text = text, Classes = { "muted" }, TextWrapping = TextWrapping.Wrap };
-                if (s.Error != null) line.Foreground = new SolidColorBrush(Color.Parse("#C42B1C"));
-                var bar = new ProgressBar { Minimum = 0, Maximum = Math.Max(1, s.Total), Value = s.Running ? s.Done : s.Total > 0 ? s.Total : 0, Height = 4, MinHeight = 4, IsVisible = s.Running };
-                _rows.Children.Add(new StackPanel { Spacing = 3, Children = { name, line, bar } });
-            }
-            _summary.Text = F("sr.summary", _mail.OutboxCount, _mail.PendingCount)
-                            + (_mail.Accounts.Items.Any(a => a.HeadersOnly) ? "  " + T("sr.summaryHeaders") : "");
         }
     }
 }

@@ -38,6 +38,42 @@ namespace DockPost.Checks
             return true;
         }
 
+        /// <summary>Un pulsante visibile con esattamente questo testo, in qualsiasi punto della finestra.</summary>
+        public static Button? Exact(Window window, string text) => window.GetVisualDescendants().OfType<Button>()
+            .FirstOrDefault(b => b.IsEffectivelyVisible && Plain(Label(b)) == text);
+
+        /// <summary>L'etichetta senza i caratteri delle icone (area privata Unicode di Segoe Fluent/MDL2).</summary>
+        private static string Plain(string label) => new string(label.Where(c => c < '\uE000' || c > '\uF8FF').ToArray()).Trim();
+
+        /// <summary>La finestra del messaggio: nastro Messaggio, pulsanti accanto al mittente, Rispondi che apre la scrittura.</summary>
+        private static void MessageWindowProbe(MainWindow window, Action<bool, string> check, Action pump)
+        {
+            var msg = window.OwnedWindows.OfType<MessageWindow>().FirstOrDefault();
+            check(msg != null, "Apri in un'altra finestra: la finestra del messaggio");
+            if (msg == null) return;
+            for (int i = 0; i < 4; i++) pump();
+            foreach (var name in new[] { "File", "Messaggio", "Ignora", "Posta indesiderata", "Elimina", "Archivia", "Rispondi", "Rispondi a tutti", "Inoltra",
+                         "Azioni rapide", "Sposta", "Regole", "Categorizza", "Completa" })
+                check(Exact(msg, name) != null, $"finestra del messaggio: pulsante {name}");
+            check(Exact(msg, "Segna come da leggere") != null || Exact(msg, "Segna come letto") != null, "finestra del messaggio: Segna come da leggere");
+            var respond = msg.Pane.RespondButtonsForChecks;
+            check(respond != null && respond.GetVisualDescendants().OfType<Button>().Count() == 4, "accanto al mittente: Rispondi, Rispondi a tutti, Inoltra e ⋯");
+            check(window.ReadingForChecks.RespondButtonsForChecks is { IsEffectivelyVisible: true }, "riquadro di lettura: i pulsanti di risposta accanto al mittente");
+
+            // il nastro sta nella finestra
+            var tags = Exact(msg, "Completa");
+            check(tags != null && tags.TranslatePoint(new Point(tags.Bounds.Width, 0), msg)!.Value.X <= msg.Bounds.Width, "nastro Messaggio: tutto dentro la finestra");
+
+            // Rispondi accanto al mittente: la risposta in una finestra a parte
+            int before = window.OwnedWindows.OfType<ComposeWindow>().Count();
+            if (respond?.GetVisualDescendants().OfType<Button>().FirstOrDefault() is { } reply) Click(msg, reply, pump);
+            for (int i = 0; i < 10 && window.OwnedWindows.OfType<ComposeWindow>().Count() == before; i++) pump();
+            var compose = window.OwnedWindows.OfType<ComposeWindow>().FirstOrDefault();
+            check(compose != null && compose.Composer.Draft.Subject.StartsWith("R", StringComparison.Ordinal), $"Rispondi dalla finestra del messaggio: finestra di risposta ({compose?.Composer.Draft.Subject})");
+            compose?.Close();
+            pump();
+        }
+
         public static void Run(MainWindow window, DockPost.Mail.MailSession session, Action<bool, string> check, Action pump)
         {
             window.SelectMessage(0);
@@ -246,6 +282,7 @@ namespace DockPost.Checks
             pump();
             if (Named(window, "Apri in un'altra finestra") is { IsEnabled: true } openWindow) Click(window, openWindow, pump);
             check(window.OwnedWindows.Count == 1, $"Apri in un'altra finestra: si apre ({window.OwnedWindows.Count})");
+            MessageWindowProbe(window, check, pump);
             foreach (var w in window.OwnedWindows.ToList()) w.Close();
             pump();
 

@@ -106,24 +106,44 @@ namespace DockPost.Mail
             }
             using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancel, WorkToken);
             var token = linked.Token;
+            var accounts = Accounts.Items.Where(a => only == null || a.Id == only.Id).ToList();
+            _run = new SyncRun(DateTimeOffset.Now, accounts.Select(a => a.Id).ToList());
             try
             {
-                await Task.WhenAll(Accounts.Items.Where(a => only == null || a.Id == only.Id).ToList().Select(async account =>
+                await Task.WhenAll(accounts.Select(async account =>
                 {
+                    // ogni account si può fermare da solo (Annulla attività)
+                    using var mine = CancellationTokenSource.CreateLinkedTokenSource(token);
+                    _accountWork[account.Id] = mine;
+                    var own = mine.Token;
                     try
                     {
+                        Begin(account, SyncPhase.Connecting);
                         // Invia/Ricevi: prima le azioni fatte offline e la Posta in uscita, poi la posta nuova
-                        await ReplayAsync(account, token);
-                        await SendQueuedAsync(account, token);
-                        int added = await Task.Run(() => Client(account).SyncAsync(new DirectProgress(Report), token), token);
+                        Begin(account, SyncPhase.Pending);
+                        await ReplayAsync(account, own);
+                        Begin(account, SyncPhase.Outbox);
+                        await SendQueuedAsync(account, own);
+                        Begin(account, SyncPhase.Folders);
+                        int added = await Task.Run(() => Client(account).SyncAsync(new DirectProgress(Report), own), own);
                         Changed?.Invoke();
                         // conversazioni ignorate, mittenti bloccati e regole sulla posta appena arrivata
+                        Begin(account, SyncPhase.NewMail);
                         if (await ProcessNewMailAsync(account) > 0) Changed?.Invoke();
                     }
-                    catch (OperationCanceledException) { }
+                    catch (OperationCanceledException)
+                    {
+                        _states[account.Id] = StateOf(account.Id) with { Cancelled = true };
+                    }
                     catch (Exception ex)
                     {
                         Fail(account, ex);
+                    }
+                    finally
+                    {
+                        _accountWork.TryRemove(new KeyValuePair<string, CancellationTokenSource>(account.Id, mine));
+                        End(account);
+                        Changed?.Invoke();
                     }
                 }));
             }

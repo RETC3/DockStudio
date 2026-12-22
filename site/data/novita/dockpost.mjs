@@ -8,6 +8,17 @@
 
 export const versioni = [
   {
+    versione: '1.7.0',
+    data: '2026-12-22',
+    titolo: 'Stato invio/ricezione e finestra del messaggio con il nastro',
+    voci: [
+      ['nuovo', "**Stato invio/ricezione**: premendo Invia/Ricevi si apre la finestra con le attività completate, la barra di avanzamento e, nei Dettagli, una riga per account con quanto resta e la scheda Errori. In basso vedi cosa sta facendo l'account scelto e con **Annulla attività** fermi solo quello. A fine giro si chiude da sola; con un errore resta aperta sugli Errori."],
+      ['nuovo', "**Finestra del messaggio** (Apri in un'altra finestra) con la barra File e Messaggio e il suo nastro: Ignora, Posta indesiderata, Elimina, Archivia, Rispondi, Azioni rapide, Sposta, Regole, Categorie e Completa. Eliminato o spostato il messaggio, la finestra si chiude."],
+      ['nuovo', "**Rispondi, Rispondi a tutti e Inoltra accanto al mittente**, sia nel riquadro di lettura sia nella finestra del messaggio, con «⋯» per inoltrare come allegato e stampare."],
+      ['corretto', "La finestra «Mostra stato» mostrava dei codici al posto delle scritte."],
+    ],
+  },
+  {
     versione: '1.6.0',
     data: '2026-12-22',
     titolo: 'Sempre attivo, con l\'avviso per la posta nuova',

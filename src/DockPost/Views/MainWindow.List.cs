@@ -818,18 +818,25 @@ namespace DockPost.Views
 
         private bool _reloadingList;
 
-        private void FillMoveMenu(MenuFlyout flyout)
+        private void FillMoveMenu(MenuFlyout flyout) => FillMoveMenu(flyout, _selected, null);
+
+        /// <summary>Le cartelle dell'account del messaggio; <paramref name="moved"/> dopo lo spostamento.</summary>
+        internal void FillMoveMenu(MenuFlyout flyout, MessageRow? target, Action? moved)
         {
             flyout.Items.Clear();
-            if (_selected is not { } row || _mail.AccountOfFolder(row.FolderId) is not { } account) return;
+            if (target is not { } row || _mail.AccountOfFolder(row.FolderId) is not { } account) return;
             foreach (var f in _mail.Store.Folders(account.Id).Where(f => f.Id != row.FolderId && f.Kind != FolderKind.Outbox))
             {
                 var item = new MenuItem { Header = new string(' ', f.Depth * 3) + FolderTitle(f), Icon = Icons.Glyph(FolderGlyph(f.Kind), 13) };
-                item.Click += async (_, _) => await Run(async () =>
+                item.Click += async (_, _) =>
                 {
-                    await _mail.MoveAsync(row, f.Id);
-                    _status.Text = F("status.moved", FolderTitle(f));
-                });
+                    await Run(async () =>
+                    {
+                        await _mail.MoveAsync(row, f.Id);
+                        _status.Text = F("status.moved", FolderTitle(f));
+                    });
+                    moved?.Invoke();
+                };
                 flyout.Items.Add(item);
             }
         }
@@ -871,25 +878,6 @@ namespace DockPost.Views
             {
                 if (!cancel.IsCancellationRequested) _reading.ShowPlaceholder(Explain(ex));
             }
-        }
-
-        private async void OpenInWindow(MessageRow row)
-        {
-            try
-            {
-                var content = await _mail.OpenAsync(row, CancellationToken.None);
-                if (content == null) return;
-                var pane = new ReadingPane();
-                pane.Show(row, content, App.Settings.TrustedImageSenders.Contains(row.FromAddress.ToLowerInvariant()));
-                var window = new Window
-                {
-                    Title = string.IsNullOrWhiteSpace(row.Subject) ? T("message.noSubject") : row.Subject,
-                    Icon = AppInfo.Icon, Width = 900, Height = 760, Content = pane, Classes = { "dock" },
-                    WindowStartupLocation = WindowStartupLocation.CenterOwner,
-                };
-                window.Show(this);
-            }
-            catch (Exception ex) { _status.Text = Explain(ex); }
         }
     }
 }

@@ -108,7 +108,7 @@ namespace DockPost.Views
             var icons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 2, VerticalAlignment = VerticalAlignment.Center };
             _update.Click += (_, _) => { if (_available != null) ShowUpdate(_available); };
             icons.Children.Add(_update);
-            var sync = FlatButton(Icons.Sync, null, SyncNow, tip: T("action.syncTip"));
+            var sync = FlatButton(Icons.Sync, null, () => SendReceive(), tip: T("action.syncTip"));
             var settings = FlatButton(Icons.Settings, null, () => ShowBackstage("options"), tip: T("menu.settings"));
             var theme = FlatButton(Icons.Theme, null, ToggleTheme, tip: T("menu.appearance"));
             _accountButtons.Add(sync);

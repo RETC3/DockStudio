@@ -355,10 +355,20 @@ namespace DockPost.Views
             return b;
         }
 
-        private void FillQuickStepsMenu(MenuFlyout m)
+        private void FillQuickStepsMenu(MenuFlyout m) => FillQuickStepsMenu(m, () => _selected, null);
+
+        /// <summary>Azioni rapide su un messaggio dato; <paramref name="removed"/> dopo un'azione che lo toglie dalla cartella.</summary>
+        internal void FillQuickStepsMenu(MenuFlyout m, Func<MessageRow?> target, Action? removed)
         {
+            var current = target();
             foreach (var step in QuickSteps)
-                m.Items.Add(Item(step.Name, async () => await RunQuickStep(step), _selected != null || step.Actions.All(a => a.Kind == MailActionKind.NewMessage), Icons.Glyph(StepGlyph(step), 13)));
+                m.Items.Add(Item(step.Name, async () =>
+                {
+                    if (removed == null) { await RunQuickStep(step); return; }
+                    if (target() is not { } row) return;
+                    await RunQuickStep(step, row);
+                    if (step.Actions.Any(a => a.Removes && !a.Composes)) removed();
+                }, current != null || step.Actions.All(a => a.Kind == MailActionKind.NewMessage), Icons.Glyph(StepGlyph(step), 13)));
             if (QuickSteps.Count > 0) m.Items.Add(new Separator());
             m.Items.Add(Item(T("home.newQuickStep"), async () => await EditQuickStep(null)));
             m.Items.Add(Item(T("home.manageQuickSteps"), async () => await ManageQuickSteps()));
@@ -390,6 +400,15 @@ namespace DockPost.Views
             var compose = step.Actions.FirstOrDefault(a => a.Composes);
             if (row == null && compose?.Kind != MailActionKind.NewMessage) return;
             int index = SelectedListIndex;
+            await RunQuickStep(step, row);
+            if (row != null && step.Actions.Any(a => a.Removes && !a.Composes)) SelectNear(index);
+        }
+
+        /// <summary>Esegue un'azione rapida su un messaggio (o senza, se crea solo un messaggio nuovo).</summary>
+        internal async Task RunQuickStep(QuickStep step, MessageRow? row)
+        {
+            var compose = step.Actions.FirstOrDefault(a => a.Composes);
+            if (row == null && compose?.Kind != MailActionKind.NewMessage) return;
             await Run(async () =>
             {
                 if (compose != null)
@@ -410,7 +429,6 @@ namespace DockPost.Views
                 if (row != null) await _mail.ApplyActionsAsync(row, step.Actions);
                 _status.Text = F("status.quickStepDone", step.Name);
             });
-            if (row != null && step.Actions.Any(a => a.Removes && !a.Composes)) SelectNear(index);
         }
 
         // ---- Categorie e Completa --------------------------------------------------------------------------
@@ -430,9 +448,11 @@ namespace DockPost.Views
         internal string CategoryColor(string name) =>
             Categories.FirstOrDefault(c => string.Equals(c.Name, name, StringComparison.OrdinalIgnoreCase))?.Color ?? "#8A8A8A";
 
-        private void FillCategoryMenu(MenuFlyout m)
+        private void FillCategoryMenu(MenuFlyout m) => FillCategoryMenu(m, _selected);
+
+        internal void FillCategoryMenu(MenuFlyout m, MessageRow? target)
         {
-            if (_selected is not { } row) return;
+            if (target is not { } row) return;
             foreach (var cat in Categories)
             {
                 bool on = row.Tags.Contains(cat.Name, StringComparer.OrdinalIgnoreCase);
@@ -446,9 +466,11 @@ namespace DockPost.Views
             m.Items.Add(Item(T("home.allCategories"), async () => await ManageCategories()));
         }
 
-        private void FillFollowUpMenu(MenuFlyout m)
+        private void FillFollowUpMenu(MenuFlyout m) => FillFollowUpMenu(m, _selected);
+
+        internal void FillFollowUpMenu(MenuFlyout m, MessageRow? target)
         {
-            if (_selected is not { } row) return;
+            if (target is not { } row) return;
             foreach (var (f, key) in new[] { (FollowUp.Today, "followUp.today"), (FollowUp.Tomorrow, "followUp.tomorrow"), (FollowUp.ThisWeek, "followUp.thisWeek"), (FollowUp.NextWeek, "followUp.nextWeek"), (FollowUp.NoDate, "followUp.noDate") })
             {
                 var due = DockPost.Mail.MailSession.DueDate(f, DateTime.Today);
@@ -465,19 +487,25 @@ namespace DockPost.Views
         private async Task IgnoreSelected()
         {
             if (_selected is not { } row) return;
+            int index = SelectedListIndex;
+            if (await IgnoreRow(row, this)) SelectNear(index);
+        }
+
+        /// <summary>Ignora la conversazione del messaggio (o smette di ignorarla); true se il messaggio è andato nel Cestino.</summary>
+        internal async Task<bool> IgnoreRow(MessageRow row, Window owner)
+        {
             bool undo = _mail.IsIgnored(row);
             if (!undo)
             {
                 var confirm = new ConfirmWindow(T("ignore.title"), T("ignore.message"), T("home.ignore"));
-                if (!await confirm.ShowDialog<bool>(this)) return;
+                if (!await confirm.ShowDialog<bool>(owner)) return false;
             }
-            int index = SelectedListIndex;
             await Run(async () =>
             {
                 bool now = await _mail.IgnoreConversationAsync(row);
                 _status.Text = now ? T("status.ignored") : T("status.unignored");
             });
-            if (!undo) SelectNear(index);
+            return !undo;
         }
 
         private async Task CleanUp(bool conversation)
@@ -503,17 +531,24 @@ namespace DockPost.Views
 
         private async Task BlockSelectedSender()
         {
-            if (_selected is not { } row || string.IsNullOrWhiteSpace(row.FromAddress)) return;
+            if (_selected is not { } row) return;
+            int index = SelectedListIndex;
+            if (await BlockSender(row)) SelectNear(index);
+        }
+
+        /// <summary>Blocca il mittente del messaggio e lo sposta in Posta indesiderata.</summary>
+        internal async Task<bool> BlockSender(MessageRow row)
+        {
+            if (string.IsNullOrWhiteSpace(row.FromAddress)) return false;
             var address = row.FromAddress.Trim().ToLowerInvariant();
             if (!App.Settings.BlockedSenders.Contains(address)) App.Settings.BlockedSenders.Add(address);
             App.SettingsStore.Save(App.Settings);
-            int index = SelectedListIndex;
             await Run(async () =>
             {
                 await _mail.MoveToJunkAsync(row);
                 _status.Text = F("status.blocked", address);
             });
-            SelectNear(index);
+            return true;
         }
 
         // ---- Finestre di gestione --------------------------------------------------------------------------
