@@ -287,11 +287,17 @@ namespace DockPost.Views
         private void BuildBody(IReadOnlyList<Block> blocks, bool loadImages, CancellationToken cancel)
         {
             _body.Children.Clear();
-            foreach (var block in blocks.Take(5000))
+            var list = blocks.Take(5000).ToList();
+            for (int index = 0; index < list.Count; index++)
             {
+                var block = list[index];
+                bool headerNext = index + 1 < list.Count && list[index + 1] is Paragraph { Style: BlockStyle.ReplyHeader };
                 Control? control = block switch
                 {
+                    Paragraph { Style: BlockStyle.ReplyHeader } => ReplyHeader(list, ref index),
                     Paragraph p => BuildParagraph(p),
+                    // la riga che separa i messaggi del thread: più evidente e con più spazio di un <hr> qualsiasi
+                    RuleBlock when headerNext => new Border { Height = 1, Background = new SolidColorBrush(AppInfo.Accent, 0.55), Margin = new Thickness(0, 18, 0, 6) },
                     RuleBlock => new Border { Height = 1, Background = Muted, Opacity = 0.4, Margin = new Thickness(0, 4) },
                     ImageBlock i => BuildImage(i, loadImages, cancel),
                     _ => null,
@@ -311,6 +317,33 @@ namespace DockPost.Views
                 }
                 _body.Children.Add(control);
             }
+        }
+
+        /// <summary>
+        /// L'intestazione di un messaggio precedente del thread ("Da: … Inviato: … A: … Oggetto:", o "Il giorno …
+        /// ha scritto:"): le sue righe insieme in un riquadro leggero, così si vede dove comincia l'altro messaggio.
+        /// </summary>
+        private static Control ReplyHeader(List<Block> blocks, ref int index)
+        {
+            var stack = new StackPanel { Spacing = 1 };
+            while (index < blocks.Count && blocks[index] is Paragraph { Style: BlockStyle.ReplyHeader } p)
+            {
+                var text = BuildParagraph(p with { Style = BlockStyle.Paragraph });
+                if (text is SelectableTextBlock t) t.FontSize = 12.5;
+                stack.Children.Add(text);
+                index++;
+            }
+            index--;
+            Avalonia.Automation.AutomationProperties.SetName(stack, T("reading.previousMessage"));
+            return new Border
+            {
+                Child = stack,
+                Background = new SolidColorBrush(AppInfo.Accent, 0.07),
+                CornerRadius = new CornerRadius(6),
+                Padding = new Thickness(12, 8),
+                Margin = new Thickness(0, 0, 0, 8),
+                Tag = "reply-header",
+            };
         }
 
         private static readonly FontFamily Mono = new("Cascadia Mono, Consolas, Menlo, monospace");

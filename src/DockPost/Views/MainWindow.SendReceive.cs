@@ -86,9 +86,9 @@ namespace DockPost.Views
         private void FillGroupsMenu(MenuFlyout m)
         {
             m.Items.Add(new MenuItem { Header = T("sr.every"), IsEnabled = false });
-            foreach (var minutes in new[] { 0, 5, 15, 30, 60 })
+            foreach (var minutes in new[] { 0, 1, 5, 15, 30, 60 })
             {
-                var label = minutes == 0 ? T("every.never") : F("every.minutes", minutes);
+                var label = minutes == 0 ? T("every.never") : minutes == 1 ? T("every.minute") : F("every.minutes", minutes);
                 m.Items.Add(Radio(label, App.Settings.CheckEveryMinutes == minutes, () => SetEvery(minutes)));
             }
             if (_mail.Accounts.Items.Count > 1)

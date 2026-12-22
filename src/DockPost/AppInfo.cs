@@ -85,6 +85,9 @@ namespace DockPost
         /// <summary>Ogni quanti minuti controllare la posta nuova (0 = solo a mano).</summary>
         public int CheckEveryMinutes { get; set; } = 5;
 
+        /// <summary>Ricevi la posta appena arriva: la Posta in arrivo resta in ascolto del server (IDLE).</summary>
+        public bool InstantMail { get; set; } = true;
+
         /// <summary>Stato invio/ricezione: "Non visualizzare questa finestra durante l'invio o la ricezione".</summary>
         public bool HideSyncStatus { get; set; }
         /// <summary>Stato invio/ricezione con i dettagli aperti (schede Attività ed Errori).</summary>

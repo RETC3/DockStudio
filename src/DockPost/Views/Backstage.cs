@@ -463,10 +463,11 @@ namespace DockPost.Views
                         Command(T("options.defaultMailOpen"), Platform.WindowsIntegration.OpenDefaultApps))));
             }
 
-            var every = new (string, int)[] { (T("every.never"), 0), (F("every.minutes", 5), 5), (F("every.minutes", 15), 15), (F("every.minutes", 30), 30) };
+            var every = new (string, int)[] { (T("every.never"), 0), (T("every.minute"), 1), (F("every.minutes", 5), 5), (F("every.minutes", 15), 15), (F("every.minutes", 30), 30) };
             var reading = new (string, string)[] { (T("view.right"), "Right"), (T("view.bottom"), "Bottom"), (T("view.off"), "Off") };
             body.Children.Add(Card(T("options.mail"), null,
-                Row(T("options.checkEvery"), null, Choice(every, s.CheckEveryMinutes, v => { s.CheckEveryMinutes = v; Save(); _main.RestartAutoSync(); }, 200)),
+                Row(T("options.instant"), T("options.instantDetail"), Switch(s.InstantMail, v => { s.InstantMail = v; Save(); _main.RestartAutoSync(); })),
+                Row(T("options.checkEvery"), T("options.checkEveryDetail"), Choice(every, s.CheckEveryMinutes, v => { s.CheckEveryMinutes = v; Save(); _main.RestartAutoSync(); }, 200)),
                 Row(T("options.alert"), T("options.alertDetail"), Switch(s.NewMailAlert, v => { s.NewMailAlert = v; Save(); })),
                 Row(T("view.readingPane"), null, Choice(reading, s.ReadingPane, v => { s.ReadingPane = v; Save(); }, 200)),
                 Row(T("view.group"), null, Switch(s.GroupByDate, v => { s.GroupByDate = v; Save(); }))));

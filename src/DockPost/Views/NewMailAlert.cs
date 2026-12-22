@@ -109,19 +109,34 @@ namespace DockPost.Views
             _timer.Tick += (_, _) => { if (!IsPointerOver) Close(); };
             PointerExited += (_, _) => { _timer.Stop(); _timer.Start(); };
             Opened += (_, _) => { Place(); _timer.Start(); };
+            // la finestra prende la sua altezza dopo l'apertura (SizeToContent): ogni volta si rimette nell'angolo,
+            // se no resta dov'era con l'altezza di prima, a metà schermo
+            PropertyChanged += (_, e) => { if (e.Property == ClientSizeProperty && IsVisible) Place(); };
             Closed += (_, _) => { _timer.Stop(); if (_current == this) _current = null; };
         }
 
         /// <summary>In basso a destra dell'area di lavoro dello schermo principale, sopra la barra delle applicazioni.</summary>
         private void Place()
         {
+            Placements++;
             var screen = Screens.Primary ?? Screens.All.FirstOrDefault();
             if (screen == null) return;
-            var area = screen.WorkingArea;
-            double scale = screen.Scaling;
-            int width = (int)(Bounds.Width * scale), height = (int)(Bounds.Height * scale);
-            int margin = (int)(16 * scale);
-            Position = new PixelPoint(area.Right - width - margin, area.Bottom - height - margin);
+            // la dimensione vera della finestra, con il bordo se c'è; senza, quella del contenuto
+            var size = FrameSize ?? ClientSize;
+            if (size.Width < 1 || size.Height < 1) size = DesiredSize;
+            Position = Corner(screen.WorkingArea, size, screen.Scaling);
+        }
+
+        private int Placements;
+        internal int PlacementsForChecks => Placements;
+        internal static PixelPoint CornerForChecks(PixelRect area, Size size, double scale) => Corner(area, size, scale);
+
+        /// <summary>Angolo in basso a destra dell'area di lavoro (pixel) per una finestra grande <paramref name="size"/> (DIP).</summary>
+        internal static PixelPoint Corner(PixelRect area, Size size, double scale)
+        {
+            int width = (int)Math.Ceiling(size.Width * scale), height = (int)Math.Ceiling(size.Height * scale);
+            int margin = (int)Math.Round(16 * scale);
+            return new PixelPoint(Math.Max(area.X, area.Right - width - margin), Math.Max(area.Y, area.Bottom - height - margin));
         }
 
         /// <summary>

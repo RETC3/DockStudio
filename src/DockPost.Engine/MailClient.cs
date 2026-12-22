@@ -116,6 +116,12 @@ namespace DockPost.Engine
         {
             if (_imap is { IsConnected: true, IsAuthenticated: true }) return _imap;
             if (_imap != null) { try { _imap.Dispose(); } catch { } }
+            return _imap = await ConnectAsync(cancel);
+        }
+
+        /// <summary>Una connessione IMAP nuova e già autenticata, tutta per chi la chiede (la sorveglianza della Posta in arrivo).</summary>
+        public async Task<ImapClient> ConnectAsync(CancellationToken cancel)
+        {
             var client = new ImapClient { Timeout = (int)Timeout.TotalMilliseconds };
             try
             {
@@ -128,7 +134,6 @@ namespace DockPost.Engine
                 client.Dispose();
                 throw;
             }
-            _imap = client;
             return client;
         }
 

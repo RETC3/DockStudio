@@ -750,5 +750,10 @@
   "image.beside": "Text beside the picture",
   "image.besideRule": "Text beside, with a vertical line",
   "signature.pasting": "Pasting the signature with its pictures…",
-  "signature.pasted": "Signature pasted. Right-click a picture for its width or to put the text beside it."
+  "signature.pasted": "Signature pasted. Right-click a picture for its width or to put the text beside it.",
+  "every.minute": "every minute",
+  "options.instant": "Get new mail as soon as it arrives",
+  "options.instantDetail": "The Inbox stays connected to the server, which tells DockPost as soon as a message arrives, like Outlook with Exchange. If the server can't, DockPost checks every 30 seconds.",
+  "options.checkEveryDetail": "Full Send/Receive: Outbox and all the other folders.",
+  "reading.previousMessage": "Previous message"
 }

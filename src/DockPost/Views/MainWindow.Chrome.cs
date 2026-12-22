@@ -191,7 +191,7 @@ namespace DockPost.Views
         }
 
         private static string EveryLabel() =>
-            App.Settings.CheckEveryMinutes <= 0 ? T("every.never") : F("every.minutes", App.Settings.CheckEveryMinutes);
+            App.Settings.CheckEveryMinutes <= 0 ? T("every.never") : App.Settings.CheckEveryMinutes == 1 ? T("every.minute") : F("every.minutes", App.Settings.CheckEveryMinutes);
 
         private void SetEvery(int minutes)
         {

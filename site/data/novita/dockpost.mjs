@@ -8,6 +8,17 @@
 
 export const versioni = [
   {
+    versione: '1.8.0',
+    data: '2026-12-22',
+    titolo: 'La posta arriva appena arriva, e i thread si leggono',
+    voci: [
+      ['nuovo', "**Posta in arrivo istantanea**, come Outlook con Exchange: DockPost resta collegato alla Posta in arrivo di ogni account e il server lo avvisa appena arriva un messaggio, anche a finestra chiusa. Con i server che non sanno avvisare controlla ogni 30 secondi. Se la connessione cade si ricollega da solo. L'opzione «Ricevi la posta appena arriva» è in File › Opzioni ed è accesa."],
+      ['migliorato', "**Thread leggibili**: nei messaggi con le risposte precedenti, ogni messaggio di prima comincia con una riga e un riquadro con Da, Inviato, A e Oggetto, così si vede dove finisce uno e comincia l'altro. Vale per le risposte di Outlook, Gmail e Apple Mail e per «Messaggio originale»."],
+      ['migliorato', "Il controllo completo della posta ora si può fare anche **ogni minuto**."],
+      ['corretto', "L'avviso della posta nuova a volte compariva a metà schermo invece che in basso a destra."],
+    ],
+  },
+  {
     versione: '1.7.1',
     data: '2026-12-22',
     titolo: 'Firme incollate dalla posta, con il logo accanto al testo',

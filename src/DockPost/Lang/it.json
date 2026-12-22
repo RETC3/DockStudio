@@ -750,5 +750,10 @@
   "image.beside": "Testo accanto all'immagine",
   "image.besideRule": "Testo accanto, con riga verticale",
   "signature.pasting": "Incollo la firma con le sue immagini…",
-  "signature.pasted": "Firma incollata. Clic destro su un'immagine per la larghezza o per il testo accanto."
+  "signature.pasted": "Firma incollata. Clic destro su un'immagine per la larghezza o per il testo accanto.",
+  "every.minute": "ogni minuto",
+  "options.instant": "Ricevi la posta appena arriva",
+  "options.instantDetail": "La Posta in arrivo resta collegata al server, che avvisa DockPost appena arriva un messaggio, come Outlook con Exchange. Se il server non sa avvisare, DockPost controlla ogni 30 secondi.",
+  "options.checkEveryDetail": "Invia/Ricevi completo: Posta in uscita e tutte le altre cartelle.",
+  "reading.previousMessage": "Messaggio precedente"
 }

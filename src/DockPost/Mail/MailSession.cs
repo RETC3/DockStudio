@@ -78,11 +78,15 @@ namespace DockPost.Mail
             if (password != null) Secrets.Write(account.SecretKey, password);
             Accounts.Add(account);
             _clients.TryRemove(account.Id, out _);
+            // impostazioni cambiate: l'ascolto ricomincia con quelle nuove
+            StopWatcher(account.Id);
+            UpdateWatchers();
             Changed?.Invoke();
         }
 
         public async Task RemoveAccountAsync(Account account)
         {
+            StopWatcher(account.Id);
             if (_clients.TryRemove(account.Id, out var client)) await client.DisposeAsync();
             Secrets.Delete(account.SecretKey);
             if (account.Auth == AuthKind.Microsoft && Microsoft != null)

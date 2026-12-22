@@ -12,7 +12,8 @@ namespace DockPost.Engine
     public sealed record Run(string Text, bool Bold = false, bool Italic = false, bool Underline = false,
         bool Monospace = false, string? Link = null);
 
-    public enum BlockStyle { Paragraph, Heading1, Heading2, Heading3, Preformatted }
+    /// <summary><see cref="ReplyHeader"/>: le righe "Da: … Inviato: … Oggetto:" che aprono un messaggio precedente del thread.</summary>
+    public enum BlockStyle { Paragraph, Heading1, Heading2, Heading3, Preformatted, ReplyHeader }
 
     public abstract record Block(int QuoteLevel);
 
@@ -103,11 +104,15 @@ namespace DockPost.Engine
                     continue;
                 }
                 if (level != paragraphQuote) { Flush(); paragraphQuote = level; }
+                // "----- Messaggio originale -----" da solo: sotto comincia l'intestazione del messaggio di prima
+                bool separator = OriginalMessage.IsMatch(line);
+                if (separator) Flush();
                 paragraph.Add(line.TrimEnd());
+                if (separator) Flush();
                 if (blocks.Count > MaxBlocks) break;
             }
             Flush();
-            return blocks;
+            return MarkThread(blocks);
         }
 
         /// <summary>Testo con gli indirizzi web trasformati in link.</summary>
@@ -138,7 +143,56 @@ namespace DockPost.Engine
             var builder = new Builder(embedded);
             if (document.Body != null) builder.Walk(document.Body, new Style(), 0);
             builder.Flush();
-            return builder.Blocks;
+            return MarkThread(builder.Blocks);
+        }
+
+        // ---- Thread --------------------------------------------------------------------------------------
+
+        private static readonly Regex HeaderStart = new(@"^\s*(Da|From|De|Von|Van|Mittente)\s*:", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+        private static readonly Regex HeaderWhen = new(@"(^|\n)\s*(Inviato|Sent|Data|Date|Envoyé|Gesendet|Enviado)\s*:", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+        private static readonly Regex HeaderLine = new(@"^\s*(A|To|Cc|Ccn|Bcc|Oggetto|Subject|Objet|Betreff|Asunto|Inviato|Sent|Data|Date|Envoyé|Gesendet|Enviado|Priorità|Importance|Importanza)\s*:", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+        private static readonly Regex Attribution = new(@"^\s*(Il giorno .{4,200} ha scritto:|On .{4,200} wrote:|Le .{4,200} a écrit\s*:|Am .{4,200} schrieb .{0,100}:|El .{4,200} escribió:)\s*$", RegexOptions.IgnoreCase | RegexOptions.Singleline | RegexOptions.Compiled);
+        private static readonly Regex OriginalMessage = new(@"^\s*-{2,}\s*(Original Message|Messaggio originale|Messaggio inoltrato|Forwarded message|Message d'origine|Ursprüngliche Nachricht|Mensaje original)\s*-{2,}\s*$", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+
+        /// <summary>
+        /// Dove comincia ogni messaggio precedente del thread: le righe "Da: … Inviato: … A: … Oggetto:" (Outlook),
+        /// "Il giorno … ha scritto:" (Gmail, Apple Mail) e "----- Messaggio originale -----" diventano un'intestazione
+        /// (<see cref="BlockStyle.ReplyHeader"/>) con una riga sopra, come in Outlook.
+        /// </summary>
+        public static List<Block> MarkThread(List<Block> blocks)
+        {
+            var result = new List<Block>(blocks.Count + 8);
+            void Rule(int quote)
+            {
+                if (result.Count > 0 && result[^1] is not RuleBlock) result.Add(new RuleBlock(quote));
+            }
+            for (int i = 0; i < blocks.Count; i++)
+            {
+                var b = blocks[i];
+                if (b is not Paragraph p || p.Style is not (BlockStyle.Paragraph or BlockStyle.Preformatted)) { result.Add(b); continue; }
+                var text = p.PlainText;
+                if (OriginalMessage.IsMatch(text)) { Rule(p.QuoteLevel); continue; }
+                if (Attribution.IsMatch(text) && text.Length < 300)
+                {
+                    Rule(p.QuoteLevel);
+                    result.Add(p with { Style = BlockStyle.ReplyHeader });
+                    continue;
+                }
+                if (!HeaderStart.IsMatch(text)) { result.Add(b); continue; }
+                // "Da:" seguito, nello stesso paragrafo o nei prossimi, da "Inviato:"/"Data:": è l'intestazione
+                int end = i;
+                bool when = HeaderWhen.IsMatch(text);
+                while (end + 1 < blocks.Count && end - i < 6 && blocks[end + 1] is Paragraph next && HeaderLine.IsMatch(next.PlainText))
+                {
+                    end++;
+                    when |= HeaderWhen.IsMatch(next.PlainText);
+                }
+                if (!when) { result.Add(b); continue; }
+                Rule(p.QuoteLevel);
+                for (int k = i; k <= end; k++) result.Add(((Paragraph)blocks[k]) with { Style = BlockStyle.ReplyHeader });
+                i = end;
+            }
+            return result;
         }
 
         /// <summary>Testo semplice di un HTML: per l'anteprima, la ricerca e le risposte.</summary>
@@ -340,6 +394,9 @@ namespace DockPost.Engine
                 if (BlockElements.Contains(name))
                 {
                     Flush();
+                    // la riga sopra l'intestazione di un messaggio precedente (Outlook: border-top sul div)
+                    if (Regex.IsMatch(css, @"border-top:(?!none|0[;a-z]|0$|hidden)[^;]*(solid|dotted|dashed|\d)") || css.Contains("border-top-style:solid"))
+                        if (Blocks.Count > 0 && Blocks[^1] is not RuleBlock) Blocks.Add(new RuleBlock(_quote));
                     Walk(e, s, depth + 1);
                     Flush();
                     return;

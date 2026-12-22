@@ -35,6 +35,7 @@ namespace DockPost.Checks
             Section("Riconoscimento del provider", CheckProviders);
             Section("Lettura sicura dell'HTML", CheckHtml);
             Section("Testo semplice", CheckPlainText);
+            Section("Thread: messaggi precedenti", () => ThreadChecks.Run(Check));
             Section("Messaggio con allegati", CheckContent);
             Section("Risposte e inoltri", CheckCompose);
             Section("Archivio locale", CheckStore);
@@ -45,6 +46,7 @@ namespace DockPost.Checks
             Section("Tipi di cartella", CheckFolderKinds);
             Section("Editor di testo ricco", CheckEditorDocument);
             Section("Firme", () => SignatureChecks.Run(Check, TempFolder));
+            Section("Posta appena arriva", () => InstantMailChecks.Run(Check, TempFolder));
             Section("In background e avvisi", CheckBackground);
             Section("Stato invio/ricezione", () => SyncStatusChecks.Run(Check, TempFolder));
             Section("Gruppi per data e avatar", CheckGroups);
@@ -936,8 +938,23 @@ namespace DockPost.Checks
                     both.Close();
                     Pump();
                     Check(NewMailAlert.Current == null, "avviso chiuso");
+                    // angolo in basso a destra, anche con lo schermo ingrandito al 150% e sopra la barra delle applicazioni
+                    var corner = NewMailAlert.CornerForChecks(new Avalonia.PixelRect(0, 0, 2560, 1392), new Avalonia.Size(360, 110), 1.5);
+                    Check(corner == new Avalonia.PixelPoint(2560 - 540 - 24, 1392 - 165 - 24), $"avviso: in basso a destra a 150% ({corner})");
+                    var second = NewMailAlert.CornerForChecks(new Avalonia.PixelRect(1920, 0, 1920, 1040), new Avalonia.Size(360, 110), 1);
+                    Check(second == new Avalonia.PixelPoint(1920 + 1920 - 360 - 16, 1040 - 110 - 16), $"avviso: schermo principale non a sinistra ({second})");
+                    var tall = NewMailAlert.CornerForChecks(new Avalonia.PixelRect(0, 0, 800, 600), new Avalonia.Size(360, 900), 1);
+                    Check(tall.Y == 0, "avviso più alto dello schermo: resta dentro, in alto");
+                    var growing = NewMailAlert.Show(new[] { giulia }, _ => { })!;
+                    Pump();
+                    var placed = growing.PlacementsForChecks;
+                    if (growing.Content is Avalonia.Controls.Control body) body.MinHeight = growing.Bounds.Height + 80; // più righe: la finestra cresce da sola
+                    Pump();
+                    Check(growing.PlacementsForChecks > placed, $"avviso che cambia altezza: si rimette nell'angolo ({placed} → {growing.PlacementsForChecks})");
+                    growing.Close();
+                    Pump();
 
-                    SyncStatusChecks.Windows(Check, () => Pump(), Save, suffix, TempFolder); MessageWindowChecks.Windows(Check, () => Pump(), Save, suffix);
+                    SyncStatusChecks.Windows(Check, () => Pump(), Save, suffix, TempFolder); MessageWindowChecks.Windows(Check, () => Pump(), Save, suffix); ThreadChecks.Windows(Check, () => Pump(), Save, suffix);
 
                     // organizzare la posta: categorie, regola, azioni rapide, mittenti bloccati
                     var categories = MainWindow.DefaultCategories();

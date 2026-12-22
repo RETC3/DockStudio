@@ -43,7 +43,7 @@ namespace DockPost.Mail
         public bool WorkOffline
         {
             get => _workOffline;
-            set { _workOffline = value; Changed?.Invoke(); }
+            set { _workOffline = value; UpdateWatchers(); Changed?.Invoke(); }
         }
 
         /// <summary>Senza server: casella di prova o Lavora offline.</summary>

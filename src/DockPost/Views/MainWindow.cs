@@ -300,6 +300,7 @@ namespace DockPost.Views
                 }
                 _syncCancel?.Cancel();
                 _autoSync.Stop();
+                _mail.InstantMail = false;
                 if (WindowState == WindowState.Normal)
                 {
                     App.Settings.Width = Width;
@@ -315,6 +316,7 @@ namespace DockPost.Views
 
         internal void RestartAutoSync()
         {
+            _mail.InstantMail = App.Settings.InstantMail;
             _autoSync.Stop();
             if (App.Settings.CheckEveryMinutes <= 0 || _mail.Offline) return;
             _autoSync.Interval = TimeSpan.FromMinutes(App.Settings.CheckEveryMinutes);
