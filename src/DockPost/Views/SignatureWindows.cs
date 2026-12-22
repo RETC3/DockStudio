@@ -33,7 +33,7 @@ namespace DockPost.Views
         private readonly Dictionary<string, (string? New, string? Reply)> _defaults;
         private readonly ComboBox _account = new() { HorizontalAlignment = HorizontalAlignment.Stretch };
         private readonly ListBox _list = NewList(112);
-        private readonly RichTextEditor _editor = new() { MinHeight = 176, MaxNewImageWidth = 320 };
+        private readonly RichTextEditor _editor = new() { MinHeight = 176, MaxNewImageWidth = 320, PasteFormatted = true };
         private readonly ComboBox _font = new() { Width = 150 };
         private readonly ComboBox _size = new() { Width = 70 };
         private readonly ToggleButton _bold = new(), _italic = new(), _underline = new(), _left = new(), _center = new(), _right = new();
@@ -72,6 +72,7 @@ namespace DockPost.Views
             _bar = BuildBar();
             _editor.TextChanged += () => { if (!_loading) Touch(); };
             _editor.SelectionChanged += UpdateBar;
+            _editor.PastingFormatted += busy => _note.Text = busy ? P("signature.pasting") : P("signature.pasted");
             // la pagina resta chiara anche con il tema scuro: si vede come la vedrà chi riceve il messaggio
             _page = new Border
             {

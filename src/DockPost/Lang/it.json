@@ -691,7 +691,7 @@
   "signature.card": "Biglietto da visita",
   "signature.cardTip": "Aggiunge alla firma nome, ruolo, azienda e recapiti.",
   "signature.picture": "Immagine",
-  "signature.pictureHint": "Clic destro sull'immagine per cambiarne la larghezza.",
+  "signature.pictureHint": "Clic destro sull'immagine per cambiarne la larghezza o mettere il testo accanto.",
   "signature.pictureTooBig": "L'immagine supera 1 MB e partirebbe con ogni messaggio: scegline una più leggera.",
   "signature.templates": "Modelli di firma",
   "signature.templatesTip": "Parti da un modello: prende il posto del testo di questa firma.",
@@ -745,5 +745,10 @@
   "sr.phaseFolder": "Sincronizzazione di {0} in corso ({1} di {2})…",
   "sr.phaseFolders": "Sincronizzazione delle cartelle in corso…",
   "sr.phaseNewMail": "Regole sulla posta nuova in corso…",
-  "menu.message": "Messaggio"
+  "menu.message": "Messaggio",
+  "image.above": "Testo sotto l'immagine",
+  "image.beside": "Testo accanto all'immagine",
+  "image.besideRule": "Testo accanto, con riga verticale",
+  "signature.pasting": "Incollo la firma con le sue immagini…",
+  "signature.pasted": "Firma incollata. Clic destro su un'immagine per la larghezza o per il testo accanto."
 }

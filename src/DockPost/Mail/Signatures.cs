@@ -37,6 +37,9 @@ namespace DockPost.Mail
         public string? ImageName { get; set; }
         public string? ImageType { get; set; }
         public double? ImageWidth { get; set; }
+        public bool ImageBeside { get; set; }
+        public bool BesideRule { get; set; }
+        public bool Beside { get; set; }
     }
 
     /// <summary>Una firma con il suo nome, com'è scritta nell'editor (formattazione e immagini comprese).</summary>
@@ -54,6 +57,7 @@ namespace DockPost.Mail
             var para = new Para
             {
                 Align = p.Align, List = p.List, Indent = p.Indent, Image = p.Image, ImageWidth = p.ImageWidth,
+                ImageBeside = p.ImageBeside, BesideRule = p.BesideRule, Beside = p.Beside,
                 Runs = p.Runs.Select(r => new Run(r.Text, new RunStyle(r.Bold, r.Italic, r.Underline, r.Strike,
                     Parse(r.Color), Parse(r.Highlight), r.Font, r.Size, r.Link))).ToList(),
             };
@@ -67,6 +71,7 @@ namespace DockPost.Mail
         {
             Align = p.Align, List = p.List, Indent = p.Indent,
             Image = p.Image, ImageWidth = p.ImageWidth,
+            ImageBeside = p.ImageBeside, BesideRule = p.BesideRule, Beside = p.Beside,
             ImageName = p.Image == null ? null : p.ImageName, ImageType = p.Image == null ? null : p.ImageType,
             Runs = p.Runs.Select(r => new SignatureRun
             {

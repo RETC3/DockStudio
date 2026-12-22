@@ -691,7 +691,7 @@
   "signature.card": "Business card",
   "signature.cardTip": "Adds name, role, company and contact details to the signature.",
   "signature.picture": "Picture",
-  "signature.pictureHint": "Right-click the picture to change its width.",
+  "signature.pictureHint": "Right-click the picture to change its width or put the text beside it.",
   "signature.pictureTooBig": "The picture is larger than 1 MB and would be sent with every message: choose a smaller one.",
   "signature.templates": "Signature templates",
   "signature.templatesTip": "Start from a template: it replaces the text of this signature.",
@@ -745,5 +745,10 @@
   "sr.phaseFolder": "Synchronizing {0} ({1} of {2})…",
   "sr.phaseFolders": "Synchronizing folders…",
   "sr.phaseNewMail": "Applying rules to new mail…",
-  "menu.message": "Message"
+  "menu.message": "Message",
+  "image.above": "Text below the picture",
+  "image.beside": "Text beside the picture",
+  "image.besideRule": "Text beside, with a vertical line",
+  "signature.pasting": "Pasting the signature with its pictures…",
+  "signature.pasted": "Signature pasted. Right-click a picture for its width or to put the text beside it."
 }

@@ -41,6 +41,15 @@ namespace DockPost.Editor
         /// <summary>Il paragrafo fa parte della firma: cambiando account o firma si sostituisce.</summary>
         public bool Signature { get; set; }
 
+        /// <summary>Immagine con il testo accanto, a destra: i paragrafi che la seguono con <see cref="Beside"/>.</summary>
+        public bool ImageBeside { get; set; }
+
+        /// <summary>Riga verticale tra l'immagine e il testo accanto.</summary>
+        public bool BesideRule { get; set; }
+
+        /// <summary>Paragrafo di testo a destra dell'immagine che lo precede (vedi <see cref="ImageBeside"/>).</summary>
+        public bool Beside { get; set; }
+
         public string Text => string.Concat(Runs.Select(r => r.Text));
         public int Length => Image != null ? 1 : Runs.Sum(r => r.Text.Length);
 
@@ -48,6 +57,7 @@ namespace DockPost.Editor
         {
             Runs = Runs.Select(r => r.Clone()).ToList(), Align = Align, List = List, Indent = Indent,
             Image = Image, ImageName = ImageName, ImageType = ImageType, ImageWidth = ImageWidth, Signature = Signature,
+            ImageBeside = ImageBeside, BesideRule = BesideRule, Beside = Beside,
         };
 
         /// <summary>Stile del carattere prima di <paramref name="offset"/> (quello che si continua scrivendo).</summary>
@@ -161,11 +171,13 @@ namespace DockPost.Editor
             bool first = at.Para == 0 || !Paras[at.Para - 1].Signature;
             bool last = at.Para == Paras.Count - 1 || !Paras[at.Para + 1].Signature;
             bool below = last && at.Offset > 0 && at.Offset == para.Length;
-            var next = new Para { Align = para.Align, List = para.List, Indent = para.Indent, Signature = para.Signature && !below };
+            var next = new Para { Align = para.Align, List = para.List, Indent = para.Indent, Signature = para.Signature && !below, Beside = para.Beside };
             if (para.Image == null && first && at.Offset == 0 && para.Length > 0) para.Signature = false;
             if (para.Image != null)
             {
                 next.List = ListKind.None;
+                // dopo un'immagine con il testo accanto, la riga nuova va accanto a lei
+                next.Beside = at.Offset > 0 ? para.ImageBeside : para.Beside;
                 next.Runs.Add(new Run("", default));
                 Paras.Insert(at.Offset == 0 ? at.Para : at.Para + 1, next);
                 return new Pos(at.Offset == 0 ? at.Para + 1 : at.Para + 1, 0);
@@ -307,6 +319,37 @@ namespace DockPost.Editor
             return new Pos(index + added.Count - 1, added[^1].Length);
         }
 
+        // ---- Immagine accanto al testo -------------------------------------------------------------------
+
+        /// <summary>
+        /// Quanti paragrafi dopo l'immagine in <paramref name="image"/> le stanno accanto (0 se non ha il testo accanto).
+        /// </summary>
+        public int BesideCount(int image)
+        {
+            if (image < 0 || image >= Paras.Count || Paras[image] is not { Image: not null, ImageBeside: true }) return 0;
+            int n = 0;
+            while (image + 1 + n < Paras.Count && Paras[image + 1 + n] is { Image: null, Beside: true }) n++;
+            return n;
+        }
+
+        /// <summary>
+        /// Mette il testo accanto all'immagine (i paragrafi che la seguono, fino alla prima riga vuota o immagine)
+        /// oppure lo rimette sotto.
+        /// </summary>
+        public void SetBeside(Para image, bool beside, bool rule)
+        {
+            int index = Paras.IndexOf(image);
+            if (index < 0 || image.Image == null) return;
+            for (int i = index + 1; i < Paras.Count && Paras[i].Image == null && Paras[i].Beside; i++) Paras[i].Beside = false;
+            image.ImageBeside = beside;
+            image.BesideRule = beside && rule;
+            if (!beside) return;
+            int j = index + 1;
+            if (j >= Paras.Count || Paras[j].Image != null) Paras.Insert(j, new Para { Signature = image.Signature, Runs = { new Run("", default) } });
+            Paras[j].Beside = true;
+            for (j++; j < Paras.Count && Paras[j].Image == null && Paras[j].Length > 0; j++) Paras[j].Beside = true;
+        }
+
         // ---- Firma nel messaggio --------------------------------------------------------------------------
 
         public IEnumerable<Para> SignatureParas => Paras.Where(p => p.Signature);
@@ -380,6 +423,13 @@ namespace DockPost.Editor
         public string ToHtml(string defaultFont, double defaultSize, List<(string ContentId, string Name, byte[] Data, string ContentType)> images)
         {
             var sb = new StringBuilder($"<div style=\"font-family:{WebUtility.HtmlEncode(defaultFont)},Arial,sans-serif;font-size:{defaultSize:0.#}pt\">");
+            ParasHtml(sb, 0, Paras.Count, images);
+            sb.Append("</div>");
+            return sb.ToString();
+        }
+
+        private void ParasHtml(StringBuilder sb, int from, int to, List<(string ContentId, string Name, byte[] Data, string ContentType)> images)
+        {
             ListKind open = ListKind.None;
             void CloseList()
             {
@@ -387,8 +437,24 @@ namespace DockPost.Editor
                 if (open == ListKind.Number) sb.Append("</ol>");
                 open = ListKind.None;
             }
-            foreach (var p in Paras)
+            for (int i = from; i < to; i++)
             {
+                var p = Paras[i];
+                int beside = BesideCount(i);
+                if (beside > 0)
+                {
+                    // immagine a sinistra e testo a destra: una tabella, l'unico modo che tutti i programmi di posta capiscono
+                    CloseList();
+                    var rule = p.BesideRule ? ";border-right:1px solid #9A9A9A" : "";
+                    sb.Append("<table cellpadding=\"0\" cellspacing=\"0\" border=\"0\" style=\"border-collapse:collapse\"><tr>");
+                    sb.Append($"<td valign=\"top\" style=\"padding:0 12px 0 0;vertical-align:top{rule}\">");
+                    sb.Append(ImageHtml(p, images));
+                    sb.Append("</td><td valign=\"top\" style=\"padding:0 0 0 12px;vertical-align:top\">");
+                    ParasHtml(sb, i + 1, i + 1 + beside, images);
+                    sb.Append("</td></tr></table>");
+                    i += beside;
+                    continue;
+                }
                 if (p.List != open)
                 {
                     CloseList();
@@ -401,21 +467,21 @@ namespace DockPost.Editor
                 if (p.Indent > 0) style.Append($";margin-left:{p.Indent * 40}px");
                 var tag = p.List == ListKind.None ? "p" : "li";
                 sb.Append($"<{tag} style=\"{style}\">");
-                if (p.Image != null)
-                {
-                    var cid = $"img{images.Count + 1}.{Guid.NewGuid():N}@dockpost";
-                    images.Add((cid, p.ImageName, p.Image, p.ImageType));
-                    // la larghezza come attributo: Outlook non legge quella nello stile
-                    var width = p.ImageWidth is { } w ? $" width=\"{w:0}\"" : "";
-                    sb.Append($"<img src=\"cid:{cid}\" alt=\"{WebUtility.HtmlEncode(p.ImageName)}\"{width} style=\"max-width:100%\">");
-                }
+                if (p.Image != null) sb.Append(ImageHtml(p, images));
                 else if (p.Length == 0) sb.Append("<br>");
                 else foreach (var r in p.Runs) sb.Append(RunHtml(r));
                 sb.Append($"</{tag}>");
             }
             CloseList();
-            sb.Append("</div>");
-            return sb.ToString();
+        }
+
+        private static string ImageHtml(Para p, List<(string ContentId, string Name, byte[] Data, string ContentType)> images)
+        {
+            var cid = $"img{images.Count + 1}.{Guid.NewGuid():N}@dockpost";
+            images.Add((cid, p.ImageName, p.Image!, p.ImageType));
+            // la larghezza come attributo: Outlook non legge quella nello stile
+            var width = p.ImageWidth is { } w ? $" width=\"{w:0}\"" : "";
+            return $"<img src=\"cid:{cid}\" alt=\"{WebUtility.HtmlEncode(p.ImageName)}\"{width} style=\"max-width:100%\">";
         }
 
         private static string RunHtml(Run r)

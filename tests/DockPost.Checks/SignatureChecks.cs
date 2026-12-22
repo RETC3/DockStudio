@@ -23,6 +23,31 @@ namespace DockPost.Checks
             return new Signature { Name = name, Paras = Signature.FromParas(doc.Paras) };
         }
 
+        /// <summary>PNG di 1×1 pixel, per le prove senza finestre.</summary>
+        private static readonly byte[] Pixel = Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==");
+
+        /// <summary>Una firma come quelle copiate da Gmail o Outlook: logo a sinistra, riga verticale, testo e link a destra.</summary>
+        internal static string PastedSignature(string logoSrc) => $@"<html><body><!--StartFragment--><div dir=""ltr"">
+<table cellpadding=""0"" cellspacing=""0"" style=""font-family:'Times New Roman',serif""><tbody><tr>
+<td style=""padding-right:10px""><img src=""{logoSrc}"" width=""180"" alt=""Logo""></td>
+<td style=""border-left:1px solid #d0d0d0;padding-left:10px;vertical-align:top"">
+<p style=""margin:0""><span style=""font-size:12pt;color:#222222"">Giulia Bianchi</span></p>
+<p style=""margin:0;font-size:10pt"">Acquisti</p>
+<p style=""margin:0"">&nbsp;</p>
+<p style=""margin:0""><b>+39 06 0000000</b></p>
+<p style=""margin:0""><a href=""mailto:giulia@example.com"" style=""color:#1155CC"">giulia@example.com</a></p>
+<p style=""margin:0""><a href=""https://esempio.it"">esempio.it</a></p>
+</td></tr></tbody></table><hr></div><!--EndFragment--></body></html>";
+
+        /// <summary>Lo stesso HTML com'è negli appunti di Windows: intestazione con le posizioni in byte UTF-8.</summary>
+        internal static byte[] ClipboardHtml(string html)
+        {
+            const string header = "Version:0.9\r\nStartHTML:{0:D10}\r\nEndHTML:{1:D10}\r\nStartFragment:{2:D10}\r\nEndFragment:{3:D10}\r\nSourceURL:https://mail.example.com/\r\n";
+            int headerLength = System.Text.Encoding.UTF8.GetByteCount(string.Format(header, 0, 0, 0, 0));
+            int length = System.Text.Encoding.UTF8.GetByteCount(html);
+            return System.Text.Encoding.UTF8.GetBytes(string.Format(header, headerLength, headerLength + length, headerLength, headerLength + length) + html);
+        }
+
         /// <summary>Senza finestre: file, migrazione e documento.</summary>
         public static void Run(Action<bool, string> check, Func<string, string> tempFolder)
         {
@@ -89,6 +114,38 @@ namespace DockPost.Checks
                 var classic = card.ToDocument(CardLayout.Classic);
                 check(Plain(classic) == "Anna Verdi\nEsempio\n\nanna@example.com" && classic.Paras[3].Runs[0].Style.Link == "mailto:anna@example.com", "biglietto da visita: solo i campi pieni, indirizzo cliccabile");
                 check(Plain(card.ToDocument(CardLayout.Compact)) == "Anna Verdi – Esempio\nanna@example.com", "modello compatto");
+
+                // firma incollata da una mail: formattazione, immagini e logo accanto al testo
+                var logoFile = Path.Combine(folder, "logo copiato.png");
+                File.WriteAllBytes(logoFile, Pixel);
+                var copied = PastedSignature(new Uri(logoFile).AbsoluteUri) + "<p>àèìòù €</p>";
+                var back = HtmlPaste.FromClipboard(ClipboardHtml(copied), out var source);
+                check(back == copied && source == "https://mail.example.com/", "appunti di Windows: l'HTML intero con le lettere accentate, e la pagina d'origine");
+                var pasted = HtmlPaste.ToDocumentAsync(PastedSignature(new Uri(logoFile).AbsoluteUri), null, default).GetAwaiter().GetResult();
+                var ps = pasted.Paras;
+                check(ps.Count == 7 && ps[0] is { Image: not null, ImageBeside: true, BesideRule: true, ImageWidth: 180 } && ps.Skip(1).All(p => p.Beside),
+                      $"incolla: logo largo 180 con il testo accanto e la riga verticale ({ps.Count} paragrafi: {Plain(pasted).Replace("\n", "/")})");
+                check(Plain(pasted) == "[logo copiato.png]\nGiulia Bianchi\nAcquisti\n\n+39 06 0000000\ngiulia@example.com\nesempio.it", $"incolla: righe come nella mail, compresa quella vuota ({Plain(pasted).Replace("\n", "/")})");
+                var nameStyle = ps[1].Runs[0].Style;
+                check(nameStyle.Font == "Times New Roman" && nameStyle.Size == 12 && nameStyle.Color == Color.Parse("#222222"), $"incolla: carattere, dimensione e colore ({nameStyle.Font} {nameStyle.Size} {nameStyle.Color})");
+                check(ps[2].Runs[0].Style.Size == 10 && ps[4].Runs[0].Style.Bold, "incolla: dimensione dal paragrafo, grassetto");
+                check(ps[5].Runs[0].Style is { Link: "mailto:giulia@example.com", Underline: true } && ps[5].Runs[0].Style.Color == Color.Parse("#1155CC")
+                      && ps[6].Runs[0].Style.Link == "https://esempio.it/", "incolla: link con il loro colore");
+                var sentImages = new System.Collections.Generic.List<(string ContentId, string Name, byte[] Data, string ContentType)>();
+                var sent = pasted.ToHtml("Segoe UI", 11, sentImages);
+                check(sent.Contains("<table") && sent.Contains("border-right:1px solid") && sentImages.Count == 1 && sent.Contains("width=\"180\"")
+                      && sent.IndexOf("<img", StringComparison.Ordinal) < sent.IndexOf("Giulia Bianchi", StringComparison.Ordinal), "firma inviata: tabella con il logo a sinistra, la riga e il testo a destra");
+                var saved = new Signature { Name = "Incollata", Paras = Signature.FromParas(ps) }.ToDocument();
+                check(saved.Paras[0].ImageBeside && saved.Paras[0].BesideRule && saved.Paras.Skip(1).All(p => p.Beside), "firma salvata e riletta: il testo resta accanto al logo");
+                var split = saved.SplitParagraph(new Pos(saved.Paras.Count - 1, saved.Paras[^1].Length));
+                check(saved.Paras[split.Para].Beside && saved.BesideCount(0) == 7, "Invio nel testo accanto al logo: la riga nuova resta accanto");
+                saved.SetBeside(saved.Paras[0], false, false);
+                check(!saved.Paras[0].ImageBeside && saved.Paras.All(p => !p.Beside) && !saved.ToHtml("Segoe UI", 11, new()).Contains("<table"), "testo sotto l'immagine: niente più tabella");
+                saved.SetBeside(saved.Paras[0], true, false);
+                check(saved.BesideCount(0) == 2 && saved.Paras[1].Beside && !saved.Paras[3].Beside, $"testo accanto di nuovo: fino alla prima riga vuota ({saved.BesideCount(0)})");
+                var noImage = HtmlPaste.ToDocument("<p style='color:rgb(200, 0, 0)'>Solo <i>testo</i></p><p><img src='cid:non-trovata' alt='logo'></p>", new System.Collections.Generic.Dictionary<string, (byte[], string, string)>());
+                check(Plain(noImage) == "Solo testo\nlogo" && noImage.Paras[0].Runs[0].Style.Color == Color.FromRgb(200, 0, 0) && noImage.Paras[0].Runs[1].Style.Italic,
+                      $"incolla: colore rgb(), corsivo; immagine introvabile: resta il testo alternativo ({Plain(noImage).Replace("\n", "/")})");
             }
             finally { try { Directory.Delete(folder, true); } catch { } }
         }
@@ -129,6 +186,25 @@ namespace DockPost.Checks
             empty.Editor.Undo();
             check(empty.Editor.Document.Paras[0].Text == "Giulia Bianchi" && empty.Editor.Document.Paras.Count == 4, "Ctrl+Z dopo un modello torna alla firma di prima");
             empty.SaveForChecks();
+
+            // firma incollata da una mail: logo con il testo accanto e la riga verticale
+            var logo = new Border
+            {
+                Width = 240, Height = 90, Background = Brushes.White,
+                Child = new TextBlock { Text = "ESEMPIO", FontSize = 44, FontWeight = FontWeight.Black, Foreground = Brushes.Black, HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Center, VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center },
+            };
+            logo.Measure(new Avalonia.Size(240, 90));
+            logo.Arrange(new Avalonia.Rect(0, 0, 240, 90));
+            using var bitmap = new Avalonia.Media.Imaging.RenderTargetBitmap(new Avalonia.PixelSize(240, 90));
+            bitmap.Render(logo);
+            using var png = new MemoryStream();
+            bitmap.Save(png, Avalonia.Media.Imaging.PngBitmapEncoderOptions.Default);
+            var images = new System.Collections.Generic.Dictionary<string, (byte[], string, string)> { ["logo.png"] = (png.ToArray(), "image/png", "logo.png") };
+            empty.AddForChecks("Incollata");
+            empty.Editor.PasteDocument(HtmlPaste.ToDocument(PastedSignature("logo.png"), images));
+            pump();
+            check(empty.Editor.Document.BesideCount(0) == 6, $"finestra Firme: firma incollata con il testo accanto al logo ({empty.Editor.Document.BesideCount(0)})");
+            save(empty, "firme-incollata-" + suffix);
             empty.Close();
 
             var card = new BusinessCardWindow(new BusinessCard { Name = "Giulia Bianchi", Email = first.Email });

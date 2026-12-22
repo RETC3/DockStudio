@@ -8,6 +8,15 @@
 
 export const versioni = [
   {
+    versione: '1.7.1',
+    data: '2026-12-22',
+    titolo: 'Firme incollate dalla posta, con il logo accanto al testo',
+    voci: [
+      ['nuovo', "Nelle **Firme** puoi copiare la firma da una tua mail e incollarla con Ctrl+V: arrivano caratteri, dimensioni, colori, grassetto, link e immagini (anche quelle che stanno su internet, scaricate una volta sola)."],
+      ['nuovo', "**Logo accanto al testo**: una firma con il logo a sinistra e il testo a destra resta così, con la riga verticale se c'era, nell'editor e nella mail inviata. Con il clic destro sull'immagine scegli testo sotto, accanto o accanto con la riga."],
+    ],
+  },
+  {
     versione: '1.7.0',
     data: '2026-12-22',
     titolo: 'Stato invio/ricezione e finestra del messaggio con il nastro',

@@ -46,7 +46,18 @@ namespace DockPost.Editor
             public TextLayout? Layout;
             public Bitmap? Image;
             public Size ImageSize;
+
+            /// <summary>0 = a tutta larghezza; 1 = immagine con il testo accanto; 2 = testo accanto a un'immagine.</summary>
+            public int Side;
+
+            /// <summary>Fin dove arriva il paragrafo per i clic (per l'immagine e l'ultimo paragrafo accanto: fondo del gruppo).</summary>
+            public double HitBottom;
+
+            /// <summary>Riga verticale tra immagine e testo (x), o null.</summary>
+            public double? RuleX;
         }
+
+        private const double BesideGap = 12;
 
         private List<Laid>? _layout;
         private double _layoutWidth = -1;
@@ -313,7 +324,27 @@ namespace DockPost.Editor
                 };
                 menu.Items.Add(item);
             }
+            menu.Items.Add(new Separator());
+            void Place(string key, bool beside, bool rule, bool check)
+            {
+                var item = new MenuItem { Header = DockPost.Text.T(key), Icon = check ? Views.Icons.Glyph(Views.Icons.CheckMark, 12) : null };
+                item.Click += (_, _) => SetImageBeside(para, beside, rule);
+                menu.Items.Add(item);
+            }
+            Place("image.above", false, false, !para.ImageBeside);
+            Place("image.beside", true, para.BesideRule, para.ImageBeside && !para.BesideRule);
+            Place("image.besideRule", true, true, para.ImageBeside && para.BesideRule);
             menu.ShowAt(this, showAtPointer: true);
+        }
+
+        /// <summary>Testo accanto all'immagine (a destra, con o senza riga verticale) oppure sotto; si annulla con Ctrl+Z.</summary>
+        public void SetImageBeside(Para image, bool beside, bool rule)
+        {
+            if (!_doc.Paras.Contains(image)) return;
+            Snapshot("image");
+            _doc.SetBeside(image, beside, rule);
+            _caret = _anchor = _doc.Clamp(_caret);
+            Changed();
         }
 
         // ---- Disposizione e disegno ----------------------------------------------------------------------
@@ -350,20 +381,28 @@ namespace DockPost.Editor
             var list = new List<Laid>();
             double y = 0;
             var brush = TextBrush;
-            foreach (var p in _doc.Paras)
+            // immagine con il testo accanto: i paragrafi che seguono partono dalla sua cima, spostati a destra
+            int besideLeft = 0;
+            double besideOffset = 0, groupBottom = 0;
+            Laid? groupImage = null;
+            for (int index = 0; index < _doc.Paras.Count; index++)
             {
-                var laid = new Laid { Top = y, Left = p.Indent * IndentWidth + (p.List != ListKind.None ? ListGutter : 0) };
+                var p = _doc.Paras[index];
+                bool inGroup = besideLeft > 0 && p.Image == null;
+                var laid = new Laid { Top = y, Left = (inGroup ? besideOffset : 0) + p.Indent * IndentWidth + (p.List != ListKind.None ? ListGutter : 0), Side = inGroup ? 2 : 0 };
                 double maxW = Math.Max(40, width - laid.Left);
+                int beside = p.Image != null ? _doc.BesideCount(index) : 0;
                 if (p.Image != null)
                 {
                     var bmp = BitmapOf(p);
                     laid.Image = bmp;
                     var size = bmp?.Size ?? new Size(120, 80);
-                    double scale = Math.Min(p.ImageWidth ?? size.Width, maxW) / Math.Max(1, size.Width);
+                    double room = beside > 0 ? Math.Max(40, width * 0.45) : maxW;
+                    double scale = Math.Min(p.ImageWidth ?? size.Width, room) / Math.Max(1, size.Width);
                     laid.ImageSize = new Size(size.Width * scale, size.Height * scale);
                     laid.Height = laid.ImageSize.Height;
-                    if (p.Align == TextAlignment.Center) laid.Left += (maxW - laid.ImageSize.Width) / 2;
-                    else if (p.Align == TextAlignment.Right) laid.Left += maxW - laid.ImageSize.Width;
+                    if (beside == 0 && p.Align == TextAlignment.Center) laid.Left += (maxW - laid.ImageSize.Width) / 2;
+                    else if (beside == 0 && p.Align == TextAlignment.Right) laid.Left += maxW - laid.ImageSize.Width;
                 }
                 else
                 {
@@ -390,8 +429,26 @@ namespace DockPost.Editor
                         textStyleOverrides: text.Length == 0 ? null : overrides);
                     laid.Height = laid.Layout.Height;
                 }
+                laid.HitBottom = laid.Top + laid.Height;
                 list.Add(laid);
+                if (beside > 0)
+                {
+                    laid.Side = 1;
+                    besideLeft = beside;
+                    besideOffset = laid.Left + laid.ImageSize.Width + BesideGap * 2 + (p.BesideRule ? 1 : 0);
+                    if (p.BesideRule) laid.RuleX = laid.Left + laid.ImageSize.Width + BesideGap;
+                    groupBottom = laid.Top + laid.Height;
+                    groupImage = laid;
+                    continue; // il testo comincia alla stessa altezza
+                }
                 y += laid.Height + ParaSpacing;
+                if (inGroup && --besideLeft == 0 && groupImage != null)
+                {
+                    double bottom = Math.Max(groupBottom, laid.Top + laid.Height);
+                    groupImage.HitBottom = laid.HitBottom = bottom;
+                    y = bottom + ParaSpacing;
+                    groupImage = null;
+                }
             }
             _layout = list;
             return list;
@@ -401,7 +458,7 @@ namespace DockPost.Editor
         {
             double width = double.IsInfinity(availableSize.Width) ? 600 : availableSize.Width;
             var l = Layout(width);
-            double height = l.Count == 0 ? 20 : l[^1].Top + l[^1].Height;
+            double height = l.Count == 0 ? 20 : l.Max(x => x.HitBottom);
             return new Size(width, Math.Max(height + 8, MinHeight));
         }
 
@@ -431,6 +488,8 @@ namespace DockPost.Editor
                     using var bl = new TextLayout(bullet, Face(default), Px(firstStyle.Size ?? DefaultSize), TextBrush);
                     bl.Draw(context, new Point(laid.Left - ListGutter + 2, laid.Top));
                 }
+                if (laid.RuleX is { } rx)
+                    context.FillRectangle(new SolidColorBrush(Colors.Gray, 0.7), new Rect(rx, laid.Top, 1, laid.HitBottom - laid.Top));
                 if (laid.Image != null)
                 {
                     context.DrawImage(laid.Image, new Rect(laid.Left, laid.Top, laid.ImageSize.Width, laid.ImageSize.Height));
@@ -475,7 +534,15 @@ namespace DockPost.Editor
             var l = Layout(Bounds.Width);
             int index = l.Count - 1;
             for (int i = 0; i < l.Count; i++)
-                if (point.Y < l[i].Top + l[i].Height + ParaSpacing / 2) { index = i; break; }
+            {
+                var c = l[i];
+                if (point.Y >= c.HitBottom + ParaSpacing / 2) continue;
+                // accanto a un'immagine: conta anche da che parte si clicca
+                if (c.Side == 1 && point.X > c.Left + c.ImageSize.Width + BesideGap) continue;
+                if (c.Side == 2 && point.X < c.Left - BesideGap && point.Y >= c.Top) continue;
+                index = i;
+                break;
+            }
             var laid = l[index];
             if (laid.Layout == null) return new Pos(index, point.X > laid.Left + laid.ImageSize.Width / 2 ? 1 : 0);
             var hit = laid.Layout.HitTestPoint(new Point(point.X - laid.Left, Math.Clamp(point.Y - laid.Top, 0, laid.Height - 1)));
@@ -556,7 +623,7 @@ namespace DockPost.Editor
             double y = direction < 0 ? rect.Y - 4 : rect.Bottom + 4;
             if (y < 0) return new Pos(0, 0);
             var l = Layout(Bounds.Width);
-            if (y > l[^1].Top + l[^1].Height) return _doc.End;
+            if (y > l.Max(x => x.HitBottom)) return _doc.End;
             return HitTest(new Point(_desiredX.Value, y));
         }
 
@@ -664,9 +731,47 @@ namespace DockPost.Editor
             await cb.SetTextAsync(_doc.TextIn(SelectionStart, SelectionEnd));
         }
 
+        /// <summary>
+        /// Incolla con la formattazione quello che è stato copiato da una mail o da una pagina (caratteri, colori,
+        /// link, immagini, logo accanto al testo). Senza, si incolla solo il testo.
+        /// </summary>
+        public bool PasteFormatted { get; set; }
+
+        /// <summary>Si sta incollando HTML (true) o si è finito (false): le immagini possono richiedere qualche secondo.</summary>
+        public event Action<bool>? PastingFormatted;
+
+        private static readonly DataFormat<byte[]> HtmlFormat = DataFormat.CreateBytesPlatformFormat("HTML Format");
+
+        private async System.Threading.Tasks.Task<bool> PasteHtmlAsync(IClipboard cb)
+        {
+            byte[]? data = null;
+            try { data = await cb.TryGetValueAsync(HtmlFormat); } catch (Exception) { }
+            if (data is not { Length: > 0 }) return false;
+            var html = HtmlPaste.FromClipboard(data, out var source);
+            PastingFormatted?.Invoke(true);
+            try
+            {
+                var doc = await HtmlPaste.ToDocumentAsync(html, source, System.Threading.CancellationToken.None);
+                if (doc.IsEmpty) return false;
+                PasteDocument(doc);
+                return true;
+            }
+            catch (Exception) { return false; }
+            finally { PastingFormatted?.Invoke(false); }
+        }
+
+        /// <summary>Inserisce un documento incollato; le immagini senza larghezza entrano al massimo larghe come quelle nuove.</summary>
+        public void PasteDocument(RichDocument doc)
+        {
+            foreach (var p in doc.Paras.Where(p => p.Image != null && p.ImageWidth == null))
+                if (MaxNewImageWidth is { } max && BitmapOf(p) is { } bmp && bmp.Size.Width > max) p.ImageWidth = max;
+            InsertDocument(doc);
+        }
+
         private async System.Threading.Tasks.Task PasteAsync()
         {
             if (Clipboard is not { } cb) return;
+            if (PasteFormatted && await PasteHtmlAsync(cb)) return;
             var text = await cb.TryGetTextAsync();
             if (!string.IsNullOrEmpty(text)) { InsertText(text); return; }
             using var bitmap = await cb.TryGetBitmapAsync();
