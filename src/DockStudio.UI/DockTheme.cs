@@ -21,6 +21,9 @@ namespace DockStudio.UI
     /// <summary>Il tema comune delle app DockStudio (DockTheme.axaml) e il colore di accento di ogni app.</summary>
     public partial class DockTheme : Styles
     {
+        /// <summary>Il blu di DockStudio (sito, launcher, mascotte).</summary>
+        public static readonly Color SuiteBlue = Color.Parse("#2447F5");
+
         public DockTheme() => AvaloniaXamlLoader.Load(this);
 
         /// <summary>Aggiunge il tema all'app con il suo colore di accento e l'aspetto scelto.</summary>

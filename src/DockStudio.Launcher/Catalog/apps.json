@@ -6,7 +6,7 @@
       "nome": "ScreenLove",
       "colore": "#FF3D7F",
       "icona": "S",
-      "breve": "Catture di finestre, zone e pagine intere, editor con frecce e passaggi, video con audio e webcam, testo dalle immagini e documenti PDF e Word.",
+      "breve": "Catture di finestre, zone e pagine intere, editor con frecce e passaggi, video e riunioni con trascrizione sul tuo PC, testo dalle immagini e documenti PDF e Word.",
       "stato": "disponibile",
       "pagina": "https://getdockstudio.it/screenlove/"
     },
@@ -67,10 +67,10 @@
     {
       "slug": "dockpassword",
       "nome": "DockPassword",
-      "colore": "#EC4899",
+      "colore": "#2447F5",
       "icona": "Pw",
-      "breve": "Le tue password in un archivio cifrato sul tuo computer, non su un server.",
-      "stato": "arrivo",
+      "breve": "Le tue password in una tabella semplice, cifrate sul tuo computer. Le apri con un clic sulla mascotte.",
+      "stato": "disponibile",
       "pagina": "https://getdockstudio.it/dockpassword/"
     },
     {

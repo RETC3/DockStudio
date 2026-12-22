@@ -78,14 +78,24 @@ namespace DockStudio.Launcher
             Process.Start(psi);
         }
 
+        /// <summary>Le app che restano aperte in background e sanno chiudersi da sole con "--exit".</summary>
+        public static bool CanExit(CatalogApp app, Version installed) =>
+            app.Slug == "dockpassword" || (app.Slug == "dockpdf" && installed >= new Version(0, 1, 1));
+
         /// <summary>
-        /// Chiede a un'app aperta di chiudersi, se lo sa fare: DockPDF dalla 0.1.1 (resta aperto in background).
+        /// Le app da riaprire dopo averle chiuse per aggiornarle: DockPassword, che vive sul desktop con la mascotte.
+        /// DockPDF no: con il launcher installato non ha una sua icona, e riaperto senza finestra resterebbe invisibile.
+        /// </summary>
+        public static bool ReopensAfterUpdate(CatalogApp app) => app.Slug == "dockpassword";
+
+        /// <summary>
+        /// Chiede a un'app aperta di chiudersi, se lo sa fare: DockPDF dalla 0.1.1 e DockPassword (restano aperte in background).
         /// Aspetta al massimo 10 secondi; false se è ancora aperta.
         /// </summary>
         public static async Task<bool> AskToExitAsync(CatalogApp app, InstalledApp installed, CancellationToken ct)
         {
             if (!IsRunning(app)) return true;
-            if (app.Slug != "dockpdf" || installed.Version < new Version(0, 1, 1)) return false;
+            if (!CanExit(app, installed.Version)) return false;
             Launch(installed, "--exit");
             for (int i = 0; i < 40 && IsRunning(app); i++) await Task.Delay(250, ct);
             return !IsRunning(app);
@@ -102,11 +112,13 @@ namespace DockStudio.Launcher
             progress.Report((InstallPhase.Checking, 0));
             var update = known ?? await app.Updates.CheckAsync(installed?.Version ?? new Version(0, 0, 0), ct);
             if (update == null) return null;
+            bool reopen = installed != null && ReopensAfterUpdate(app) && IsRunning(app);
             if (installed != null && !await AskToExitAsync(app, installed, ct)) throw new AppRunningException(app.Name);
 
-            var setup = await app.Updates.DownloadSetupAsync(update, new Progress<double>(p => progress.Report((InstallPhase.Downloading, p))), ct);
+            string? setup = null;
             try
             {
+                setup = await app.Updates.DownloadSetupAsync(update, new Progress<double>(p => progress.Report((InstallPhase.Downloading, p))), ct);
                 // Aperta nel frattempo? L'installer non la può sostituire.
                 if (installed != null && IsRunning(app)) throw new AppRunningException(app.Name);
                 progress.Report((InstallPhase.Installing, 0));
@@ -114,7 +126,12 @@ namespace DockStudio.Launcher
             }
             finally
             {
-                try { File.Delete(setup); } catch { /* resta nella cartella temporanea */ }
+                try { if (setup != null) File.Delete(setup); } catch { /* resta nella cartella temporanea */ }
+                // L'abbiamo chiusa noi: si riapre, anche se l'aggiornamento non è riuscito.
+                if (reopen && !IsRunning(app))
+                {
+                    try { Launch(installed!); } catch { /* la riapre l'utente */ }
+                }
             }
             return update.Version;
         }

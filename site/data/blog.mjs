@@ -14,6 +14,80 @@
 
 export const articoli = [
   {
+    slug: 'dockstudio-0-2-1-aggiorna-dockpassword',
+    data: '2026-12-20',
+    app: 'dockstudio',
+    versione: '0.2.1',
+    tipo: 'uscita',
+    titolo: 'DockStudio ora aggiorna DockPassword senza farti chiudere nulla',
+    sommario: "DockPassword resta sempre aperta con la sua mascotte. Il launcher ora la chiude, la aggiorna e la riapre da solo.",
+    fatto: [
+      "DockPassword si chiude da sola quando premi **Aggiorna** in DockStudio.",
+      "Alla fine si riapre da sola: la mascotte torna al suo posto.",
+      "L'icona di DockPassword nell'elenco delle app.",
+    ],
+    meglio: [
+      "Se l'aggiornamento non riesce, DockPassword torna comunque aperta con la versione che avevi.",
+    ],
+    peggio: [
+      "DockPDF si chiude da solo ma dopo l'aggiornamento va riaperto a mano.",
+      'ScreenLove, DockSpace e DockPost non sanno ancora chiudersi da sole: se sono aperte, DockStudio ti chiede di farlo.',
+    ],
+    testo: `DockPassword è la prima app della suite pensata per restare sempre aperta. Con la versione precedente, per aggiornarla da DockStudio avresti dovuto prima chiuderla dalla mascotte.
+
+Ora ci pensa DockStudio: le chiede di chiudersi, e lei salva quello che stavi scrivendo. Poi la aggiorna e la riapre.
+
+## Come aggiornare
+
+Apri DockStudio e aggiorna il launcher quando te lo propone, oppure scaricalo dalla sua pagina.`,
+  },
+  {
+    slug: 'dockpassword-0-1-0-la-mascotte-delle-password',
+    data: '2026-12-20',
+    app: 'dockpassword',
+    versione: '0.1.0',
+    tipo: 'uscita',
+    titolo: 'DockPassword: le password a un clic, con una mascotte che le custodisce',
+    sommario: "Una mascotte sul desktop, un clic e si apre una tabella con titolo, utente, password e note. È la prima versione di DockPassword, e abbiamo provato a farla semplicissima.",
+    fatto: [
+      'Una **mascotte** sempre sul desktop: un clic apre le password, un altro le chiude.',
+      'Una tabella sola con **titolo, utente, password e note**, e un campo Cerca.',
+      'Copia con un clic, password nuove con **Genera**, importazione dal browser.',
+      'Archivio **cifrato** sul tuo computer, senza account e senza server.',
+    ],
+    meglio: [
+      'La password copiata sparisce dagli appunti dopo 30 secondi e non entra nella cronologia di Windows.',
+      "Se l'archivio si rovina, DockPassword riprende da solo la copia precedente.",
+    ],
+    peggio: [
+      "Non c'è ancora una password principale: chi usa il tuo account di Windows già aperto può vedere l'archivio.",
+      "L'archivio si apre solo su questo computer e con questo account. Per cambiare computer, o per una copia di sicurezza, serve l'esportazione in CSV, che non è protetta.",
+      'DockPassword non compila da solo i campi nei siti: si copia e si incolla.',
+      "L'installer non ha ancora la firma digitale, quindi Windows può mostrare un avviso.",
+    ],
+    testo: `Chi tiene le password in un foglio o in un file di testo di solito sa che esistono i gestori di password. Li ha provati e li ha trovati complicati. DockPassword parte da lì: deve essere facile quanto quel foglio, ma cifrato.
+
+## Un clic sulla mascotte
+
+Sul desktop c'è la nostra nuova mascotte: la D di DockStudio, con gli occhi e una chiave in mano. La trascini dove vuoi. Se ci fai clic si apre la tabella, con quattro colonne: titolo, utente, password e note. Scrivi due lettere in **Cerca**, fai clic sulla password ed è copiata.
+
+Per cambiare qualcosa scrivi nella riga, e si salva da sola. Se elimini una voce per sbaglio, **Annulla** la rimette al suo posto.
+
+## Portare qui le password del browser
+
+Nelle impostazioni del browser, alla voce Password, scegli Esporta. Poi, in DockPassword, apri **Altro** e importa il file. Alla fine elimina quel file: chiunque lo apra può leggerlo.
+
+## Come sono protette
+
+L'archivio è cifrato con la protezione di Windows legata al tuo account: copiato su un altro computer, il file non si apre. DockPassword va su internet solo per cercare aggiornamenti e, se lo scegli tu, per inviare statistiche anonime e segnalazioni degli errori. Le password non partono mai.
+
+Per ora non chiediamo una password per aprire la tabella. È una scelta di semplicità, e ha un limite: se lasci il computer acceso e sbloccato, chi si siede al tuo posto può aprirla. Quando ti allontani, blocca Windows con \`Win\` + \`L\`. Lo sblocco è tra le prossime cose in programma.
+
+## Provala
+
+Si scarica dalla pagina di DockPassword, oppure si installa da DockStudio. Se qualcosa ti sembra ancora complicato, scrivici a info@getdockstudio.it: è proprio quello che vogliamo sapere.`,
+  },
+  {
     slug: 'dockpost-1-4-0-posta-in-ordine',
     data: '2026-12-12',
     app: 'dockpost',
