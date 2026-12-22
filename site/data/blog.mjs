@@ -14,6 +14,57 @@
 
 export const articoli = [
   {
+    slug: 'dockpost-1-7-stato-invio-finestra-messaggio-firme',
+    data: '2026-12-22',
+    app: 'dockpost',
+    versione: '1.7.1',
+    tipo: 'uscita',
+    titolo: 'DockPost 1.7: vedi cosa succede quando premi Invia/Ricevi',
+    sommario: "La finestra Stato invio/ricezione mostra cosa fa ogni account, i messaggi aperti a parte hanno il loro nastro e la firma si incolla direttamente da una mail, logo compreso.",
+    fatto: [
+      '**Stato invio/ricezione**: con Invia/Ricevi si apre una finestra con le attività di ogni account, la barra di avanzamento e la scheda **Errori**.',
+      '**Annulla attività** ferma un solo account, **Annulla tutto** li ferma tutti.',
+      "**Finestra del messaggio** (Apri in un'altra finestra) con la barra File e Messaggio e il suo nastro: Elimina, Archivia, Rispondi, Azioni rapide, Sposta, Categorie.",
+      '**Rispondi, Rispondi a tutti e Inoltra accanto al mittente**, nel riquadro di lettura e nella finestra del messaggio.',
+      '**Firme incollate**: copi la firma da una tua mail e la incolli con `Ctrl+V`, con caratteri, colori, link e immagini.',
+    ],
+    meglio: [
+      'A fine giro la finestra di stato si chiude da sola; se qualcosa va storto resta aperta sulla scheda Errori e dice quale account e perché.',
+      "Una firma con il logo a sinistra e il testo a destra resta così, con la riga verticale, sia nell'editor sia nella mail che parte.",
+      'Eliminato, archiviato o spostato un messaggio, la sua finestra si chiude da sola.',
+      'La vecchia finestra «Mostra stato» mostrava dei codici al posto delle scritte: ora è sostituita da quella nuova.',
+    ],
+    peggio: [
+      "Le firme incollate e la finestra di stato hanno superato i nostri controlli automatici, ma non le abbiamo ancora provate con molte caselle e firme vere: se qualcosa non arriva com'era, scrivici.",
+      'La linea orizzontale che alcune firme hanno sotto non si incolla: l\'editor non ha ancora le righe.',
+      'Incollare con la formattazione funziona solo nelle Firme: quando scrivi un messaggio, Incolla prende ancora il testo semplice.',
+      'Mancano ancora calendario, contatti, l\'accesso a Gmail con l\'account Google e la firma digitale dell\'installer.',
+    ],
+    testo: `Con la 1.7 DockPost fa vedere meglio cosa succede: quando scarica la posta, quando apri un messaggio a parte e quando prepari la firma. Qui raccontiamo insieme la 1.7.0 e la 1.7.1, uscite lo stesso giorno.
+
+## Lo stato di Invia/Ricevi
+
+Prima, premendo **Invia/Ricevi**, la posta arrivava ma non si capiva a che punto fosse. Ora si apre la finestra **Stato invio/ricezione**: in alto quante attività sono finite, sotto una riga per ogni account con cosa sta facendo e quanto manca. Prima si collega, poi manda le modifiche e la Posta in uscita, poi controlla le cartelle e la posta nuova.
+
+Se un account è lento puoi fermare solo quello con **Annulla attività**, e gli altri continuano. Se qualcosa non va, la scheda **Errori** dice quale account e perché. Se non vuoi vederla, spunta **Non visualizzare questa finestra durante l'invio o la ricezione**.
+
+## Un messaggio nella sua finestra
+
+**Apri in un'altra finestra** mostrava solo il testo. Ora la finestra ha la sua barra con **File** (Salva con nome, Salva allegati, Stampa) e **Messaggio**, con il nastro dei comandi che servono su quel messaggio. Accanto al mittente ci sono **Rispondi**, **Rispondi a tutti**, **Inoltra** e «⋯», gli stessi che ora trovi anche nel riquadro di lettura.
+
+Funzionano anche le scorciatoie: \`Ctrl+R\` per rispondere, \`Ctrl+Maiusc+R\` per rispondere a tutti, \`Ctrl+F\` per inoltrare, \`Canc\` per eliminare ed \`Esc\` per chiudere.
+
+## La firma che hai già
+
+Molti hanno già una firma curata, con il logo dell'azienda, e rifarla da capo è noioso. Ora basta aprire una mail che hai mandato, copiare la firma e incollarla in **Firme**. Arrivano caratteri, dimensioni, colori, grassetto, link e immagini; le immagini che stanno su internet si scaricano una volta sola e poi restano dentro la firma.
+
+Se il logo è a sinistra e il testo a destra, resta così. Con il clic destro sull'immagine scegli se il testo va sotto, accanto o accanto con una riga verticale in mezzo.
+
+## Come aggiornare
+
+Apri DockStudio e premi **Aggiorna**, oppure scarica DockPost dalla sua pagina. Se una firma incollata non viene come l'originale, scrivici a info@getdockstudio.it: ci aiuta vedere com'era.`,
+  },
+  {
     slug: 'dockpassword-0-2-1-ordina-le-colonne',
     data: '2026-12-22',
     app: 'dockpassword',
