@@ -8,6 +8,26 @@
 
 export const versioni = [
   {
+    versione: '0.2.1',
+    data: '2026-12-22',
+    titolo: 'Ordina le colonne',
+    voci: [
+      ['nuovo', "**Ordina con un clic**: clicca su Titolo, Utente o Note e la tabella si mette in ordine alfabetico. Un secondo clic la ordina al contrario; la freccia ti dice come."],
+      ['migliorato', "Le celle vuote restano in fondo, così le voci con le note le trovi subito."],
+    ],
+  },
+  {
+    versione: '0.2.0',
+    data: '2026-12-22',
+    titolo: 'Profili',
+    voci: [
+      ['nuovo', "**Profili**: elenchi di password separati, per esempio Lavoro e Personale. Li scegli dal pulsante in alto, accanto alla mascotte, dove li crei, rinomini ed elimini. Servono a tenere in ordine, non a nascondere: chi usa il tuo account di Windows li vede tutti."],
+      ['nuovo', "**Elimina tutto l'elenco**, nel menu Altro: svuota il profilo aperto dopo una conferma, e **Annulla** lo rimette com'era."],
+      ['migliorato', "Le password che avevi sono nel profilo **Personale**, senza fare nulla."],
+      ['migliorato', "Se un salvataggio non riesce, DockPassword non cambia profilo e non elimina nulla, così non perdi le modifiche."],
+    ],
+  },
+  {
     versione: '0.1.0',
     data: '2026-12-20',
     titolo: 'Prima versione',

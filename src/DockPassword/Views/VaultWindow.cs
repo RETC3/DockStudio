@@ -28,12 +28,18 @@ namespace DockPassword.Views
     /// La tabella Titolo, Utente, Password, Note con il campo Cerca. Un clic su utente o password copia;
     /// "Modifica" (o il doppio clic) rende scrivibile la riga, che si salva da sola.
     /// </summary>
+    /// <summary>I profili per la tabella: l'elenco, quello aperto e come si apre l'archivio di un profilo.</summary>
+    public sealed record ProfileChoice(Profiles All, Profile Active, Func<Profile, Vault> Open);
+
     public sealed class VaultWindow : Window
     {
         private const string Columns = "1.1*,1.3*,1.8*,1.2*,164";
         private const string Dots = "••••••••";
 
-        private readonly Vault _vault;
+        private Vault _vault;
+        private readonly ProfileChoice? _profiles;
+        private readonly Button _profileButton = new();
+        private readonly MenuItem _clearAll;
         private readonly Func<string, bool, bool> _copy;
         private readonly Online? _online;
         private readonly Button _update;
@@ -45,17 +51,25 @@ namespace DockPassword.Views
         private readonly TextBlock _status = new() { TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center };
         private readonly Button _undo;
         private VaultEntry? _editing;
+        private bool _saveFailed;
         private Action? _undoAction;
         private string _query = "";
+        // L'ordine scelto resta finché DockPassword è aperta, anche chiudendo e riaprendo la tabella.
+        private static SortBy _sortBy = SortBy.Title;
+        private static bool _sortDown;
+        private readonly Dictionary<SortBy, Button> _sortButtons = new();
 
         public TextBox Search { get; }
 
         /// <param name="vault">L'archivio già aperto.</param>
         /// <param name="copy">Copia negli appunti (testo, è un segreto); false se non riesce.</param>
         /// <param name="online">Aggiornamenti e statistiche; null nei controlli automatici, che non usano internet.</param>
-        public VaultWindow(Vault vault, Func<string, bool, bool> copy, Online? online = null)
+        /// <param name="profiles">I profili; null (nei controlli) per una tabella senza il pulsante dei profili.</param>
+        public VaultWindow(Vault vault, Func<string, bool, bool> copy, Online? online = null, ProfileChoice? profiles = null)
         {
             _vault = vault;
+            _profiles = profiles;
+            Active = profiles?.Active ?? new Profile("", "", Path.GetFileName(vault.FilePath));
             _copy = copy;
             _online = online;
             Title = "DockPassword";
@@ -88,6 +102,7 @@ namespace DockPassword.Views
                 {
                     Item("import", () => _ = ImportAsync()),
                     Item("export", () => _ = ExportAsync()),
+                    (_clearAll = Item("clearAll", () => _ = ClearAllAsync())),
                     new Separator(),
                     Item("menu.checkUpdates", () => _ = CheckUpdatesAsync()),
                     Item("menu.privacy", AskPrivacy),
@@ -102,13 +117,17 @@ namespace DockPassword.Views
             ToolTip.SetTip(close, T("close"));
             foreach (var b in new[] { _update, add, more, close }) b.MinHeight = 38;
 
-            var top = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto,Auto,Auto,Auto"), ColumnSpacing = 8, Background = Brushes.Transparent };
-            Place(top, new DockMascot { Width = 38, Height = 38, Animated = false }, Search, _update, add, more, close);
+            _profileButton.MinHeight = 38;
+            _profileButton.MaxWidth = 200;
+            _profileButton.IsVisible = profiles != null;
+            var top = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,Auto,*,Auto,Auto,Auto,Auto"), ColumnSpacing = 8, Background = Brushes.Transparent };
+            Place(top, new DockMascot { Width = 38, Height = 38, Animated = false }, _profileButton, Search, _update, add, more, close);
             // Senza barra del titolo, la finestra si sposta prendendola dalla riga in alto.
             top.PointerPressed += (_, e) => { if (e.GetCurrentPoint(this).Properties.IsLeftButtonPressed) BeginMoveDrag(e); };
 
             _header = new Grid { ColumnDefinitions = new ColumnDefinitions(Columns), ColumnSpacing = 8, Margin = new Thickness(10, 12, 10, 6) };
-            Place(_header, Label("col.title"), Label("col.user"), Label("col.password"), Label("col.notes"));
+            Place(_header, SortButton(SortBy.Title, "col.title"), SortButton(SortBy.User, "col.user"), Label("col.password"), SortButton(SortBy.Notes, "col.notes"));
+            ShowSort();
 
             _rows = new ItemsControl
             {
@@ -157,9 +176,150 @@ namespace DockPassword.Views
             }
             ShowAvailable();
 
+            ShowProfile();
             Say(_vault.State == VaultState.Recovered ? T("recovered") : "");
             Refresh();
         }
+
+        // ---- Profili -------------------------------------------------------------------------------------
+
+        /// <summary>Il profilo aperto, con l'archivio appena aperto (l'app lo ricorda per la prossima volta).</summary>
+        public event Action<Profile, Vault>? ProfileChanged;
+
+        public Profile Active { get; private set; }
+
+        /// <summary>Le voci del menu dei profili, per i controlli.</summary>
+        public IReadOnlyList<string> ProfileMenu => _profileButton.Flyout is MenuFlyout menu
+            ? menu.Items.OfType<MenuItem>().Select(i => i.Header as string ?? "").ToList()
+            : Array.Empty<string>();
+
+        private void ShowProfile()
+        {
+            if (_profiles == null) return;
+            var label = new TextBlock { Text = Active.Name + "  ▾", TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center };
+            _profileButton.Content = label;
+            AutomationProperties.SetName(_profileButton, F("profile.button", Active.Name));
+            ToolTip.SetTip(_profileButton, F("profile.button", Active.Name));
+            var menu = new MenuFlyout();
+            foreach (var profile in _profiles.All.All)
+            {
+                var item = new MenuItem { Header = profile.Name, ToggleType = MenuItemToggleType.Radio, IsChecked = profile.Id == Active.Id };
+                item.Click += (_, _) => SwitchTo(profile);
+                menu.Items.Add(item);
+            }
+            menu.Items.Add(new Separator());
+            menu.Items.Add(Item("profile.new", () => _ = NewProfileAsync()));
+            menu.Items.Add(Item("profile.rename", () => _ = RenameProfileAsync()));
+            var delete = Item("profile.delete", () => _ = DeleteProfileAsync());
+            // Illeggibile (anche solo occupato da un altro programma): non si sa cosa contiene, quindi non si elimina.
+            delete.IsEnabled = _profiles.All.All.Count > 1 && _vault.State != VaultState.Unreadable;
+            menu.Items.Add(delete);
+            _profileButton.Flyout = menu;
+        }
+
+        /// <summary>Apre un altro profilo: la riga in modifica si chiude e si salva nel profilo di prima.</summary>
+        public void SwitchTo(Profile profile)
+        {
+            if (_profiles == null || !SavedBeforeLeaving()) return;
+            Active = _profiles.All.Find(profile.Id);
+            _vault = _profiles.Open(Active);
+            Search.Text = "";
+            ShowProfile();
+            Say(_vault.State == VaultState.Recovered ? T("recovered") : "");
+            Refresh();
+            ProfileChanged?.Invoke(Active, _vault);
+        }
+
+        private string? NameProblem(string name, IEnumerable<Profile> others) =>
+            Profiles.Problem(name, others) is { } problem ? T("profile.name." + problem) : null;
+
+        private async Task NewProfileAsync()
+        {
+            if (_profiles == null) return;
+            var name = await new NameWindow(T("profile.new.title"), T("profile.new.body"), T("profile.create"), "",
+                n => NameProblem(n, _profiles.All.All)).ShowDialog<string?>(this);
+            if (name == null) return;
+            try { SwitchTo(_profiles.All.Create(name)); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { ShowError(F("save.failed", ex.Message)); }
+        }
+
+        private async Task RenameProfileAsync()
+        {
+            if (_profiles == null) return;
+            var current = Active;
+            var name = await new NameWindow(T("profile.rename.title"), F("profile.rename.body", current.Name), T("profile.rename.confirm"), current.Name,
+                n => NameProblem(n, _profiles.All.All.Where(p => p.Id != current.Id))).ShowDialog<string?>(this);
+            if (name == null) return;
+            try
+            {
+                _profiles.All.Rename(current, name);
+                Active = _profiles.All.Find(current.Id);
+                ShowProfile();
+                ProfileChanged?.Invoke(Active, _vault);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { ShowError(F("save.failed", ex.Message)); }
+        }
+
+        private async Task DeleteProfileAsync()
+        {
+            if (_profiles == null || _profiles.All.All.Count < 2 || _vault.State == VaultState.Unreadable) return;
+            var gone = Active;
+            if (!await new ConfirmWindow(F("profile.delete.title", gone.Name), F("profile.delete.body", _vault.Entries.Count),
+                    T("profile.delete.confirm")).ShowDialog<bool>(this)) return;
+            DeleteProfile(gone);
+        }
+
+        /// <summary>Elimina il profilo (senza chiedere: la domanda la fa il menu) e apre quello vicino; Annulla lo rimette.</summary>
+        public void DeleteProfile(Profile gone)
+        {
+            if (_profiles == null || _profiles.All.All.Count < 2) return;
+            if (gone.Id == Active.Id && _vault.State == VaultState.Unreadable) return;
+            if (gone.Id == Active.Id && !SavedBeforeLeaving()) return;
+            int index;
+            try { index = _profiles.All.Remove(gone); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                ShowError(F("save.failed", ex.Message));
+                return;
+            }
+            SwitchTo(_profiles.All.All[Math.Min(index, _profiles.All.All.Count - 1)]);
+            Say(F("profile.deleted", gone.Name), () =>
+            {
+                try
+                {
+                    _profiles.All.Restore(gone, index);
+                    SwitchTo(gone);
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { ShowError(F("save.failed", ex.Message)); }
+            });
+        }
+
+        private async Task ClearAllAsync()
+        {
+            if (_vault.State == VaultState.Unreadable || _vault.Entries.Count == 0) return;
+            if (!await new ConfirmWindow(T("clearAll.title"), F("clearAll.body", _vault.Entries.Count, ProfileName),
+                    T("clearAll.confirm")).ShowDialog<bool>(this)) return;
+            ClearAll();
+        }
+
+        /// <summary>Svuota l'elenco del profilo aperto (senza chiedere: la domanda la fa il menu); Annulla lo rimette.</summary>
+        public void ClearAll()
+        {
+            if (_vault.State == VaultState.Unreadable) return;
+            if (_editing != null) EndEdit();
+            var vault = _vault;
+            var removed = vault.Clear();
+            SaveNow();
+            Say(F("cleared", removed.Count, ProfileName), () =>
+            {
+                vault.Restore(removed);
+                SaveNow();
+                Refresh();
+            });
+            Refresh();
+        }
+
+        private string ProfileName => _profiles != null ? Active.Name : "DockPassword";
 
         // ---- Finestra ------------------------------------------------------------------------------------
 
@@ -214,7 +374,7 @@ namespace DockPassword.Views
         private void Refresh()
         {
             _query = Search.Text ?? "";
-            var found = _vault.Search(_query);
+            var found = _vault.Search(_query, _sortBy, _sortDown);
             // La riga nuova sta in cima finché non è finita, così si vede subito.
             if (_editing is { IsEmpty: true })
             {
@@ -225,6 +385,7 @@ namespace DockPassword.Views
             _header.IsVisible = found.Count > 0;
             _empty.IsVisible = found.Count == 0;
             _empty.Content = found.Count > 0 ? null : EmptyView();
+            _clearAll.IsEnabled = _vault.State != VaultState.Unreadable && _vault.Entries.Any(e => !e.IsEmpty);
         }
 
         private Control EmptyView()
@@ -457,11 +618,28 @@ namespace DockPassword.Views
             _save.Start();
         }
 
-        private void SaveNow()
+        /// <summary>Salva subito; false (con l'errore a video) se non riesce: le modifiche restano solo qui.</summary>
+        private bool SaveNow()
         {
             _save.Stop();
-            try { _vault.Save(); }
-            catch (Exception ex) { ShowError(F("save.failed", ex.Message)); }
+            try
+            {
+                _vault.Save();
+                _saveFailed = false;
+            }
+            catch (Exception ex)
+            {
+                _saveFailed = true;
+                ShowError(F("save.failed", ex.Message));
+            }
+            return !_saveFailed;
+        }
+
+        /// <summary>Prima di lasciare l'archivio aperto (cambio o eliminazione del profilo): tutto salvato?</summary>
+        private bool SavedBeforeLeaving()
+        {
+            if (_editing != null) EndEdit();
+            return !(_save.IsEnabled || _saveFailed) || SaveNow();
         }
 
         private static readonly FilePickerFileType CsvType = new("CSV") { Patterns = new[] { "*.csv" } };
@@ -497,7 +675,7 @@ namespace DockPassword.Views
             var file = await StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
             {
                 Title = T("export.title"),
-                SuggestedFileName = "DockPassword.csv",
+                SuggestedFileName = _profiles == null ? "DockPassword.csv" : SafeFileName($"DockPassword-{Active.Name}.csv"),
                 DefaultExtension = "csv",
                 FileTypeChoices = new[] { CsvType },
             });
@@ -583,6 +761,46 @@ namespace DockPassword.Views
         private static string T(string key) => Text.T(key);
 
         private static string F(string key, params object?[] args) => Text.F(key, args);
+
+        private static string SafeFileName(string name) =>
+            string.Concat(name.Select(c => Path.GetInvalidFileNameChars().Contains(c) ? '-' : c));
+
+        /// <summary>Intestazione cliccabile: ordina per quella colonna; un secondo clic inverte il verso.</summary>
+        private Button SortButton(SortBy by, string key)
+        {
+            var button = new Button
+            {
+                Background = Brushes.Transparent,
+                Padding = new Thickness(0),
+                MinHeight = 0,
+                HorizontalAlignment = HorizontalAlignment.Left,
+                Cursor = new Cursor(StandardCursorType.Hand),
+            };
+            button.Click += (_, _) =>
+            {
+                _sortDown = _sortBy == by && !_sortDown;
+                _sortBy = by;
+                ShowSort();
+                Refresh();
+            };
+            AutomationProperties.SetName(button, F("sort", T(key)));
+            ToolTip.SetTip(button, F("sort", T(key)));
+            button.Tag = key;
+            _sortButtons[by] = button;
+            return button;
+        }
+
+        private void ShowSort()
+        {
+            // Grigie come l'intestazione Password; quella con cui si ordina resta scura, con la freccia del verso.
+            foreach (var (by, button) in _sortButtons)
+            {
+                var label = new TextBlock { Text = T((string)button.Tag!), FontSize = 13 };
+                if (by == _sortBy) label.Text += _sortDown ? " ▼" : " ▲";
+                else label.Classes.Add("muted");
+                button.Content = label;
+            }
+        }
 
         private static TextBlock Label(string key) => new() { Text = T(key), FontSize = 13, Classes = { "muted" } };
 

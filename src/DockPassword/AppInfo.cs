@@ -36,7 +36,6 @@ namespace DockPassword
         /// <summary>Cartella di archivio e impostazioni; DOCKPASSWORD_DATA la sostituisce per le prove.</summary>
         public static string DataFolder => Identity.Env("DATA") ?? Identity.DataFolder;
 
-        public static string VaultPath => Path.Combine(DataFolder, "password.dat");
     }
 
     /// <summary>Testi di DockPassword (Lang/*.json).</summary>
@@ -59,6 +58,9 @@ namespace DockPassword
         public int? X { get; set; }
         public int? Y { get; set; }
         public bool MascotHidden { get; set; }
+
+        /// <summary>Id del profilo aperto l'ultima volta (vedi Profiles); null = il primo.</summary>
+        public string? ActiveProfile { get; set; }
 
         /// <summary>Ultimo controllo automatico degli aggiornamenti (UTC): al massimo uno al giorno.</summary>
         public DateTime? LastUpdateCheck { get; set; }

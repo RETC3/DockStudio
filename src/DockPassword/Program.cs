@@ -28,6 +28,8 @@ namespace DockPassword
         private VaultWindow? _panel;
         private TrayIcon? _tray;
         private Vault? _vault;
+        private Profiles? _profiles;
+        private Profile? _profile;
         private uint? _secretCopied;
         private Online? _online;
 
@@ -46,7 +48,10 @@ namespace DockPassword
             {
                 _desktop = desktop;
                 desktop.Exit += (_, _) => ForgetSecret();
-                _vault = new Vault(AppInfo.VaultPath, new WindowsProtector());
+                _profiles = new Profiles(AppInfo.DataFolder, Text.T("profile.first"), Text.T("profile.found"));
+                _profiles.PurgeRemoved();
+                _profile = _profiles.Find(_settings.ActiveProfile);
+                _vault = OpenProfile(_profile);
                 _forget.Tick += (_, _) => ForgetSecret();
                 _online = new Online(_settings, Store, Exit);
                 var minutes = new DispatcherTimer { Interval = TimeSpan.FromMinutes(1) };
@@ -135,7 +140,14 @@ namespace DockPassword
                 _panel.Activate();
                 return;
             }
-            _panel = new VaultWindow(_vault!, Copy, _online);
+            _panel = new VaultWindow(_vault!, Copy, _online, new ProfileChoice(_profiles!, _profile!, OpenProfile));
+            _panel.ProfileChanged += (profile, vault) =>
+            {
+                _profile = profile;
+                _vault = vault;
+                _settings.ActiveProfile = profile.Id;
+                Store.Save(_settings);
+            };
             _panel.Closed += (_, _) =>
             {
                 _panel = null;
@@ -145,6 +157,10 @@ namespace DockPassword
             _panel.ShowBeside(_mascot);
             if (!_online!.PrivacyChosen) _panel.AskPrivacy();
         }
+
+#pragma warning disable CA1416 // DockPassword gira solo su Windows (vedi OnFrameworkInitializationCompleted)
+        private Vault OpenProfile(Profile profile) => new(_profiles!.PathOf(profile), new WindowsProtector());
+#pragma warning restore CA1416
 
         private bool Copy(string text, bool secret)
         {
