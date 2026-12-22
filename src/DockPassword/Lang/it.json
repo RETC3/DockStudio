@@ -68,6 +68,7 @@
   "export.confirm": "Esporta",
   "exported": "Password esportate. Il file non è protetto: tienilo in un posto sicuro.",
 
+  "sort": "Ordina per {0}",
   "profile.found": "Profilo ritrovato",
   "profile.first": "Personale",
   "profile.button": "Profilo: {0}",

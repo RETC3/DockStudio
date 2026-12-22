@@ -14,6 +14,32 @@
 
 export const articoli = [
   {
+    slug: 'dockpassword-0-2-1-ordina-le-colonne',
+    data: '2026-12-22',
+    app: 'dockpassword',
+    versione: '0.2.1',
+    tipo: 'uscita',
+    titolo: 'DockPassword 0.2.1: la tabella in ordine con un clic',
+    sommario: "Clicca su Titolo, Utente o Note e le password si mettono in ordine alfabetico. Un secondo clic le ordina al contrario.",
+    fatto: [
+      "Le intestazioni **Titolo**, **Utente** e **Note** ordinano la tabella in ordine alfabetico.",
+      'Un secondo clic ordina **al contrario**; una freccia accanto all\'intestazione indica colonna e verso.',
+    ],
+    meglio: [
+      'Le celle vuote restano in fondo, in tutti e due i versi.',
+      "L'ordine scelto resta anche se chiudi e riapri la tabella.",
+    ],
+    peggio: [
+      "La colonna Password non si ordina: le password sono nascoste, e ordinarle non aiuta a trovarle.",
+      "Quando riavvii DockPassword si torna all'ordine per titolo.",
+    ],
+    testo: `Con tante password, a volte serve trovarle per utente, per esempio tutte quelle con la stessa email. Ora basta un clic sull'intestazione della colonna.
+
+## Come aggiornare
+
+Premi **Aggiorna** nella tabella quando compare, oppure aggiorna da DockStudio.`,
+  },
+  {
     slug: 'dockpassword-0-2-0-profili',
     data: '2026-12-22',
     app: 'dockpassword',

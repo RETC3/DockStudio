@@ -8,6 +8,15 @@
 
 export const versioni = [
   {
+    versione: '0.2.1',
+    data: '2026-12-22',
+    titolo: 'Ordina le colonne',
+    voci: [
+      ['nuovo', "**Ordina con un clic**: clicca su Titolo, Utente o Note e la tabella si mette in ordine alfabetico. Un secondo clic la ordina al contrario; la freccia ti dice come."],
+      ['migliorato', "Le celle vuote restano in fondo, così le voci con le note le trovi subito."],
+    ],
+  },
+  {
     versione: '0.2.0',
     data: '2026-12-22',
     titolo: 'Profili',

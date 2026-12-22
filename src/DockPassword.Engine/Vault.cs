@@ -19,6 +19,14 @@ namespace DockPassword.Engine
         public bool IsEmpty => Title.Length + User.Length + Password.Length + Notes.Length == 0;
     }
 
+    /// <summary>La colonna con cui si ordina la tabella. La password no: è nascosta.</summary>
+    public enum SortBy
+    {
+        Title,
+        User,
+        Notes,
+    }
+
     public enum VaultState
     {
         /// <summary>Letto, oppure nuovo e vuoto.</summary>
@@ -152,14 +160,21 @@ namespace DockPassword.Engine
         /// Voci che contengono tutte le parole cercate in titolo, utente o note, senza badare a maiuscole e
         /// accenti, in ordine di titolo. La password non si cerca.
         /// </summary>
-        public List<VaultEntry> Search(string? query)
+        public List<VaultEntry> Search(string? query, SortBy by = SortBy.Title, bool descending = false)
         {
             var words = (query ?? "").Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
-            return _entries
-                .Where(e => words.All(w => Has(e.Title, w) || Has(e.User, w) || Has(e.Notes, w)))
-                .OrderBy(e => e.Title, StringComparer.CurrentCultureIgnoreCase)
-                .ThenBy(e => e.User, StringComparer.CurrentCultureIgnoreCase)
-                .ToList();
+            Func<VaultEntry, string> key = by switch
+            {
+                SortBy.User => e => e.User,
+                SortBy.Notes => e => e.Notes,
+                _ => e => e.Title,
+            };
+            var text = StringComparer.CurrentCultureIgnoreCase;
+            var found = _entries.Where(e => words.All(w => Has(e.Title, w) || Has(e.User, w) || Has(e.Notes, w)));
+            // Le celle vuote restano in fondo in tutti e due i versi; a parità si va per titolo e utente.
+            var sorted = found.OrderBy(e => key(e).Length == 0);
+            sorted = descending ? sorted.ThenByDescending(key, text) : sorted.ThenBy(key, text);
+            return sorted.ThenBy(e => e.Title, text).ThenBy(e => e.User, text).ToList();
         }
 
         private static bool Has(string text, string word) => CultureInfo.CurrentCulture.CompareInfo

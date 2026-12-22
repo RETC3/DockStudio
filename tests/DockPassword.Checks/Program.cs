@@ -235,6 +235,10 @@ namespace DockPassword.Checks
             Check(v.Search("piano  uff").Single().Title == "Wi-Fi ufficio", "più parole, in campi diversi");
             Check(v.Search("ESEMPIO").Count == 1, "per utente");
             Check(v.Search("segretissima").Count == 0, "la password non si cerca");
+            string Order(SortBy by, bool down = false) => string.Join(",", v.Search("", by, down).Select(e => e.Title));
+            Check(Order(SortBy.User) == "banca,Posta,Wi-Fi ufficio" && Order(SortBy.User, true) == "Wi-Fi ufficio,Posta,banca", "ordine per utente, anche al contrario");
+            Check(Order(SortBy.Notes) == "banca,Wi-Fi ufficio,Posta" && Order(SortBy.Notes, true) == "Wi-Fi ufficio,banca,Posta", "per note: le celle vuote restano in fondo");
+            Check(Order(SortBy.Title, true) == "Wi-Fi ufficio,Posta,banca", "titolo al contrario");
         }
 
         private static void CheckGenerator()
@@ -324,6 +328,19 @@ namespace DockPassword.Checks
             Check(copied == "Mela-42-prova" && secret, "clic sulla password: copiata come segreto");
             Click(Buttons(w).First(b => b.Content is TextBlock { Text: "anna@esempio.it" }));
             Check(copied == "anna@esempio.it" && !secret, "clic sull'utente: copiato");
+
+            w.Search.Text = "";
+            Pump();
+            Click(Buttons(w).First(x => Avalonia.Automation.AutomationProperties.GetName(x) == "Ordina per Utente"));
+            Check(string.Join(",", w.Shown.Select(e => e.User)) == string.Join(",", w.Shown.Select(e => e.User).OrderBy(u => u, StringComparer.CurrentCultureIgnoreCase)),
+                "clic su Utente: in ordine alfabetico di utente");
+            Check(Buttons(w).Any(x => x.Content is TextBlock { Text: "Utente ▲" }), "la freccia indica la colonna ordinata");
+            Click(Buttons(w).First(x => Avalonia.Automation.AutomationProperties.GetName(x) == "Ordina per Utente"));
+            Check(w.Shown.First().User == w.Shown.Select(e => e.User).Max(StringComparer.CurrentCultureIgnoreCase) && Buttons(w).Any(x => x.Content is TextBlock { Text: "Utente ▼" }),
+                "secondo clic: al contrario");
+            Check(!Buttons(w).Any(x => Avalonia.Automation.AutomationProperties.GetName(x) == "Ordina per Password"), "le password nascoste non si ordinano");
+            Save(w, "ordine");
+            Click(Buttons(w).First(x => Avalonia.Automation.AutomationProperties.GetName(x) == "Ordina per Titolo"));
 
             w.AddEntry();
             Pump();

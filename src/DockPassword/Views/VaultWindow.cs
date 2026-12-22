@@ -54,6 +54,10 @@ namespace DockPassword.Views
         private bool _saveFailed;
         private Action? _undoAction;
         private string _query = "";
+        // L'ordine scelto resta finché DockPassword è aperta, anche chiudendo e riaprendo la tabella.
+        private static SortBy _sortBy = SortBy.Title;
+        private static bool _sortDown;
+        private readonly Dictionary<SortBy, Button> _sortButtons = new();
 
         public TextBox Search { get; }
 
@@ -122,7 +126,8 @@ namespace DockPassword.Views
             top.PointerPressed += (_, e) => { if (e.GetCurrentPoint(this).Properties.IsLeftButtonPressed) BeginMoveDrag(e); };
 
             _header = new Grid { ColumnDefinitions = new ColumnDefinitions(Columns), ColumnSpacing = 8, Margin = new Thickness(10, 12, 10, 6) };
-            Place(_header, Label("col.title"), Label("col.user"), Label("col.password"), Label("col.notes"));
+            Place(_header, SortButton(SortBy.Title, "col.title"), SortButton(SortBy.User, "col.user"), Label("col.password"), SortButton(SortBy.Notes, "col.notes"));
+            ShowSort();
 
             _rows = new ItemsControl
             {
@@ -369,7 +374,7 @@ namespace DockPassword.Views
         private void Refresh()
         {
             _query = Search.Text ?? "";
-            var found = _vault.Search(_query);
+            var found = _vault.Search(_query, _sortBy, _sortDown);
             // La riga nuova sta in cima finché non è finita, così si vede subito.
             if (_editing is { IsEmpty: true })
             {
@@ -759,6 +764,43 @@ namespace DockPassword.Views
 
         private static string SafeFileName(string name) =>
             string.Concat(name.Select(c => Path.GetInvalidFileNameChars().Contains(c) ? '-' : c));
+
+        /// <summary>Intestazione cliccabile: ordina per quella colonna; un secondo clic inverte il verso.</summary>
+        private Button SortButton(SortBy by, string key)
+        {
+            var button = new Button
+            {
+                Background = Brushes.Transparent,
+                Padding = new Thickness(0),
+                MinHeight = 0,
+                HorizontalAlignment = HorizontalAlignment.Left,
+                Cursor = new Cursor(StandardCursorType.Hand),
+            };
+            button.Click += (_, _) =>
+            {
+                _sortDown = _sortBy == by && !_sortDown;
+                _sortBy = by;
+                ShowSort();
+                Refresh();
+            };
+            AutomationProperties.SetName(button, F("sort", T(key)));
+            ToolTip.SetTip(button, F("sort", T(key)));
+            button.Tag = key;
+            _sortButtons[by] = button;
+            return button;
+        }
+
+        private void ShowSort()
+        {
+            // Grigie come l'intestazione Password; quella con cui si ordina resta scura, con la freccia del verso.
+            foreach (var (by, button) in _sortButtons)
+            {
+                var label = new TextBlock { Text = T((string)button.Tag!), FontSize = 13 };
+                if (by == _sortBy) label.Text += _sortDown ? " ▼" : " ▲";
+                else label.Classes.Add("muted");
+                button.Content = label;
+            }
+        }
 
         private static TextBlock Label(string key) => new() { Text = T(key), FontSize = 13, Classes = { "muted" } };
 
