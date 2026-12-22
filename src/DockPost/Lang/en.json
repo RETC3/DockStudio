@@ -755,5 +755,7 @@
   "options.instant": "Get new mail as soon as it arrives",
   "options.instantDetail": "The Inbox stays connected to the server, which tells DockPost as soon as a message arrives, like Outlook with Exchange. If the server can't, DockPost checks every 30 seconds.",
   "options.checkEveryDetail": "Full Send/Receive: Outbox and all the other folders.",
-  "reading.previousMessage": "Previous message"
+  "reading.previousMessage": "Previous message",
+  "list.draftTag": "[Draft]",
+  "list.noRecipients": "(no recipients)"
 }

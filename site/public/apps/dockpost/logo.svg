@@ -1,8 +1,13 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" role="img" aria-label="DockPost">
-  <!-- Una busta bianca su fondo turchese, con il punto giallo della posta nuova.
-       Stesso disegno di scripts/make-dockpost-icon.ps1 e di Views/LogoMark.cs. -->
-  <rect x="1" y="1" width="30" height="30" rx="7" fill="#0897A8"/>
-  <rect x="5" y="10" width="20" height="14" rx="2" fill="#fff"/>
-  <path d="M6.5 11.5 L15 18 L23.5 11.5" fill="none" stroke="#0897A8" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
-  <circle cx="24.5" cy="9.5" r="4.3" fill="#FFC94D" stroke="#0897A8" stroke-width="1.6"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-label="DockPost">
+  <!-- Quadrato turchese con una busta aperta da cui spunta la mascotte di DockStudio, e il punto giallo della posta nuova.
+       Stesso disegno di src/DockPost/Views/LogoMark.cs (l'icona dell'exe si genera da lì con i controlli, LogoChecks). -->
+  <rect x="4" y="4" width="120" height="120" rx="28" fill="#0897A8"/>
+  <rect x="18" y="50" width="92" height="60" rx="7" fill="#CDEFF3"/>
+  <g transform="translate(30 20) scale(0.55)">
+    <path d="M26 18h8a4 4 0 0 1 4 4v58a4 4 0 0 1-4 4h-8a4 4 0 0 1-4-4v-58a4 4 0 0 1 4-4zM43 18h17a30 30 0 0 1 29 23h-46zM46 46h42a3 3 0 0 1 3 3v5a3 3 0 0 1-3 3h-42a3 3 0 0 1-3-3v-5a3 3 0 0 1 3-3zM43 62h46a30 30 0 0 1-29 22h-17z" fill="#2447F5"/>
+    <g fill="#fff"><circle cx="54" cy="31" r="6.5"/><circle cx="71" cy="31" r="6.5"/></g>
+    <g fill="#111216"><circle cx="56" cy="32" r="3.2"/><circle cx="73" cy="32" r="3.2"/></g>
+  </g>
+  <path d="M18 62 L64 82 L110 62 V103 A7 7 0 0 1 103 110 H25 A7 7 0 0 1 18 103 Z" fill="#fff"/>
+  <circle cx="104" cy="30" r="9" fill="#FFC94D"/>
 </svg>

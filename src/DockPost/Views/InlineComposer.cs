@@ -66,10 +66,25 @@ namespace DockPost.Views
             _draft = draft;
             this.Bind(BackgroundProperty, this.GetResourceObservable("DockSurface"));
 
-            var document = RichDocument.FromPlainText(draft.Body);
-            var signature = mail.Signatures.For(mail.Accounts.Find(draft.AccountId), draft.IsResponse);
-            document.SetSignature(signature?.ToDocument());
-            SignatureApplied(signature, document);
+            RichDocument document;
+            if (draft.Reopened)
+            {
+                // bozza riaperta dalle Bozze: il testo com'era, con la firma già dentro e le sue immagini
+                document = draft.HtmlBody != null
+                    ? HtmlPaste.ToDocument(draft.HtmlBody, draft.InlineImages.ToDictionary(i => "cid:" + i.ContentId, i => (i.Data, i.ContentType, i.Name), StringComparer.OrdinalIgnoreCase))
+                    : RichDocument.FromPlainText(draft.Body);
+                // la conversione HTML nasce per le firme e segna tutto come firma: qui è il testo del messaggio,
+                // che il menu Firma non deve sostituire
+                foreach (var p in document.Paras) p.Signature = false;
+                _signatureAsInserted = "\0riaperta"; // cambiando account la firma non si aggiunge
+            }
+            else
+            {
+                document = RichDocument.FromPlainText(draft.Body);
+                var signature = mail.Signatures.For(mail.Accounts.Find(draft.AccountId), draft.IsResponse);
+                document.SetSignature(signature?.ToDocument());
+                SignatureApplied(signature, document);
+            }
             _editor.Document = document;
             _editor.SetCaret(new Pos(0, 0));
             _editor.TextChanged += () => { _dirty = true; _words.Text = F("compose.words", _editor.Document.WordCount); };
@@ -194,6 +209,8 @@ namespace DockPost.Views
         public event Action? PopOut;
 
         public Draft Draft => _draft;
+
+        internal RichDocument DocumentForChecks => _editor.Document;
 
         public bool HasWork => _dirty && !_sent;
 
@@ -492,6 +509,12 @@ namespace DockPost.Views
             _draft.InlineImages.Clear();
             _draft.InlineImages.AddRange(quotedImages);
             _draft.InlineImages.AddRange(images);
+        }
+
+        /// <summary>Salva la bozza se c'è qualcosa di nuovo (lasciando una bozza riaperta, come Outlook).</summary>
+        public async Task SaveIfChanged()
+        {
+            if (HasWork) await SaveDraft();
         }
 
         private async Task SaveDraft()

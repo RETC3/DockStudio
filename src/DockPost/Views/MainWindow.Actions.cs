@@ -192,17 +192,43 @@ namespace DockPost.Views
         private void RemoveComposer()
         {
             if (_composer == null) return;
+            bool reopened = _composer.Draft.Reopened;
             _readingHost.Children.Remove(_composer);
             _composer = null;
             _reading.IsVisible = true;
+            // la bozza riaperta occupava il posto del messaggio: il riquadro non mostra niente di vecchio
+            if (reopened) _shownId = null;
             if (_shownId == null) _reading.ShowEmpty();
         }
+
+        /// <summary>
+        /// Bozza della cartella Bozze scelta nell'elenco: si apre subito da modificare nel riquadro di lettura,
+        /// come in Outlook. Lasciandola (altro messaggio) si salva da sola.
+        /// </summary>
+        private async Task<bool> OpenSavedDraft(MessageRow row, MessageContent content)
+        {
+            if (_mail.AccountOfFolder(row.FolderId) is not { } account) return false;
+            var draft = Composer.FromSaved(content.Message, account, row.Uid);
+            var composer = new InlineComposer(_mail, draft);
+            ShowComposer(composer);
+            _shownId = row.Id;
+            return true;
+        }
+
+        /// <summary>La bozza aperta nel riquadro è questa riga dell'elenco (anche dopo un salvataggio, che cambia l'UID).</summary>
+        private bool ComposerShows(MessageRow row) =>
+            _composer is { Draft.Reopened: true } c && (row.Id == _shownId || (c.Draft.MessageId != null && row.MessageId == c.Draft.MessageId));
 
         /// <summary>Chiude la scrittura aperta nel riquadro, chiedendo prima se c'è qualcosa di scritto.</summary>
         private async Task<bool> CloseComposer()
         {
             if (_composer == null) return true;
-            if (_composer.HasWork)
+            if (_composer.Draft.Reopened)
+            {
+                // una bozza riaperta si salva da sola, senza domande
+                await _composer.SaveIfChanged();
+            }
+            else if (_composer.HasWork)
             {
                 var confirm = new ConfirmWindow(T("compose.discardTitle"), T("compose.discardBody"), T("compose.discard"));
                 if (!await confirm.ShowDialog<bool>(this)) return false;

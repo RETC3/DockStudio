@@ -772,6 +772,7 @@ namespace DockPost.Checks
                 .UseSkia()
                 .UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false })
                 .SetupWithoutStarting();
+            LogoChecks.Run(Check, _images);
 
             foreach (var language in new[] { "it", "en" })
                 foreach (var dark in new[] { false, true })
@@ -954,7 +955,7 @@ namespace DockPost.Checks
                     growing.Close();
                     Pump();
 
-                    SyncStatusChecks.Windows(Check, () => Pump(), Save, suffix, TempFolder); MessageWindowChecks.Windows(Check, () => Pump(), Save, suffix); ThreadChecks.Windows(Check, () => Pump(), Save, suffix);
+                    SyncStatusChecks.Windows(Check, () => Pump(), Save, suffix, TempFolder); MessageWindowChecks.Windows(Check, () => Pump(), Save, suffix); ThreadChecks.Windows(Check, () => Pump(), Save, suffix); DraftChecks.Windows(Check, () => Pump(), Save, suffix);
 
                     // organizzare la posta: categorie, regola, azioni rapide, mittenti bloccati
                     var categories = MainWindow.DefaultCategories();

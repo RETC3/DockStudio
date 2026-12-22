@@ -92,6 +92,23 @@ namespace DockStudio.UI
             InvalidateVisual();
         }
 
+        /// <summary>
+        /// La mascotte ferma, senza chiave né contorno, dentro <paramref name="area"/> (riquadro 120 × 120):
+        /// per i loghi delle app (per esempio quello di DockPost, che la mette nella busta).
+        /// </summary>
+        public static void DrawStill(DrawingContext context, Rect area, bool feet = true)
+        {
+            double s = Math.Min(area.Width, area.Height) / 120;
+            using var place = context.PushTransform(Matrix.CreateScale(s, s) * Matrix.CreateTranslation(area.X, area.Y));
+            context.DrawGeometry(Body, null, Modules);
+            if (feet) context.DrawGeometry(null, FeetPen, Feet);
+            foreach (var x in new[] { 54.0, 71.0 })
+            {
+                context.DrawEllipse(Brushes.White, null, new Point(x, 31), 6.5, 6.5);
+                context.DrawEllipse(Ink, null, new Point(x + 2, 32), 3.2, 3.2);
+            }
+        }
+
         public override void Render(DrawingContext context)
         {
             double s = Math.Min(Bounds.Width, Bounds.Height) / 120;

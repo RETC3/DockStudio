@@ -180,7 +180,9 @@ namespace DockPost.Views
             if (to.Length > 0) info.Children.Add(Small(T("message.to") + " " + to));
             var cc = Composer.ToText(m.Cc);
             if (cc.Length > 0) info.Children.Add(Small(T("message.cc") + " " + cc));
-            info.Children.Add(Small(m.Date.ToLocalTime().ToString("f", DockStudio.Core.Localization.Languages.Culture)));
+            // senza intestazione Date (bozze di Outlook) MimeKit dà l'anno 1: si usa la data dell'elenco
+            var when = m.Date.Year > 1970 ? m.Date : row.Date;
+            info.Children.Add(Small(when.ToLocalTime().ToString("f", DockStudio.Core.Localization.Languages.Culture)));
             if (Respond != null)
             {
                 var row2 = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto") };

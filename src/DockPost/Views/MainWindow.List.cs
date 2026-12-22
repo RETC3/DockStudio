@@ -455,7 +455,10 @@ namespace DockPost.Views
             Grid.SetRowSpan(bar, 3);
             grid.Children.Add(bar);
             double size = child ? 24 : tight ? 28 : 34;
-            var avatar = Avatar(row.FromName, row.FromAddress, size);
+            // bozza: come Outlook, «[Bozza]» in rosso e i destinatari al posto del mittente
+            bool draft = !thread && IsDraftRow(row);
+            var (toName, toAddress, recipients) = draft ? DraftRecipients(row.To) : ("", "", "");
+            var avatar = draft ? Avatar(toName, toAddress, size) : Avatar(row.FromName, row.FromAddress, size);
             avatar.Margin = new Thickness(thread ? 0 : 8, 2, 10, 0);
             Control left = avatar;
             if (thread)
@@ -466,10 +469,15 @@ namespace DockPost.Views
 
             // mittente e, se c'è un nome, il dominio dell'indirizzo (conversazione: chi ha scritto)
             var sender = new UiTextBlock { TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(0, 0, 8, 0) };
-            sender.Inlines!.Add(new Avalonia.Controls.Documents.Run(thread ? ThreadSenders(entry) : row.Sender) { FontWeight = weight });
+            if (draft)
+            {
+                sender.Inlines!.Add(new Avalonia.Controls.Documents.Run(T("list.draftTag") + " ") { Foreground = new SolidColorBrush(Color.Parse("#D13438")) });
+                sender.Inlines.Add(new Avalonia.Controls.Documents.Run(recipients.Length > 0 ? recipients : T("list.noRecipients")) { FontWeight = weight });
+            }
+            else sender.Inlines!.Add(new Avalonia.Controls.Documents.Run(thread ? ThreadSenders(entry) : row.Sender) { FontWeight = weight });
             if (thread)
                 sender.Inlines.Add(new Avalonia.Controls.Documents.Run("  (" + entry.Count.ToString(Languages.Culture) + ")") { FontSize = 11, Foreground = (IBrush?)this.FindResource(ActualThemeVariant, "DockMuted") });
-            else if (!string.IsNullOrWhiteSpace(row.FromName) && row.FromAddress.Contains('@'))
+            else if (!draft && !string.IsNullOrWhiteSpace(row.FromName) && row.FromAddress.Contains('@'))
                 sender.Inlines.Add(new Avalonia.Controls.Documents.Run("  <…@" + row.FromAddress[(row.FromAddress.IndexOf('@') + 1)..] + ">") { FontSize = 11, Foreground = (IBrush?)this.FindResource(ActualThemeVariant, "DockMuted") });
             Grid.SetColumn(sender, 2);
             grid.Children.Add(sender);
@@ -843,11 +851,25 @@ namespace DockPost.Views
 
         // ---- Lettura --------------------------------------------------------------------------------------
 
+        /// <summary>Destinatari di una bozza per l'elenco: il primo (per l'avatar) e i nomi separati da «; ».</summary>
+        internal static (string Name, string Address, string Text) DraftRecipients(string to)
+        {
+            if (string.IsNullOrWhiteSpace(to) || !MimeKit.InternetAddressList.TryParse(to, out var list)) return ("", "", (to ?? "").Trim());
+            var boxes = list.Mailboxes.ToList();
+            if (boxes.Count == 0) return ("", "", to.Trim());
+            var names = boxes.Select(b => string.IsNullOrWhiteSpace(b.Name) ? b.Address : b.Name).Distinct(StringComparer.CurrentCultureIgnoreCase);
+            return (boxes[0].Name ?? "", boxes[0].Address, string.Join("; ", names));
+        }
+
+        /// <summary>Messaggio della cartella Bozze di un account.</summary>
+        private bool IsDraftRow(MessageRow row) => _mail.Store.FolderById(row.FolderId)?.Kind == FolderKind.Drafts;
+
         private async void OpenSelected()
         {
             var row = (_messages.SelectedItem as MessageEntry)?.Row;
-            if (row != null && row.Id == _shownId)
+            if (row != null && (row.Id == _shownId || ComposerShows(row)))
             {
+                if (_composer != null) _shownId = row.Id;
                 _selected = row;
                 UpdateButtons();
                 return;
@@ -865,6 +887,7 @@ namespace DockPost.Views
                 var content = await _mail.OpenAsync(row, cancel);
                 if (cancel.IsCancellationRequested) return;
                 if (content == null) { _reading.ShowPlaceholder(_mail.WorkOffline ? T("reading.offline") : T("reading.unavailable")); return; }
+                if (IsDraftRow(row) && App.Settings.ReadingPane != "Off" && await OpenSavedDraft(row, content)) return;
                 _reading.Show(row, content, App.Settings.TrustedImageSenders.Contains(row.FromAddress.ToLowerInvariant()));
                 _shownId = row.Id;
                 if (!row.Seen)

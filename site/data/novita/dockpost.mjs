@@ -8,6 +8,17 @@
 
 export const versioni = [
   {
+    versione: '1.8.1',
+    data: '2026-12-22',
+    titolo: 'Le bozze si modificano come in Outlook, e un logo nuovo',
+    voci: [
+      ['nuovo', "**Bozze da modificare subito**: scegliendo una bozza nella cartella Bozze si apre nel riquadro di lettura pronta da continuare, con il testo, le immagini, gli allegati e i destinatari com'erano. Passando a un altro messaggio la bozza si salva da sola."],
+      ['migliorato', "Nell'elenco le bozze mostrano **[Bozza]** in rosso e i destinatari al posto del mittente."],
+      ['migliorato', "**Logo nuovo**: la mascotte di DockStudio spunta dalla busta di DockPost."],
+      ['corretto', "Le bozze salvate da Outlook mostravano la data «lunedì 1 gennaio 0001»."],
+    ],
+  },
+  {
     versione: '1.8.0',
     data: '2026-12-22',
     titolo: 'La posta arriva appena arriva, e i thread si leggono',

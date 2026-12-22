@@ -53,6 +53,15 @@ namespace DockPost.Engine
 
         /// <summary>Messaggio a cui si risponde (per segnarlo come risposto dopo l'invio): cartella e UID.</summary>
         public (long Folder, uint Uid)? Answers { get; set; }
+
+        /// <summary>
+        /// Bozza già salvata e riaperta dalla cartella Bozze: il testo (con la firma) è già in <see cref="HtmlBody"/>,
+        /// l'editor lo carica così com'è e non aggiunge di nuovo la firma.
+        /// </summary>
+        public bool Reopened { get; set; }
+
+        /// <summary>Message-ID della bozza: resta lo stesso a ogni salvataggio, così l'elenco la ritrova.</summary>
+        public string? MessageId { get; set; }
     }
 
     /// <summary>Parole dell'intestazione dell'originale citato, nella lingua dell'interfaccia.</summary>
@@ -71,6 +80,56 @@ namespace DockPost.Engine
     /// <summary>Crea risposte e inoltri e trasforma una bozza in un messaggio MIME pronto da inviare.</summary>
     public static class Composer
     {
+        /// <summary>
+        /// Una bozza salvata (cartella Bozze) → bozza da continuare: destinatari, oggetto, testo HTML con le sue
+        /// immagini, allegati e risposta a cui appartiene. <paramref name="uid"/> è la copia sul server, che il
+        /// salvataggio successivo sostituisce e l'invio toglie.
+        /// </summary>
+        public static Draft FromSaved(MimeMessage message, Account account, uint? uid)
+        {
+            var draft = new Draft
+            {
+                AccountId = account.Id,
+                To = ToText(message.To), Cc = ToText(message.Cc), Bcc = ToText(message.Bcc),
+                Subject = message.Subject ?? "",
+                Body = message.TextBody ?? "",
+                Importance = message.Importance,
+                RequestReadReceipt = message.Headers.Contains(HeaderId.DispositionNotificationTo),
+                DraftUid = uid,
+                MessageId = string.IsNullOrWhiteSpace(message.MessageId) ? null : message.MessageId,
+                InReplyTo = message.InReplyTo,
+                IsResponse = message.InReplyTo != null,
+                Reopened = true,
+            };
+            draft.References.AddRange(message.References);
+            var html = message.HtmlBody;
+            if (html != null)
+            {
+                // solo il contenuto del body: l'editor non vuole <html>/<head>
+                var start = System.Text.RegularExpressions.Regex.Match(html, @"<body[^>]*>", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+                var end = html.LastIndexOf("</body>", StringComparison.OrdinalIgnoreCase);
+                draft.HtmlBody = start.Success ? html[(start.Index + start.Length)..(end > start.Index ? end : html.Length)] : html;
+            }
+            foreach (var part in message.BodyParts.OfType<MimePart>())
+            {
+                if (part.Content == null || part is TextPart { IsAttachment: false }) continue;
+                using var data = new MemoryStream();
+                part.Content.DecodeTo(data);
+                var name = part.FileName ?? part.ContentId ?? "allegato";
+                var type = part.ContentType.MimeType;
+                bool inline = part.ContentId != null && html != null && html.Contains("cid:" + part.ContentId, StringComparison.OrdinalIgnoreCase);
+                if (inline) draft.InlineImages.Add((part.ContentId!, name, data.ToArray(), type));
+                else draft.CarriedAttachments.Add((name, data.ToArray(), type));
+            }
+            foreach (var rfc in message.BodyParts.OfType<MessagePart>())
+            {
+                using var data = new MemoryStream();
+                rfc.Message?.WriteTo(data);
+                draft.CarriedAttachments.Add(((rfc.Message?.Subject is { Length: > 0 } s ? s : "messaggio") + ".eml", data.ToArray(), "message/rfc822"));
+            }
+            return draft;
+        }
+
         /// <summary>"a@b.it, Anna <anna@c.it>; d@e.it" → indirizzi; lancia <see cref="AddressException"/> se uno non va.</summary>
         public static List<MailboxAddress> ParseAddresses(string text)
         {
@@ -232,7 +291,7 @@ namespace DockPost.Engine
             message.Bcc.AddRange(Addresses(draft.Bcc, forDraft));
             message.Subject = draft.Subject ?? "";
             message.Date = now ?? DateTimeOffset.Now;
-            message.MessageId = MimeKit.Utils.MimeUtils.GenerateMessageId(Providers.DomainOf(account.Email) ?? "dockpost.local");
+            message.MessageId = draft.MessageId ??= MimeKit.Utils.MimeUtils.GenerateMessageId(Providers.DomainOf(account.Email) ?? "dockpost.local");
             if (draft.InReplyTo != null) message.InReplyTo = draft.InReplyTo;
             foreach (var r in draft.References) message.References.Add(r);
             message.Headers.Add("User-Agent", "DockPost");
