@@ -30,6 +30,8 @@
   "folder.archive": "Archive",
   "folder.junk": "Junk",
   "folder.trash": "Trash",
+  "folder.expand": "Show subfolders",
+  "folder.collapse": "Hide subfolders",
   "folder.loading": "Loading folders…",
 
   "list.results": "{0} results",

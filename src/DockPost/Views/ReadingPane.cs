@@ -53,6 +53,11 @@ namespace DockPost.Views
             _scope.Child = surface;
             Child = _scope;
             SizeChanged += (_, _) => FitRespond();
+            // i colori del messaggio dipendono dal tema: cambiandolo si ridisegna
+            _scope.ActualThemeVariantChanged += (_, _) =>
+            {
+                if (_content != null) BuildBody(_content.Blocks, _loadImages, _imageCancel?.Token ?? CancellationToken.None);
+            };
             ShowEmpty();
         }
 
@@ -286,9 +291,22 @@ namespace DockPost.Views
 
         // ---- Testo ----------------------------------------------------------------------------------------
 
+        private bool _loadImages;
+
         private void BuildBody(IReadOnlyList<Block> blocks, bool loadImages, CancellationToken cancel)
         {
+            _loadImages = loadImages;
             _body.Children.Clear();
+            bool dark = _scope.ActualThemeVariant == Avalonia.Styling.ThemeVariant.Dark;
+            Fill(_body, blocks, new Look(dark, MailColors.Page(dark), true), loadImages, cancel);
+        }
+
+        /// <summary>Dove si disegna un blocco: tema, colore dello sfondo sotto e se è il messaggio o l'interno di una cella.</summary>
+        internal readonly record struct Look(bool Dark, Color Back, bool Top, bool NoWrap = false);
+
+        /// <summary>Disegna i blocchi di un messaggio dentro <paramref name="target"/> (anche le celle delle tabelle).</summary>
+        internal static void Fill(Panel target, IReadOnlyList<Block> blocks, Look look, bool loadImages, CancellationToken cancel)
+        {
             var list = blocks.Take(5000).ToList();
             for (int index = 0; index < list.Count; index++)
             {
@@ -297,7 +315,8 @@ namespace DockPost.Views
                 Control? control = block switch
                 {
                     Paragraph { Style: BlockStyle.ReplyHeader } => ReplyHeader(list, ref index),
-                    Paragraph p => BuildParagraph(p),
+                    Paragraph p => BuildParagraph(p, look),
+                    TableBlock t => BuildTable(t, look, loadImages, cancel),
                     // la riga che separa i messaggi del thread: più evidente e con più spazio di un <hr> qualsiasi
                     RuleBlock when headerNext => new Border { Height = 1, Background = new SolidColorBrush(AppInfo.Accent, 0.55), Margin = new Thickness(0, 18, 0, 6) },
                     RuleBlock => new Border { Height = 1, Background = Muted, Opacity = 0.4, Margin = new Thickness(0, 4) },
@@ -317,8 +336,28 @@ namespace DockPost.Views
                         Opacity = 0.85,
                     };
                 }
-                _body.Children.Add(control);
+                target.Children.Add(control);
             }
+        }
+
+        private static Control BuildTable(TableBlock table, Look look, bool loadImages, CancellationToken cancel)
+        {
+            var under = table.Background is { } own ? MailColors.Background(own, look.Dark) : look.Back;
+            var cells = new List<Control>(table.Cells.Count);
+            foreach (var cell in table.Cells)
+            {
+                var inner = new Look(look.Dark, cell.Background is { } back ? MailColors.Background(back, look.Dark) : under, false, cell.NoWrap);
+                if (cell.Blocks is [Paragraph { Bullet: null, QuoteLevel: 0, Style: not BlockStyle.ReplyHeader } only])
+                {
+                    cells.Add(BuildParagraph(only, inner));
+                    continue;
+                }
+                var stack = new StackPanel { Spacing = 4 };
+                Fill(stack, cell.Blocks, inner, loadImages, cancel);
+                cells.Add(stack);
+            }
+            var control = new MailTable(table, cells, look.Dark, under);
+            return look.Top ? new TableScroll(control) : control;
         }
 
         /// <summary>
@@ -351,9 +390,16 @@ namespace DockPost.Views
         private static readonly FontFamily Mono = new("Cascadia Mono, Consolas, Menlo, monospace");
 
         /// <summary>Un paragrafo con i suoi stili; i link si aprono con un clic (e mostrano dove portano).</summary>
-        internal static Control BuildParagraph(Paragraph p)
+        internal static Control BuildParagraph(Paragraph p, Look? where = null)
         {
-            var text = new SelectableTextBlock { TextWrapping = TextWrapping.Wrap, LineHeight = double.NaN };
+            var look = where ?? new Look(false, Colors.White, true);
+            var text = new SelectableTextBlock
+            {
+                TextWrapping = look.NoWrap ? TextWrapping.NoWrap : TextWrapping.Wrap, LineHeight = double.NaN,
+                TextAlignment = p.Align switch { BlockAlign.Center => TextAlignment.Center, BlockAlign.Right => TextAlignment.Right, _ => TextAlignment.Left },
+            };
+            // su una cella colorata il colore normale del testo potrebbe non leggersi
+            if (where != null && look.Back != MailColors.Page(look.Dark)) text.Foreground = new SolidColorBrush(MailColors.Readable(look.Back));
             switch (p.Style)
             {
                 case BlockStyle.Heading1: text.FontSize = 22; text.FontWeight = FontWeight.SemiBold; break;
@@ -370,9 +416,19 @@ namespace DockPost.Views
                 if (run.Italic) inline.FontStyle = FontStyle.Italic;
                 if (run.Monospace) inline.FontFamily = Mono;
                 if (run.Underline || run.Link != null) inline.TextDecorations = TextDecorations.Underline;
+                if (run.Size is { } size) inline.FontSize = size;
+                var under = look.Back;
+                if (where != null && run.Background is { } mark && mark != 0xFFFFFF)
+                {
+                    under = MailColors.Background(mark, look.Dark);
+                    inline.Background = new SolidColorBrush(under);
+                    if (run.Color == null) inline.Foreground = new SolidColorBrush(MailColors.Readable(under));
+                }
+                if (where != null && run.Color is { } color) inline.Foreground = new SolidColorBrush(MailColors.Text(color, under));
                 if (run.Link != null)
                 {
-                    inline.Foreground = new SolidColorBrush(AppInfo.Accent);
+                    if (where == null || run.Color == null)
+                        inline.Foreground = new SolidColorBrush(MailColors.Contrast(AppInfo.Accent, under) >= 2 ? AppInfo.Accent : MailColors.Readable(under));
                     links.Add((position, position + run.Text.Length, run.Link));
                 }
                 text.Inlines!.Add(inline);
@@ -417,17 +473,18 @@ namespace DockPost.Views
 
         private static Control? BuildImage(ImageBlock block, bool loadImages, CancellationToken cancel)
         {
-            var image = new Image { Stretch = Stretch.Uniform, StretchDirection = StretchDirection.DownOnly, HorizontalAlignment = HorizontalAlignment.Left };
+            var image = new Image { Stretch = Stretch.Uniform, StretchDirection = StretchDirection.DownOnly,
+                HorizontalAlignment = block.Align switch { BlockAlign.Center => HorizontalAlignment.Center, BlockAlign.Right => HorizontalAlignment.Right, _ => HorizontalAlignment.Left } };
             if (block.Data != null)
             {
                 var bitmap = Decode(block.Data);
                 if (bitmap == null) return null;
                 image.Source = bitmap;
-                image.MaxWidth = bitmap.Size.Width;
+                image.MaxWidth = Math.Min(bitmap.Size.Width, block.Width ?? double.MaxValue);
                 return image;
             }
             if (block.RemoteUrl == null || !loadImages) return null;
-            _ = LoadRemote(image, block.RemoteUrl, cancel);
+            _ = LoadRemote(image, block.RemoteUrl, block.Width, cancel);
             return image;
         }
 
@@ -442,7 +499,7 @@ namespace DockPost.Views
             catch (Exception) { return null; }
         }
 
-        private static async Task LoadRemote(Image image, string url, CancellationToken cancel)
+        private static async Task LoadRemote(Image image, string url, double? width, CancellationToken cancel)
         {
             try
             {
@@ -460,7 +517,7 @@ namespace DockPost.Views
                 var bitmap = Decode(buffer.ToArray());
                 if (bitmap == null || cancel.IsCancellationRequested) return;
                 image.Source = bitmap;
-                image.MaxWidth = bitmap.Size.Width;
+                image.MaxWidth = Math.Min(bitmap.Size.Width, width ?? double.MaxValue);
             }
             catch (Exception) { /* immagine non disponibile: si lascia vuoto */ }
         }

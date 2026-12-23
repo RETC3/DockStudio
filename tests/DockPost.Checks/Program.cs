@@ -25,17 +25,23 @@ namespace DockPost.Checks
         private static int _failures;
         private static string _images = "";
 
+        private static readonly string? Part = Environment.GetEnvironmentVariable("DOCKPOST_CHECKS_PART") is { Length: > 0 } part ? part : null;
+
         private static int Main(string[] args)
         {
             // impostazioni della casella di prova (cartella temporanea): i controlli non toccano quelle vere dell'utente
             App.Start = new StartOptions(true, Automatic: false);
             _images = Path.GetFullPath(args.Length > 0 ? args[0] : Path.Combine(Path.GetTempPath(), "dockpost-checks"));
             Directory.CreateDirectory(_images);
+            // DOCKPOST_CHECKS_PART: una parte sola ("motore" o un giro di finestre, per esempio "it-chiaro"), per lanciarle insieme
+            if (Part is null or "motore")
+            {
             Section("Testi", CheckTexts);
             Section("Riconoscimento del provider", CheckProviders);
             Section("Lettura sicura dell'HTML", CheckHtml);
             Section("Testo semplice", CheckPlainText);
             Section("Thread: messaggi precedenti", () => ThreadChecks.Run(Check));
+            Section("Tabelle e allegati non dichiarati", () => TableChecks.Run(Check));
             Section("Messaggio con allegati", CheckContent);
             Section("Risposte e inoltri", CheckCompose);
             Section("Archivio locale", CheckStore);
@@ -57,7 +63,8 @@ namespace DockPost.Checks
             Section("Invio con Microsoft Graph", CheckGraphSend);
             Section("Aggiornamenti di prova", CheckLocalFeed);
             if (OperatingSystem.IsWindows()) Section("Gestore credenziali di Windows", CheckCredentials);
-            Section("Finestre", CheckWindows);
+            }
+            if (Part != "motore") Section("Finestre", CheckWindows);
             // Copertina del sito (site/public/apps/dockpost/copertina.png): DOCKPOST_COVER=<file png>.
             if (Environment.GetEnvironmentVariable("DOCKPOST_COVER") is { Length: > 0 } cover)
                 Section("Copertina del sito", () => MakeCover(cover));
@@ -772,7 +779,7 @@ namespace DockPost.Checks
                 .UseSkia()
                 .UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false })
                 .SetupWithoutStarting();
-            LogoChecks.Run(Check, _images);
+            if (Part is null or "it-chiaro") LogoChecks.Run(Check, _images);
 
             foreach (var language in new[] { "it", "en" })
                 foreach (var dark in new[] { false, true })
@@ -780,6 +787,7 @@ namespace DockPost.Checks
                     Languages.Set(language);
                     DockTheme.SetAppearance(Application.Current!, dark ? Appearance.Dark : Appearance.Light);
                     var suffix = $"{language}-{(dark ? "scuro" : "chiaro")}";
+                    if (Part != null && Part != suffix) continue;
                     // categorie e azioni rapide iniziali nella lingua di questo giro
                     App.Settings.Categories = null;
                     App.Settings.QuickSteps = null;
@@ -955,7 +963,7 @@ namespace DockPost.Checks
                     growing.Close();
                     Pump();
 
-                    SyncStatusChecks.Windows(Check, () => Pump(), Save, suffix, TempFolder); MessageWindowChecks.Windows(Check, () => Pump(), Save, suffix); ThreadChecks.Windows(Check, () => Pump(), Save, suffix); DraftChecks.Windows(Check, () => Pump(), Save, suffix);
+                    SyncStatusChecks.Windows(Check, () => Pump(), Save, suffix, TempFolder); MessageWindowChecks.Windows(Check, () => Pump(), Save, suffix); ThreadChecks.Windows(Check, () => Pump(), Save, suffix); DraftChecks.Windows(Check, () => Pump(), Save, suffix); FolderTreeChecks.Windows(Check, () => Pump(), Save, suffix); TableChecks.Windows(Check, () => Pump(), Save, suffix);
 
                     // organizzare la posta: categorie, regola, azioni rapide, mittenti bloccati
                     var categories = MainWindow.DefaultCategories();

@@ -30,6 +30,8 @@
   "folder.archive": "Archivio",
   "folder.junk": "Posta indesiderata",
   "folder.trash": "Cestino",
+  "folder.expand": "Mostra le sottocartelle",
+  "folder.collapse": "Nascondi le sottocartelle",
   "folder.loading": "Caricamento delle cartelle…",
 
   "list.results": "{0} risultati",

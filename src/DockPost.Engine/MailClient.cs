@@ -339,6 +339,19 @@ namespace DockPost.Engine
                     var gone = known.Where(u => !present.Contains(u)).ToList();
                     if (gone.Count > 0) Store.RemoveUids(id, gone);
                 }
+
+                // una volta sola per cartella: la graffetta sui messaggi già in archivio (prima della 1.8.4 mancava per gli
+                // allegati non dichiarati)
+                if (!Store.AttachmentsChecked(id))
+                {
+                    foreach (var chunk in Store.UidsWithoutAttachments(id).Select(u => new UniqueId(folder.UidValidity, u)).Chunk(500))
+                    {
+                        cancel.ThrowIfCancellationRequested();
+                        var parts = await folder.FetchAsync(chunk.ToList(), MessageSummaryItems.UniqueId | MessageSummaryItems.BodyStructure, cancel);
+                        Store.SetHasAttachments(id, parts.Where(HasAttachments).Select(p => p.UniqueId.Id));
+                    }
+                    Store.SetAttachmentsChecked(id);
+                }
                 return added;
             }
             finally
@@ -376,13 +389,25 @@ namespace DockPost.Engine
         private static string Addresses(InternetAddressList? list) =>
             list == null ? "" : Composer.ToText(list);
 
+        /// <summary>
+        /// Allegati, anche quelli con un nome ma senza la dichiarazione "allegato" (programmi che mandano report).
+        /// Le immagini nel testo no: hanno un Content-Id.
+        /// </summary>
+        public static bool HasAttachments(IMessageSummary s)
+        {
+            if (s.Attachments?.Any() == true) return true;
+            return s.BodyParts?.Any(p => p is BodyPartMessage
+                || !string.IsNullOrEmpty(p.FileName) && p != s.HtmlBody && p != s.TextBody
+                   && !(p.ContentType.IsMimeType("image", "*") && !string.IsNullOrEmpty(p.ContentId))) == true;
+        }
+
         public static MessageHeader ToHeader(IMessageSummary s)
         {
             var env = s.Envelope;
             var from = env?.From.Mailboxes.FirstOrDefault();
             var flags = s.Flags ?? MessageFlags.None;
             var date = env?.Date ?? s.InternalDate ?? DateTimeOffset.Now;
-            bool attachments = s.Attachments?.Any() == true;
+            bool attachments = HasAttachments(s);
             return new MessageHeader(
                 s.UniqueId.Id,
                 env?.MessageId,

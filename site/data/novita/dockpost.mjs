@@ -8,6 +8,17 @@
 
 export const versioni = [
   {
+    versione: '1.8.4',
+    data: '2026-12-23',
+    titolo: 'Le tabelle si vedono, gli allegati pure, e le cartelle si chiudono',
+    voci: [
+      ['nuovo', "**Tabelle nei messaggi**: report, avvisi e newsletter si vedono con colonne, sfondi, bordi, celle unite, colori e dimensioni del testo. Una tabella più larga del riquadro scorre in orizzontale; con il tema scuro i colori si adattano."],
+      ['nuovo', "**Sottocartelle che si aprono e si chiudono** con una freccetta, o con i tasti freccia destra e sinistra. All'inizio sono chiuse e DockPost ricorda quelle che apri. Una cartella chiusa è in grassetto se dentro c'è posta da leggere."],
+      ['corretto', "**Allegati che non comparivano**: alcuni programmi mandano i file senza dichiararli come allegati. Ora si vedono nel messaggio e con la graffetta nell'elenco, anche nella posta già scaricata."],
+      ['corretto', "Le sottocartelle stanno sempre sotto la loro cartella, e l'elenco delle cartelle resta dov'era quando si aggiorna."],
+    ],
+  },
+  {
     versione: '1.8.3',
     data: '2026-12-22',
     titolo: 'Incolla con la formattazione anche quando scrivi',

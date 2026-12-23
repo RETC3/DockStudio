@@ -521,7 +521,7 @@ namespace DockPost.Editor
         public static RichDocument FromBlocks(IEnumerable<Engine.Block> blocks)
         {
             var doc = new RichDocument { Paras = new List<Para>() };
-            foreach (var b in blocks)
+            foreach (var b in Engine.Blocks.Flatten(blocks))
             {
                 switch (b)
                 {

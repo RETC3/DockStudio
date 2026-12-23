@@ -135,6 +135,8 @@ namespace DockPost
         public bool FavoritesCollapsed { get; set; }
         public bool SearchFoldersCollapsed { get; set; }
         public System.Collections.Generic.List<string> CollapsedAccounts { get; set; } = new();
+        /// <summary>Cartelle con le sottocartelle in vista (account|percorso); le altre sono chiuse.</summary>
+        public System.Collections.Generic.List<string> ExpandedFolders { get; set; } = new();
 
         // ---- Opzioni ----
         /// <summary>Colore principale scelto (#RRGGBB) o null per il turchese di DockPost.</summary>

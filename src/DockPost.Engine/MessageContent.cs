@@ -34,7 +34,7 @@ namespace DockPost.Engine
         /// <summary>Testo semplice (per la ricerca, l'anteprima e le citazioni nelle risposte).</summary>
         public string PlainText { get; }
 
-        public int RemoteImages => Blocks.OfType<ImageBlock>().Count(b => b.RemoteUrl != null);
+        public int RemoteImages => Engine.Blocks.Flatten(Blocks).OfType<ImageBlock>().Count(b => b.RemoteUrl != null);
 
         public static MessageContent Load(string emlPath)
         {
@@ -76,6 +76,15 @@ namespace DockPost.Engine
             var attachments = new List<MimeEntity>();
             foreach (var entity in message.Attachments)
                 attachments.Add(entity);
+            // file con un nome ma senza la dichiarazione "allegato": succede con i programmi che mandano report,
+            // e con le foto di Apple Mail. Sono allegati anche per chi legge
+            foreach (var entity in message.BodyParts)
+            {
+                if (attachments.Contains(entity) || entity is TextPart body && (body.Text == html || body.Text == text)) continue;
+                if (entity is MimePart named && string.IsNullOrEmpty(named.FileName)) continue;
+                if (entity is MimePart { ContentId: { Length: > 0 } id } && usedCids.Contains(id.Trim('<', '>'))) continue;
+                attachments.Add(entity);
+            }
             // immagini dentro il messaggio che il testo non mostra: sono allegati come gli altri
             foreach (var (cid, part) in embedded)
                 if (!usedCids.Contains(cid) && !attachments.Contains(part) && !part.ContentType.IsMimeType("text", "*"))

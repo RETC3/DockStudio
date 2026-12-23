@@ -4,9 +4,12 @@ using System.Linq;
 using Avalonia;
 using Avalonia.VisualTree;
 using Avalonia.Controls;
+using Avalonia.Input;
+using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Avalonia.Media;
 using DockPost.Engine;
+using DockPost.Mail;
 using DockStudio.Core.Localization;
 using static DockPost.Text;
 using UiTextBlock = Avalonia.Controls.TextBlock;
@@ -50,6 +53,18 @@ namespace DockPost.Views
                     OpenSource(source);
             };
 
+            // freccia destra e sinistra: apre e chiude le sottocartelle della cartella scelta
+            _folders.AddHandler(KeyDownEvent, (_, e) =>
+            {
+                if (e.Key is not (Key.Left or Key.Right) || e.KeyModifiers != KeyModifiers.None) return;
+                if (_source?.AccountId is not { } id || _source.Folders is not { Count: 1 } ids) return;
+                var row = FolderTree.Rows(_mail.Store.Folders(id), App.Settings.ExpandedFolders).FirstOrDefault(r => r.Folder.Id == ids.First());
+                if (row is not { HasChildren: true } || row.Expanded == (e.Key == Key.Right)) return;
+                ToggleFolder(row.Folder);
+                (_folders.SelectedItem as ListBoxItem)?.Focus();
+                e.Handled = true;
+            }, RoutingStrategies.Tunnel);
+
             // moduli in basso: per ora solo la posta
             var modules = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(8, 4), Spacing = 4 };
             var mail = new Button { Content = Icons.Glyph(Icons.Mail, 18, new SolidColorBrush(AppInfo.Accent)), Classes = { "flat" }, Padding = new Thickness(12, 6) };
@@ -81,6 +96,25 @@ namespace DockPost.Views
             App.SettingsStore.Save(s);
             RebuildFolders();
         }
+
+        /// <summary>
+        /// Apre o chiude le sottocartelle. Se la cartella che si sta leggendo resta nascosta si passa a quella chiusa,
+        /// come in Outlook.
+        /// </summary>
+        private void ToggleFolder(FolderInfo folder)
+        {
+            var open = App.Settings.ExpandedFolders;
+            var key = FolderTree.Key(folder);
+            bool closing = open.Remove(key);
+            if (!closing) open.Add(key);
+            App.SettingsStore.Save(App.Settings);
+            if (closing && _source is { AccountId: { } id, Folders: { Count: 1 } ids } && id == folder.AccountId
+                && FolderTree.IsInside(_mail.Store.Folders(id), ids.First(), folder.Id))
+                OpenSource(SourceOf(folder));
+            RebuildFolders();
+        }
+
+        private static ListSource SourceOf(FolderInfo f) => new("folder:" + f.Id, FolderTitle(f), new[] { f.Id }, f.AccountId, Kind: f.Kind);
 
         private static string FolderTitle(FolderInfo f) => f.Kind switch
         {
@@ -134,9 +168,26 @@ namespace DockPost.Views
             return new ListBoxItem { Content = row, Tag = new SectionTag(key), Padding = new Thickness(10, bold ? 10 : 8, 10, 4) };
         }
 
-        private static ListBoxItem SourceItem(ListSource source, string glyph, string text, int count, int depth, bool countTotal = false)
+        private static ListBoxItem SourceItem(ListSource source, string glyph, string text, int count, int depth, bool countTotal = false,
+            bool? expanded = null, Action? toggle = null, bool hiddenUnread = false)
         {
             var row = new DockPanel();
+            if (expanded is { } open)
+            {
+                // la freccetta occupa il margine a sinistra: le icone restano allineate
+                var arrow = new Button
+                {
+                    Content = Icons.Glyph(open ? Icons.ChevronDown : Icons.ChevronRight, 9), Classes = { "flat" }, Width = ArrowWidth, Focusable = false,
+                    Padding = new Thickness(0), Margin = new Thickness(0, -6), VerticalAlignment = VerticalAlignment.Stretch,
+                    HorizontalContentAlignment = HorizontalAlignment.Center, VerticalContentAlignment = VerticalAlignment.Center,
+                };
+                var tip = T(open ? "folder.collapse" : "folder.expand");
+                ToolTip.SetTip(arrow, tip);
+                Avalonia.Automation.AutomationProperties.SetName(arrow, tip + ": " + text);
+                arrow.Click += (_, _) => toggle?.Invoke();
+                DockPanel.SetDock(arrow, Dock.Left);
+                row.Children.Add(arrow);
+            }
             if (count > 0)
             {
                 var c = new UiTextBlock
@@ -154,10 +205,12 @@ namespace DockPost.Views
             row.Children.Add(new UiTextBlock
             {
                 Text = text, TextTrimming = TextTrimming.CharacterEllipsis,
-                FontWeight = count > 0 && !countTotal ? FontWeight.SemiBold : FontWeight.Normal,
+                FontWeight = (count > 0 && !countTotal) || hiddenUnread ? FontWeight.SemiBold : FontWeight.Normal,
             });
-            return new ListBoxItem { Content = row, Tag = source, Padding = new Thickness(22 + 14 * depth, 6, 10, 6) };
+            return new ListBoxItem { Content = row, Tag = source, Padding = new Thickness(22 + 14 * depth - (expanded != null ? ArrowWidth : 0), 6, 10, 6) };
         }
+
+        private const double ArrowWidth = 20;
 
         /// <summary>Ricostruisce il riquadro (pochi elementi: righe pronte, senza modello di riga).</summary>
         private void RebuildFolders()
@@ -204,13 +257,15 @@ namespace DockPost.Views
                     items.Add(new ListBoxItem { Content = new UiTextBlock { Text = T("folder.loading"), Classes = { "muted" } }, IsEnabled = false, Padding = new Thickness(36, 4, 10, 4) });
                     continue;
                 }
-                foreach (var f in folders)
+                foreach (var line in FolderTree.Rows(folders, s.ExpandedFolders))
                 {
-                    var src = new ListSource("folder:" + f.Id, FolderTitle(f), new[] { f.Id }, account.Id, Kind: f.Kind);
+                    var f = line.Folder;
+                    var src = SourceOf(f);
                     bool showTotal = f.Kind is FolderKind.Drafts or FolderKind.Outbox;
                     // una Posta in uscita vuota non serve vederla
                     if (f.Kind == FolderKind.Outbox && f.Total == 0) continue;
-                    Add(SourceItem(src, FolderGlyph(f.Kind), FolderTitle(f), showTotal ? f.Total : f.Unread, f.Depth, showTotal));
+                    Add(SourceItem(src, FolderGlyph(f.Kind), FolderTitle(f), showTotal ? f.Total : f.Unread, line.Depth, showTotal,
+                        line.HasChildren ? line.Expanded : null, () => ToggleFolder(f), line.HiddenUnread > 0));
                 }
             }
 
@@ -253,11 +308,20 @@ namespace DockPost.Views
             }
             else _source = (ListSource)selected.Tag!;
 
+            // l'elenco resta dov'era: rifarlo non deve riportare alla cartella scelta
+            var scroll = _folders.Scroll;
+            var offset = scroll?.Offset ?? default;
             _rebuilding = true;
             try
             {
+                _folders.AutoScrollToSelectedItem = scroll == null;
                 _folders.ItemsSource = items;
                 _folders.SelectedItem = selected;
+                if (scroll != null)
+                {
+                    _folders.UpdateLayout();
+                    scroll.Offset = offset;
+                }
             }
             finally { _rebuilding = false; }
         }

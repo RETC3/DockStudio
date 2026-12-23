@@ -176,8 +176,15 @@ namespace DockPost.Views
             {
                 // l'originale, come verrà citato sotto il testo
                 var quoted = new StackPanel { Spacing = 8, Margin = new Thickness(4, 8, 4, 16) };
-                foreach (var block in Blocks.FromHtml(draft.QuotedHtml, cid => draft.InlineImages.FirstOrDefault(i => i.ContentId == cid).Data))
-                    if (block is Engine.Paragraph p) quoted.Children.Add(ReadingPane.BuildParagraph(p));
+                var original = Blocks.FromHtml(draft.QuotedHtml, cid => draft.InlineImages.FirstOrDefault(i => i.ContentId == cid).Data);
+                void Quote()
+                {
+                    bool dark = ActualThemeVariant == Avalonia.Styling.ThemeVariant.Dark;
+                    quoted.Children.Clear();
+                    ReadingPane.Fill(quoted, original, new ReadingPane.Look(dark, MailColors.Page(dark), true), loadImages: false, default);
+                }
+                Quote();
+                ActualThemeVariantChanged += (_, _) => Quote();
                 body.Children.Add(quoted);
             }
 

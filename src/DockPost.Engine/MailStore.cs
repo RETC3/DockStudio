@@ -194,6 +194,8 @@ namespace DockPost.Engine
                 """);
             // 1.4: quando è stato messo il contrassegno (per l'ordine Contrassegno: Data inizio)
             if (!HasColumn(c, "followups", "started")) Exec(c, "ALTER TABLE followups ADD COLUMN started INTEGER;");
+            // 1.8.4: cartelle in cui la graffetta degli allegati è già stata ricontrollata
+            if (!HasColumn(c, "folders", "attachments_checked")) Exec(c, "ALTER TABLE folders ADD COLUMN attachments_checked INTEGER NOT NULL DEFAULT 0;");
         }
 
         private static bool HasColumn(SqliteConnection c, string table, string column)
@@ -399,6 +401,61 @@ namespace DockPost.Engine
                 cmd.Parameters.AddWithValue("$f", folder);
                 cmd.Parameters.AddWithValue("$u", (long)lastUid);
                 cmd.ExecuteNonQuery();
+            }
+        }
+
+        public bool AttachmentsChecked(long folder)
+        {
+            lock (_gate)
+            {
+                using var c = Open();
+                using var cmd = c.CreateCommand();
+                cmd.CommandText = "SELECT attachments_checked FROM folders WHERE id = $f";
+                cmd.Parameters.AddWithValue("$f", folder);
+                return Convert.ToInt64(cmd.ExecuteScalar() ?? 1L) != 0;
+            }
+        }
+
+        public void SetAttachmentsChecked(long folder)
+        {
+            lock (_gate)
+            {
+                using var c = Open();
+                using var cmd = c.CreateCommand();
+                cmd.CommandText = "UPDATE folders SET attachments_checked = 1 WHERE id = $f";
+                cmd.Parameters.AddWithValue("$f", folder);
+                cmd.ExecuteNonQuery();
+            }
+        }
+
+        public IReadOnlyList<uint> UidsWithoutAttachments(long folder)
+        {
+            lock (_gate)
+            {
+                using var c = Open();
+                using var cmd = c.CreateCommand();
+                cmd.CommandText = "SELECT uid FROM messages WHERE folder = $f AND attachments = 0 ORDER BY uid DESC";
+                cmd.Parameters.AddWithValue("$f", folder);
+                using var r = cmd.ExecuteReader();
+                var list = new List<uint>();
+                while (r.Read()) list.Add((uint)r.GetInt64(0));
+                return list;
+            }
+        }
+
+        public void SetHasAttachments(long folder, IEnumerable<uint> uids)
+        {
+            lock (_gate)
+            {
+                using var c = Open();
+                using var tx = c.BeginTransaction();
+                using var cmd = c.CreateCommand();
+                cmd.Transaction = tx;
+                cmd.CommandText = "UPDATE messages SET attachments = 1 WHERE folder = $f AND uid = $u";
+                cmd.Parameters.AddWithValue("$f", folder);
+                var u = cmd.Parameters.Add("$u", SqliteType.Integer);
+                foreach (var uid in uids) { u.Value = (long)uid; cmd.ExecuteNonQuery(); }
+                tx.Commit();
             }
         }
 

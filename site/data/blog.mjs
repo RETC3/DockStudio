@@ -14,6 +14,51 @@
 
 export const articoli = [
   {
+    slug: 'dockpost-1-8-4-tabelle-allegati-cartelle',
+    data: '2026-12-23',
+    app: 'dockpost',
+    versione: '1.8.4',
+    tipo: 'uscita',
+    titolo: 'DockPost 1.8.4: i report si leggono come sono stati scritti',
+    sommario: "Le mail con tabelle e colori si vedono come le ha pensate chi le ha mandate, compaiono gli allegati che prima mancavano e le sottocartelle si aprono e si chiudono.",
+    fatto: [
+      "**Tabelle nei messaggi** con colonne, sfondi, bordi, celle unite, colori e dimensioni del testo.",
+      "**Allegati non dichiarati**: i file mandati da alcuni programmi di report ora compaiono, con la graffetta nell'elenco.",
+      "**Freccetta sulle cartelle** per aprire e chiudere le sottocartelle.",
+    ],
+    meglio: [
+      "Una tabella più larga del riquadro scorre in orizzontale, e il resto del messaggio resta fermo.",
+      "Con il tema scuro gli sfondi chiari si scuriscono e il testo resta leggibile.",
+      "Una cartella chiusa è in grassetto se nelle sottocartelle c'è posta da leggere.",
+      "L'elenco delle cartelle non torna più in cima quando arriva la posta.",
+    ],
+    peggio: [
+      "Non si può selezionare e copiare una tabella intera: per ora si copia il testo di una cella alla volta.",
+      "Il carattere resta quello di DockPost, non quello scelto dal mittente, e le immagini di sfondo non si vedono.",
+      "La prima sincronizzazione dopo l'aggiornamento può durare un po' di più, perché ricontrolla gli allegati della posta già scaricata.",
+      "Abbiamo provato con messaggi costruiti da noi: se una mail non viene come dovrebbe, scrivici.",
+    ],
+    testo: `DockPost legge i messaggi con prudenza: non esegue niente di quello che contengono e non scarica immagini senza chiedere. Fino alla 1.8.3, però, questa prudenza buttava via anche le tabelle: ogni cella finiva su una riga a sé, senza colori. Un avviso di backup o un report di vendite diventava un elenco di numeri senza senso.
+
+## Tabelle e colori
+
+Ora DockPost disegna le tabelle con le loro colonne, i bordi, gli sfondi e le celle unite, e rispetta colori e dimensioni del testo. I messaggi restano al sicuro come prima: non si esegue niente e le immagini su internet si scaricano solo se lo chiedi.
+
+Se una tabella è più larga del riquadro, le colonne si stringono fin dove possono e poi la tabella scorre in orizzontale.
+
+## Gli allegati che mancavano
+
+Ogni file in una mail può portare la dichiarazione «sono un allegato». Molti programmi che mandano report in automatico non la mettono, e DockPost ignorava quei file. Ora basta che il file abbia un nome. La graffetta compare anche sui messaggi già scaricati, dopo la prima sincronizzazione.
+
+## Le cartelle
+
+Le cartelle che ne contengono altre hanno una freccetta. All'inizio sono chiuse, e DockPost ricorda quelle che apri. Funzionano anche i tasti freccia destra e sinistra.
+
+## Come aggiornare
+
+DockPost si aggiorna da solo, oppure puoi aprire DockStudio e premere **Aggiorna**. Se una mail non si vede bene, scrivici a info@getdockstudio.it raccontandoci cosa manca.`,
+  },
+  {
     slug: 'dockpost-1-8-posta-istantanea-bozze-numero-da-leggere',
     data: '2026-12-22',
     app: 'dockpost',

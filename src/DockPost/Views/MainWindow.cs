@@ -533,7 +533,10 @@ namespace DockPost.Views
         internal IDataTemplate? MessageTemplate => _messages.ItemTemplate;
         internal string StatusText => _status.Text ?? "";
         internal InlineComposer? ComposerForChecks => _composer;
-        internal void OpenFolderForChecks(FolderInfo f) => OpenSource(new ListSource("folder:" + f.Id, FolderTitle(f), new[] { f.Id }, f.AccountId, Kind: f.Kind));
+        internal void OpenFolderForChecks(FolderInfo f) => OpenSource(SourceOf(f));
+        internal ListBox FoldersForChecks => _folders;
+        internal string? SourceForChecks => _source?.Key;
+        internal void RebuildFoldersForChecks() => RebuildFolders();
         internal void SelectForChecks(MessageRow row) => _messages.SelectedItem = EntriesForChecks.FirstOrDefault(e => e.Row.Id == row.Id);
         internal MessageRow? SelectedForChecks => _selected;
         internal ReadingPane ReadingForChecks => _reading;
