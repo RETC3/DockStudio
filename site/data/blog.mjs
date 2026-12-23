@@ -14,6 +14,34 @@
 
 export const articoli = [
   {
+    slug: 'dockpassword-0-3-0-genera-password',
+    data: '2026-12-23',
+    app: 'dockpassword',
+    versione: '0.3.0',
+    tipo: 'uscita',
+    titolo: 'DockPassword 0.3: password su misura per ogni sito',
+    sommario: "Un sito vuole al massimo 12 caratteri, un altro niente simboli? Con Genera password scegli lunghezza e caratteri e copi la password con un clic.",
+    fatto: [
+      "Il pulsante **Genera password**, in alto nella tabella, apre una finestra dedicata. Si apre anche con `Ctrl+G`.",
+      "**Lunghezza** da 4 a 64 caratteri con un cursore, e quattro caselle: maiuscole, minuscole, numeri e simboli.",
+      "Una barra della **sicurezza**: Debole, Media, Buona o Forte.",
+      "**Copia password** con un clic: dopo 30 secondi la password sparisce dagli appunti.",
+    ],
+    meglio: [
+      "Ogni modifica crea subito una password nuova, con almeno un carattere per ogni tipo scelto.",
+      "Restano esclusi i caratteri che si confondono, come O e 0 o l e 1.",
+    ],
+    peggio: [
+      "La password generata non si salva da sola: incollala nel sito, poi aggiungila alla tabella.",
+      "Le scelte di lunghezza e caratteri si azzerano quando riavvii DockPassword.",
+    ],
+    testo: `Ogni sito ha le sue regole per le password. Ora le rispetti senza pensarci: apri **Genera password**, regoli lunghezza e caratteri e copi.
+
+## Come aggiornare
+
+Premi **Aggiorna** nella tabella quando compare, oppure aggiorna da DockStudio.`,
+  },
+  {
     slug: 'dockpost-1-8-7-trascinare-mail-periodo',
     data: '2026-12-23',
     app: 'dockpost',

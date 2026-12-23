@@ -209,7 +209,7 @@ export const apps = [
       ['Sempre lì', "La mascotte resta sul desktop, dove la metti tu. Si fa da parte quando guardi un video o giochi a **schermo intero**."],
       ['Una tabella sola', 'Titolo, utente, password e note. Niente cartelle né moduli: scrivi nella riga e si salva da sola. Con i **profili** tieni separati, per esempio, Lavoro e Personale.'],
       ['Trova e copia', 'Cerchi mentre scrivi e copi con un clic. Dopo **30 secondi** la password sparisce dagli appunti.'],
-      ['Password forti', '**Genera** ne crea una di 16 caratteri, diversa per ogni sito. Se cambi idea, riprendi quella di prima.'],
+      ['Password forti', '**Genera password** ne crea una su misura: scegli lunghezza e caratteri, vedi quanto è sicura e la copi con un clic.'],
       ['Dal browser', 'Esporti le password dal browser in un file CSV e le **importi** qui. Quelle che hai già non si duplicano.'],
       ['Cifrate e tue', "L'archivio è **cifrato** e si apre solo con il tuo account di Windows, su questo computer. Nessun server, nessuna registrazione."],
     ],

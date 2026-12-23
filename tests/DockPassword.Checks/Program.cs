@@ -248,6 +248,16 @@ namespace DockPassword.Checks
                 "16 caratteri con maiuscole, minuscole, cifre e simboli");
             Check(all.Distinct().Count() == all.Count, "tutte diverse");
             Check(!all.Any(p => p.IndexOfAny("O0lI1".ToCharArray()) >= 0), "senza caratteri ambigui");
+
+            var plain = Enumerable.Range(0, 300).Select(_ => PasswordGenerator.Create(7, CharSets.Upper | CharSets.Lower | CharSets.Digits)).ToList();
+            Check(plain.All(p => p.Length == 7 && p.All(char.IsLetterOrDigit) && p.Any(char.IsUpper) && p.Any(char.IsLower) && p.Any(char.IsDigit)),
+                "senza simboli: 7 caratteri, almeno uno per tipo scelto");
+            Check(Enumerable.Range(0, 100).Select(_ => PasswordGenerator.Create(4, CharSets.Digits)).All(p => p.Length == 4 && p.All(char.IsDigit)), "solo numeri");
+            Check(PasswordGenerator.Create(64, CharSets.Symbols).Length == 64, "fino a 64 caratteri");
+            Check(Throws<ArgumentOutOfRangeException>(() => PasswordGenerator.Create(16, CharSets.None)), "almeno un tipo di carattere");
+            Check(PasswordGenerator.Rate(7, CharSets.Upper | CharSets.Lower | CharSets.Digits) == Strength.Medium, "7 lettere e numeri: Media, come nella foto");
+            Check(PasswordGenerator.Rate(4, CharSets.Digits) == Strength.Weak && PasswordGenerator.Rate(12, CharSets.All) == Strength.Good
+                  && PasswordGenerator.Rate(16, CharSets.All) == Strength.Strong, "Debole, Buona, Forte");
         }
 
         private static void CheckCsv()
@@ -300,6 +310,7 @@ namespace DockPassword.Checks
             }
             Languages.Set("it");
             CheckProfileWindow();
+            CheckGeneratorWindow();
 
             var mascots = new Window
             {
@@ -329,6 +340,11 @@ namespace DockPassword.Checks
             Click(Buttons(w).First(b => b.Content is TextBlock { Text: "anna@esempio.it" }));
             Check(copied == "anna@esempio.it" && !secret, "clic sull'utente: copiato");
 
+            Click(Buttons(w).First(b => b.Content is "Genera password"));
+            Pump();
+            Check(w.OwnedWindows.OfType<GeneratorWindow>().Count() == 1, "Genera password apre la sua finestra");
+            foreach (var open in w.OwnedWindows.ToList()) open.Close();
+            Pump();
             w.Search.Text = "";
             Pump();
             Click(Buttons(w).First(x => Avalonia.Automation.AutomationProperties.GetName(x) == "Ordina per Utente"));
@@ -478,6 +494,51 @@ namespace DockPassword.Checks
             Directory.Delete(_folder, recursive: true);
             Console.WriteLine(file);
             return 0;
+        }
+
+        private static void CheckGeneratorWindow()
+        {
+            foreach (var (language, look) in new[] { ("it", Appearance.Light), ("en", Appearance.Dark) })
+            {
+                Languages.Set(language);
+                DockTheme.SetAppearance(Application.Current!, look);
+                var shot = new GeneratorWindow((_, _) => true);
+                shot.Show();
+                Save(shot, "generatore-" + language);
+                shot.Close();
+            }
+            Languages.Set("it");
+            DockTheme.SetAppearance(Application.Current!, Appearance.Light);
+
+            string? copied = null;
+            bool secret = false;
+            var g = new GeneratorWindow((t, s) => { copied = t; secret = s; return true; });
+            g.Show();
+            Pump();
+            Check(g.Password.Length == 16 && g.Strength == Strength.Strong, "all'apertura: 16 caratteri, Forte");
+            var first = g.Password;
+            Click(Buttons(g).First(b => Avalonia.Automation.AutomationProperties.GetName(b) == "Un'altra password"));
+            Check(g.Password != first && g.Password.Length == 16, "↻ crea un'altra password");
+            g.Length = 7;
+            Pump();
+            var boxes = g.GetVisualDescendants().OfType<CheckBox>().ToList();
+            Check(boxes.Select(c => c.Content as string).SequenceEqual(new[] { "Lettere maiuscole", "Lettere minuscole", "Numeri", "Simboli" }), "le quattro caselle");
+            boxes[3].IsChecked = false;
+            Pump();
+            Check(g.Password.Length == 7 && g.Password.All(char.IsLetterOrDigit) && g.Strength == Strength.Medium
+                  && g.GetVisualDescendants().OfType<TextBlock>().Any(t => t.Text == "Media"), "7 caratteri senza simboli: Media, come nella foto");
+            boxes[0].IsChecked = false;
+            boxes[1].IsChecked = false;
+            Pump();
+            Check(g.Password.All(char.IsDigit) && !boxes[2].IsEnabled, "l'ultima casella accesa non si spegne");
+            boxes[1].IsChecked = true;
+            Pump();
+            Check(boxes[2].IsEnabled, "con due caselle accese si possono spegnere tutte e due");
+            Click(Buttons(g).First(b => b.Content is "Copia password"));
+            Check(copied == g.Password && secret && g.Status.Contains("30 secondi"), "Copia password: copiata come segreto, con l'avviso");
+            g.Close();
+            g.Length = 16;
+            boxes.ForEach(c => c.IsChecked = true);
         }
 
         private static void CheckProfileWindow()

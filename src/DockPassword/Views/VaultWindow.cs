@@ -93,6 +93,8 @@ namespace DockPassword.Views
                 else Refresh();
             };
 
+            var generator = Make(T("generator.button"), OpenGenerator);
+            ToolTip.SetTip(generator, T("generator.tip"));
             var add = Make(T("add"), AddEntry);
             add.Classes.Add("accent");
             var more = new Button { Content = T("more") };
@@ -115,13 +117,13 @@ namespace DockPassword.Views
             close.Background = Brushes.Transparent;
             AutomationProperties.SetName(close, T("close"));
             ToolTip.SetTip(close, T("close"));
-            foreach (var b in new[] { _update, add, more, close }) b.MinHeight = 38;
+            foreach (var b in new[] { _update, generator, add, more, close }) b.MinHeight = 38;
 
             _profileButton.MinHeight = 38;
             _profileButton.MaxWidth = 200;
             _profileButton.IsVisible = profiles != null;
-            var top = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,Auto,*,Auto,Auto,Auto,Auto"), ColumnSpacing = 8, Background = Brushes.Transparent };
-            Place(top, new DockMascot { Width = 38, Height = 38, Animated = false }, _profileButton, Search, _update, add, more, close);
+            var top = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,Auto,*,Auto,Auto,Auto,Auto,Auto"), ColumnSpacing = 8, Background = Brushes.Transparent };
+            Place(top, new DockMascot { Width = 38, Height = 38, Animated = false }, _profileButton, Search, generator, _update, add, more, close);
             // Senza barra del titolo, la finestra si sposta prendendola dalla riga in alto.
             top.PointerPressed += (_, e) => { if (e.GetCurrentPoint(this).Properties.IsLeftButtonPressed) BeginMoveDrag(e); };
 
@@ -294,6 +296,18 @@ namespace DockPassword.Views
             });
         }
 
+        /// <summary>La finestra Genera password, sopra la tabella; una sola alla volta.</summary>
+        private void OpenGenerator()
+        {
+            if (OwnedWindows.OfType<GeneratorWindow>().FirstOrDefault() is { } open)
+            {
+                open.Activate();
+                return;
+            }
+            if (_editing != null) EndEdit();
+            new GeneratorWindow(_copy).ShowDialog(this);
+        }
+
         private async Task ClearAllAsync()
         {
             if (_vault.State == VaultState.Unreadable || _vault.Entries.Count == 0) return;
@@ -365,6 +379,7 @@ namespace DockPassword.Views
             }
             else if (e.KeyModifiers == KeyModifiers.Control && e.Key == Key.F) Search.Focus();
             else if (e.KeyModifiers == KeyModifiers.Control && e.Key == Key.N) AddEntry();
+            else if (e.KeyModifiers == KeyModifiers.Control && e.Key == Key.G) OpenGenerator();
             else return;
             e.Handled = true;
         }

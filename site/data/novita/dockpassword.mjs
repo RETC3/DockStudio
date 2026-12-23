@@ -8,6 +8,16 @@
 
 export const versioni = [
   {
+    versione: '0.3.0',
+    data: '2026-12-23',
+    titolo: 'Genera password',
+    voci: [
+      ['nuovo', "**Genera password**, in alto nella tabella (o `Ctrl+G`): scegli la lunghezza da 4 a 64 caratteri e quali caratteri usare (maiuscole, minuscole, numeri, simboli), poi copi la password con un clic."],
+      ['nuovo', "Una barra ti dice quanto è sicura la password: Debole, Media, Buona o Forte."],
+      ['migliorato', "Il campo Cerca è più stretto, per fare posto al nuovo pulsante."],
+    ],
+  },
+  {
     versione: '0.2.1',
     data: '2026-12-22',
     titolo: 'Ordina le colonne',
