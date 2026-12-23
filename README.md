@@ -243,4 +243,4 @@ version.
 
 ## Firma del codice
 
-La politica di firma degli installer è in [CODE_SIGNING_POLICY.md](CODE_SIGNING_POLICY.md).
+Gli installer non hanno ancora una firma digitale: i dettagli sono in [CODE_SIGNING_POLICY.md](CODE_SIGNING_POLICY.md).

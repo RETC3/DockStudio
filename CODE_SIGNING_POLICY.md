@@ -1,27 +1,15 @@
-# Code signing policy
+# Code signing
 
-Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by
-[SignPath Foundation](https://signpath.org).
+**The Windows installers and executables of the DockStudio apps are not digitally signed yet.**
+Windows may therefore show a SmartScreen warning ("unknown publisher") the first time an installer is started.
+Code signing is planned for a later stage of the project; this page will be updated when it is in place.
 
-This policy covers the Windows installers and executables of the DockStudio apps built from this repository:
-ScreenLove, DockSpace, DockPDF and the DockStudio launcher.
+## Where the installers come from
 
-## What gets signed
-
-- Only files built by the release workflows in `.github/workflows/` (GitHub Actions) from a tagged commit of the
-  `main` branch of this repository.
-- Nothing is signed from a developer machine, and no third-party binaries are signed with this certificate
-  except the open source components bundled in our own installers (see [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)).
-
-## Team roles
-
-| Role | Members |
-|---|---|
-| Committers and reviewers | [RETC3](https://github.com/RETC3) |
-| Approvers | [RETC3](https://github.com/RETC3) |
-
-Every signing request is approved manually by an approver. All team members use multi-factor authentication
-on GitHub and on SignPath.
+- The installers are built by the release workflows in `.github/workflows/` (GitHub Actions) from a tagged commit of
+  this repository, and published on [getdockstudio.it](https://getdockstudio.it) and
+  [screenlove.it](https://screenlove.it). Download them only from there or from the project's GitHub releases.
+- The bundled open source components are listed in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
 
 ## Privacy policy
 
