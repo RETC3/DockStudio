@@ -38,6 +38,13 @@
   "list.empty": "No messages in this folder.",
   "list.noResults": "No messages found.",
 
+  "list.selected": "{0} messages selected",
+  "delete.foreverMany": "{0} messages will be deleted from the server for good and can't be recovered.",
+  "status.deletedMany": "{0} messages moved to Trash.",
+  "status.deletedForeverMany": "{0} messages deleted.",
+  "status.movedMany": "{0} messages moved to {1}.",
+  "move.manyAccounts": "Messages from different accounts: choose from one account only",
+  "status.oneOnly": "To reply or forward, choose a single message.",
   "reading.empty": "Choose a message to read.",
   "reading.loading": "Downloading the message…",
   "reading.unavailable": "This message isn't available offline.",

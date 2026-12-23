@@ -35,22 +35,26 @@ namespace DockPost.Mail
         }
 
         /// <summary>Scadenza di "Completa" (oggi, domani…), completato o tolto. Il contrassegno va anche sul server.</summary>
-        public async Task SetFollowUpAsync(MessageRow row, FollowUp followUp, DateTimeOffset? now = null)
+        public Task SetFollowUpAsync(MessageRow row, FollowUp followUp, DateTimeOffset? now = null) => SetFollowUpAsync(new[] { row }, followUp, now);
+
+        public async Task SetFollowUpAsync(IReadOnlyList<MessageRow> rows, FollowUp followUp, DateTimeOffset? now = null)
         {
+            var flagged = rows.Where(r => r.Flagged).ToList();
+            var plain = rows.Where(r => !r.Flagged).ToList();
             var today = (now ?? DateTimeOffset.Now).Date;
             switch (followUp)
             {
                 case FollowUp.Complete:
-                    Store.SetFollowUp(row.Key, row.Due, done: true);
-                    if (row.Flagged) await SetFlagsAsync(row, null, false);
+                    foreach (var row in rows) Store.SetFollowUp(row.Key, row.Due, done: true);
+                    if (flagged.Count > 0) await SetFlagsAsync(flagged, null, false);
                     break;
                 case FollowUp.Clear:
-                    Store.SetFollowUp(row.Key, null, false, remove: true);
-                    if (row.Flagged) await SetFlagsAsync(row, null, false);
+                    foreach (var row in rows) Store.SetFollowUp(row.Key, null, false, remove: true);
+                    if (flagged.Count > 0) await SetFlagsAsync(flagged, null, false);
                     break;
                 default:
-                    Store.SetFollowUp(row.Key, DueDate(followUp, today), done: false);
-                    if (!row.Flagged) await SetFlagsAsync(row, null, true);
+                    foreach (var row in rows) Store.SetFollowUp(row.Key, DueDate(followUp, today), done: false);
+                    if (plain.Count > 0) await SetFlagsAsync(plain, null, true);
                     break;
             }
             Changed?.Invoke();

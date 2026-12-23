@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -27,12 +28,12 @@ namespace DockPost.Views
             switch (e.Key)
             {
                 case Key.N when ctrl: Compose(null, DraftKind.New); break;
-                case Key.R when ctrl && shift: Compose(_selected, DraftKind.ReplyAll); break;
-                case Key.R when ctrl: Compose(_selected, DraftKind.Reply); break;
-                case Key.F when ctrl && shift: Compose(_selected, DraftKind.Forward); break;
+                case Key.R when ctrl && shift: Compose(One, DraftKind.ReplyAll); break;
+                case Key.R when ctrl: Compose(One, DraftKind.Reply); break;
+                case Key.F when ctrl && shift: Compose(One, DraftKind.Forward); break;
                 case Key.E when ctrl: _search.Focus(); break;
-                case Key.Q when ctrl: if (_selected is { } r) _ = _mail.SetFlagsAsync(r, true, null); break;
-                case Key.U when ctrl: if (_selected is { } u) _ = _mail.SetFlagsAsync(u, false, null); break;
+                case Key.Q when ctrl: _ = MarkSelected(true); break;
+                case Key.U when ctrl: _ = MarkSelected(false); break;
                 case Key.Delete: _ = DeleteSelected(shift); break;
                 case Key.F5: SendReceive(); break;
                 default: return;
@@ -46,7 +47,7 @@ namespace DockPost.Views
             catch (Exception ex) { _status.Text = Explain(ex); }
         }
 
-        private int SelectedListIndex => _messages.SelectedIndex;
+        private int SelectedListIndex => FirstSelectedIndex;
 
         /// <summary>Dopo aver tolto un messaggio si passa al successivo, come nei programmi di posta più diffusi.</summary>
         private void SelectNear(int index)
@@ -60,35 +61,48 @@ namespace DockPost.Views
 
         private async Task DeleteSelected(bool permanent)
         {
-            if (_selected is not { } row) return;
+            if (SelectedRows is not { Count: > 0 } rows) return;
             int index = SelectedListIndex;
-            if (await DeleteRow(row, permanent, this)) SelectNear(index);
+            if (await DeleteRows(rows, permanent, this)) AfterRemoval(index, rows.Count > 1);
         }
 
         /// <summary>Elimina un messaggio (dal nastro o da una finestra del messaggio); false se non si è confermato.</summary>
-        internal async Task<bool> DeleteRow(MessageRow row, bool permanent, Window owner)
+        internal Task<bool> DeleteRow(MessageRow row, bool permanent, Window owner) => DeleteRows(new[] { row }, permanent, owner);
+
+        private async Task<bool> DeleteRows(IReadOnlyList<MessageRow> rows, bool permanent, Window owner)
         {
-            var folder = _mail.Store.FolderById(row.FolderId);
-            bool forever = permanent || folder?.Kind == FolderKind.Trash || _mail.Store.Folders(folder?.AccountId ?? "").All(f => f.Kind != FolderKind.Trash);
+            bool Forever(long id)
+            {
+                var folder = _mail.Store.FolderById(id);
+                return permanent || folder?.Kind == FolderKind.Trash || _mail.Store.Folders(folder?.AccountId ?? "").All(f => f.Kind != FolderKind.Trash);
+            }
+            int lost = rows.GroupBy(r => r.FolderId).Where(g => Forever(g.Key)).Sum(g => g.Count());
+            bool forever = lost > 0;
             if (forever)
             {
-                var confirm = new ConfirmWindow(T("delete.title"), T("delete.forever"), T("action.delete"));
+                var confirm = new ConfirmWindow(T("delete.title"), lost > 1 ? F("delete.foreverMany", lost) : T("delete.forever"), T("action.delete"));
                 if (!await confirm.ShowDialog<bool>(owner)) return false;
             }
             await Run(async () =>
             {
-                bool gone = await _mail.DeleteAsync(row, permanent);
-                _status.Text = gone ? T("status.deletedForever") : T("status.deleted");
+                bool gone = await _mail.DeleteAsync(rows, permanent);
+                _status.Text = rows.Count > 1 ? F(gone ? "status.deletedForeverMany" : "status.deletedMany", rows.Count) : gone ? T("status.deletedForever") : T("status.deleted");
             });
             return true;
         }
 
         private async Task MoveSelectedTo(FolderKind kind)
         {
-            if (_selected is not { } row) return;
+            if (SelectedRows is not { Count: > 0 } rows) return;
             int index = SelectedListIndex;
-            await MoveRowTo(row, kind);
-            SelectNear(index);
+            if (rows.Count == 1) await MoveRowTo(rows[0], kind);
+            else
+                await Run(async () =>
+                {
+                    var (count, target) = await _mail.MoveToKindAsync(rows, kind);
+                    _status.Text = target == null ? F("status.noFolder", KindName(kind)) : F("status.movedMany", count, FolderTitle(target));
+                });
+            AfterRemoval(index, rows.Count > 1);
         }
 
         /// <summary>Sposta un messaggio nella cartella del tipo indicato (Archivio, Posta indesiderata, Posta in arrivo).</summary>

@@ -129,7 +129,7 @@ namespace DockPost.Views
             // Finestra
             bool smallWindow = level >= 1;
             var reminders = Cmd(Icons.Reminder, "view.reminders", () => ShowReminders(automatic: false), width: 76, small: smallWindow);
-            var openWindow = Selection(Cmd(Icons.OpenWindow, "view.openWindow", () => { if (_selected is { } r) OpenInWindow(r); }, width: 96, small: smallWindow));
+            var openWindow = Single(Cmd(Icons.OpenWindow, "view.openWindow", () => { if (One is { } r) OpenInWindow(r); }, width: 96, small: smallWindow));
             var closeAll = Cmd(Icons.CloseAll, "view.closeAll", CloseAllItems, width: 80, small: smallWindow);
 
             var groups = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 2 };

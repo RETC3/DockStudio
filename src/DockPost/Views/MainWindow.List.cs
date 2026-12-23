@@ -31,12 +31,13 @@ namespace DockPost.Views
                 MessageEntry m => SingleView ? ColumnRow(m) : MessageView(m),
                 _ => new Panel(), // righe riciclate: Avalonia può chiedere per un attimo un elemento null
             });
-            _messages.SelectionMode = SelectionMode.Single;
+            _messages.SelectionMode = SelectionMode.Multiple;
             _messages.Background = Brushes.Transparent;
             _messages.SelectionChanged += (_, _) =>
             {
                 // mentre l'elenco si ricarica la scelta la rimette LoadMessages: niente riapertura (che segnerebbe letto)
                 if (_reloadingList) return;
+                if (ShowMany()) return;
                 if (_messages.SelectedItem is GroupEntry g)
                 {
                     // un clic sull'intestazione apre o chiude il gruppo
@@ -53,7 +54,7 @@ namespace DockPost.Views
                     Avalonia.Threading.Dispatcher.UIThread.Post(() => LoadMessages(keepSelection: true));
                 }
             };
-            _messages.DoubleTapped += (_, _) => { if (_selected != null) OpenInWindow(_selected); };
+            _messages.DoubleTapped += (_, _) => { if (One is { } r) OpenInWindow(r); };
             _messages.ContextMenu = BuildMessageMenu();
 
             _showFolders.Content = Icons.Glyph(Icons.ChevronRight, 10);
@@ -236,6 +237,8 @@ namespace DockPost.Views
 
             var keep = keepSelection ? _selected?.Id : null;
             int keepDepth = (_messages.SelectedItem as MessageEntry)?.Depth ?? 0;
+            var anchor = keepSelection ? EntryAt(_messages.Selection.AnchorIndex) as MessageEntry : null;
+            if (!keepSelection) _many.Clear();
             _reloadingList = true;
             try { _messages.ItemsSource = entries; }
             finally { _reloadingList = false; }
@@ -244,13 +247,17 @@ namespace DockPost.Views
             int unread = rows.Count(r => !r.Seen);
             _counts.Text = F("status.counts", rows.Count, unread);
 
-            if (keep != null && (entries.OfType<MessageEntry>().FirstOrDefault(e => e.Row.Id == keep && e.Depth == keepDepth)
+            bool hadMany = _many.Count > 1;
+            if (hadMany && RestoreMany(entries)) { }
+            else if (keep != null && (entries.OfType<MessageEntry>().FirstOrDefault(e => e.Row.Id == keep && e.Depth == keepDepth)
                                  ?? entries.OfType<MessageEntry>().FirstOrDefault(e => e.Row.Id == keep)) is { } again)
             {
                 _selected = again.Row;
                 _reloadingList = true;
                 try { _messages.SelectedItem = again; }
                 finally { _reloadingList = false; }
+                // dei messaggi scelti ne è rimasto uno: si legge quello
+                if (hadMany) OpenSelected();
             }
             else if (!keepSelection || _selected != null)
             {
@@ -258,6 +265,7 @@ namespace DockPost.Views
                 _shownId = null;
                 if (_composer == null) _reading.ShowEmpty();
             }
+            RestoreAnchor(anchor, entries);
             UpdateButtons();
         }
 
@@ -292,13 +300,14 @@ namespace DockPost.Views
         /// <summary>Sposta sempre in Evidenziata o in Altro i messaggi di questo mittente.</summary>
         private void MoveSenderTo(bool focused)
         {
-            if (_selected?.FromAddress is not { Length: > 0 } address) return;
+            var addresses = SelectedRows.Select(r => r.FromAddress).Where(a => !string.IsNullOrEmpty(a)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+            if (addresses.Count == 0) return;
             var s = App.Settings;
-            s.FocusedSenders.RemoveAll(a => a.Equals(address, StringComparison.OrdinalIgnoreCase));
-            s.OtherSenders.RemoveAll(a => a.Equals(address, StringComparison.OrdinalIgnoreCase));
-            (focused ? s.FocusedSenders : s.OtherSenders).Add(address);
+            s.FocusedSenders.RemoveAll(a => addresses.Contains(a, StringComparer.OrdinalIgnoreCase));
+            s.OtherSenders.RemoveAll(a => addresses.Contains(a, StringComparer.OrdinalIgnoreCase));
+            (focused ? s.FocusedSenders : s.OtherSenders).AddRange(addresses);
             App.SettingsStore.Save(s);
-            _status.Text = F(focused ? "focused.movedFocused" : "focused.movedOther", address);
+            _status.Text = F(focused ? "focused.movedFocused" : "focused.movedOther", string.Join(", ", addresses));
             LoadMessages(keepSelection: false);
         }
 
@@ -781,17 +790,20 @@ namespace DockPost.Views
         private ContextMenu BuildMessageMenu()
         {
             var menu = new ContextMenu();
+            var single = new List<MenuItem>();
             void Add(string key, Action action)
             {
                 var item = new MenuItem { Header = T(key) };
                 item.Click += (_, _) => action();
                 menu.Items.Add(item);
+                if (key is "action.reply" or "action.replyAll" or "action.forward" or "home.ignore" or "home.forwardAttachment" or "action.openWindow") single.Add(item);
             }
-            Add("action.reply", () => Compose(_selected, DraftKind.Reply));
-            Add("action.replyAll", () => Compose(_selected, DraftKind.ReplyAll));
-            Add("action.forward", () => Compose(_selected, DraftKind.Forward));
-            menu.Items.Add(new Separator());
-            Add("action.toggleRead", async () => { if (_selected is { } r) await _mail.SetFlagsAsync(r, !r.Seen, null); });
+            Add("action.reply", () => Compose(One, DraftKind.Reply));
+            Add("action.replyAll", () => Compose(One, DraftKind.ReplyAll));
+            Add("action.forward", () => Compose(One, DraftKind.Forward));
+            var respondLine = new Separator();
+            menu.Items.Add(respondLine);
+            Add("action.toggleRead", async () => await ToggleReadSelected());
             var categorize = new MenuItem { Header = T("home.categorize"), Icon = Icons.Glyph(Icons.Category, 13) };
             categorize.Items.Add(new MenuItem()); // il sottomenu si riempie all'apertura
             categorize.SubmenuOpened += (_, _) => FillSubmenu(categorize, FillCategoryMenu);
@@ -802,8 +814,8 @@ namespace DockPost.Views
             menu.Items.Add(followUp);
             Add("home.ignore", async () => await IgnoreSelected());
             Add("home.blockSender", async () => await BlockSelectedSender());
-            Add("home.forwardAttachment", async () => { if (_selected is { } r) await ForwardAsAttachment(r); });
-            Add("action.openWindow", () => { if (_selected is { } r) OpenInWindow(r); });
+            Add("home.forwardAttachment", async () => { if (One is { } r) await ForwardAsAttachment(r); });
+            Add("action.openWindow", () => { if (One is { } r) OpenInWindow(r); });
             var toFocused = new MenuItem { Header = T("focused.alwaysFocused") };
             toFocused.Click += (_, _) => MoveSenderTo(focused: true);
             var toOther = new MenuItem { Header = T("focused.alwaysOther") };
@@ -817,6 +829,10 @@ namespace DockPost.Views
             menu.Opening += (_, e) =>
             {
                 if (_selected == null) { e.Cancel = true; return; }
+                // più messaggi: restano le azioni che valgono per tutti
+                bool one = One != null;
+                foreach (var item in single) item.IsVisible = one;
+                respondLine.IsVisible = one;
                 // nella Posta in arrivo evidenziata: sposta il mittente nell'altra scheda
                 toFocused.IsVisible = FocusedShown && _showingOther;
                 toOther.IsVisible = FocusedShown && !_showingOther;
@@ -826,22 +842,35 @@ namespace DockPost.Views
 
         private bool _reloadingList;
 
-        private void FillMoveMenu(MenuFlyout flyout) => FillMoveMenu(flyout, _selected, null);
+        private void FillMoveMenu(MenuFlyout flyout) => FillMoveMenu(flyout, SelectedRows, () => AfterRemoval(_moveFrom, _movedMany));
 
         /// <summary>Le cartelle dell'account del messaggio; <paramref name="moved"/> dopo lo spostamento.</summary>
-        internal void FillMoveMenu(MenuFlyout flyout, MessageRow? target, Action? moved)
+        internal void FillMoveMenu(MenuFlyout flyout, MessageRow? target, Action? moved) =>
+            FillMoveMenu(flyout, target is { } row ? new[] { row } : Array.Empty<MessageRow>(), moved);
+
+        private int _moveFrom;
+        private bool _movedMany;
+
+        private void FillMoveMenu(MenuFlyout flyout, IReadOnlyList<MessageRow> rows, Action? moved)
         {
             flyout.Items.Clear();
-            if (target is not { } row || _mail.AccountOfFolder(row.FolderId) is not { } account) return;
-            foreach (var f in _mail.Store.Folders(account.Id).Where(f => f.Id != row.FolderId && f.Kind != FolderKind.Outbox))
+            if (rows.Count == 0 || _mail.AccountOfFolder(rows[0].FolderId) is not { } account) return;
+            if (rows.Any(r => _mail.AccountOfFolder(r.FolderId)?.Id != account.Id))
+            {
+                // le cartelle sono di un account: messaggi di account diversi non si spostano insieme
+                flyout.Items.Add(new MenuItem { Header = T("move.manyAccounts"), IsEnabled = false });
+                return;
+            }
+            foreach (var f in _mail.Store.Folders(account.Id).Where(f => rows.Any(r => r.FolderId != f.Id) && f.Kind != FolderKind.Outbox))
             {
                 var item = new MenuItem { Header = new string(' ', f.Depth * 3) + FolderTitle(f), Icon = Icons.Glyph(FolderGlyph(f.Kind), 13) };
                 item.Click += async (_, _) =>
                 {
+                    (_moveFrom, _movedMany) = (FirstSelectedIndex, rows.Count > 1);
                     await Run(async () =>
                     {
-                        await _mail.MoveAsync(row, f.Id);
-                        _status.Text = F("status.moved", FolderTitle(f));
+                        await _mail.MoveAsync(rows, f.Id);
+                        _status.Text = rows.Count > 1 ? F("status.movedMany", rows.Count, FolderTitle(f)) : F("status.moved", FolderTitle(f));
                     });
                     moved?.Invoke();
                 };
@@ -876,6 +905,7 @@ namespace DockPost.Views
             }
             _selected = row;
             _shownId = null;
+            _many.Clear();
             UpdateButtons();
             _openCancel?.Cancel();
             if (row == null) return;

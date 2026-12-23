@@ -8,6 +8,15 @@
 
 export const versioni = [
   {
+    versione: '1.8.6',
+    data: '2026-12-23',
+    titolo: 'Più messaggi alla volta',
+    voci: [
+      ['nuovo', "**Selezione di più messaggi**: Maiusc+clic prende tutti quelli dal primo al secondo clic, Ctrl+clic ne aggiunge o toglie uno, Ctrl+A li prende tutti."],
+      ['nuovo', "**Azioni su tutti i messaggi scelti**: elimina, archivia, sposta, letto o da leggere, categorie, scadenze, posta indesiderata e azioni rapide."],
+    ],
+  },
+  {
     versione: '1.8.5',
     data: '2026-12-23',
     titolo: 'Destinatari su una riga e ora di arrivo in vista',

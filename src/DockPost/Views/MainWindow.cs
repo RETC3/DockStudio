@@ -168,7 +168,7 @@ namespace DockPost.Views
         }
 
         internal MailSession Mail => _mail;
-        internal MessageRow? SelectedMessage => _selected;
+        internal MessageRow? SelectedMessage => One;
         private string? _lastFailure;
 
         public MainWindow(MailSession mail, StartOptions start)
@@ -256,7 +256,7 @@ namespace DockPost.Views
                 _mail.Progress -= progress;
             };
             // Rispondi, Rispondi a tutti, Inoltra e "⋯" accanto al mittente, come nel nastro Home
-            _reading.Respond += kind => Compose(_selected, kind);
+            _reading.Respond += kind => Compose(One, kind);
             _reading.FillMoreMenu = m => FillRespondMore(m, () => _selected, this, inWindow: false);
             _reading.TrustSender += address =>
             {
@@ -544,6 +544,6 @@ namespace DockPost.Views
         internal void ShowTabForChecks(string tab) => ShowTab(tab);
         internal void ClickCurrentFolderForChecks() { if (_source != null) OpenSource(_source); }
         internal string SearchText => _search.Text ?? "";
-        internal void ReplyForChecks(DraftKind kind) => Compose(_selected, kind);
+        internal void ReplyForChecks(DraftKind kind) => Compose(One, kind);
     }
 }

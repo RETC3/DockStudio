@@ -155,6 +155,7 @@ namespace DockPost.Views
             _tab = key;
             foreach (var (k, b) in _tabs) b.Classes.Set("selected", k == key && (!App.Settings.HideRibbon || _ribbonCard.IsVisible));
             _selectionButtons.Clear();
+            _singleButtons.Clear();
             _accountButtons.RemoveAll(c => c is Button { Tag: "ribbon" });
             _ribbon.Content = key switch
             {
@@ -173,6 +174,10 @@ namespace DockPost.Views
             foreach (var i in items) row.Children.Add(i);
             return new ScrollViewer { Content = row, HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Hidden, VerticalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled };
         }
+
+        /// <summary>Pulsanti per un messaggio solo (Rispondi, Apri in una finestra…): spenti se ne sono scelti di più.</summary>
+        private readonly List<Control> _singleButtons = new();
+        private Button Single(Button b) { _singleButtons.Add(b); return b; }
 
         private Button Selection(Button b) { _selectionButtons.Add(b); return b; }
 
@@ -249,6 +254,7 @@ namespace DockPost.Views
         {
             bool one = _selected != null;
             foreach (var b in _selectionButtons) b.IsEnabled = one;
+            foreach (var b in _singleButtons) b.IsEnabled = One != null;
             foreach (var b in _accountButtons) b.IsEnabled = _mail.Accounts.Items.Count > 0;
             if (_readButtonLabel != null) _readButtonLabel.Text = _selected is { Seen: true } ? T("action.markUnread") : T("action.markRead");
             if (_flagButtonLabel != null) _flagButtonLabel.Text = _selected is { Flagged: true } ? T("action.unflag") : T("action.flag");

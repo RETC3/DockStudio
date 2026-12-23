@@ -38,6 +38,13 @@
   "list.empty": "Nessun messaggio in questa cartella.",
   "list.noResults": "Nessun messaggio trovato.",
 
+  "list.selected": "{0} messaggi selezionati",
+  "delete.foreverMany": "{0} messaggi verranno eliminati definitivamente dal server e non si potranno recuperare.",
+  "status.deletedMany": "{0} messaggi spostati nel Cestino.",
+  "status.deletedForeverMany": "{0} messaggi eliminati.",
+  "status.movedMany": "{0} messaggi spostati in {1}.",
+  "move.manyAccounts": "Messaggi di account diversi: scegline di un account solo",
+  "status.oneOnly": "Per rispondere o inoltrare scegli un messaggio solo.",
   "reading.empty": "Scegli un messaggio da leggere.",
   "reading.loading": "Scaricamento del messaggio…",
   "reading.unavailable": "Questo messaggio non è disponibile senza connessione.",

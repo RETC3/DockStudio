@@ -35,13 +35,13 @@ namespace DockPost.Views
             var mark = Account(Small(Icons.Download, T("sr.mark"), null, dropDown: true));
             mark.Flyout = Menu(m =>
             {
-                m.Items.Add(Item(T("sr.markSelected"), () => MarkForDownload(selectedOnly: true, on: true), _selected is { HasBody: false }));
+                m.Items.Add(Item(T("sr.markSelected"), () => MarkForDownload(selectedOnly: true, on: true), SelectedRows.Any(r => !r.HasBody)));
                 m.Items.Add(Item(T("sr.markFolder"), () => MarkForDownload(selectedOnly: false, on: true), _source != null));
             });
             var unmark = Account(Small(Icons.Unmark, T("sr.unmark"), null, dropDown: true));
             unmark.Flyout = Menu(m =>
             {
-                m.Items.Add(Item(T("sr.unmarkSelected"), () => MarkForDownload(selectedOnly: true, on: false), _selected is { MarkedForDownload: true }));
+                m.Items.Add(Item(T("sr.unmarkSelected"), () => MarkForDownload(selectedOnly: true, on: false), SelectedRows.Any(r => r.MarkedForDownload)));
                 m.Items.Add(Item(T("sr.unmarkFolder"), () => MarkForDownload(selectedOnly: false, on: false), _source != null));
             });
             var process = Account(Small(Icons.Process, T("sr.process"), null, dropDown: true));
@@ -196,7 +196,7 @@ namespace DockPost.Views
         private void MarkForDownload(bool selectedOnly, bool on)
         {
             IEnumerable<MessageRow> rows = selectedOnly
-                ? (_selected is { } r ? new[] { r } : Array.Empty<MessageRow>())
+                ? SelectedRows
                 : _mail.Store.Messages(CurrentFolders, null, MessageSort.Date, true).Where(r => !r.HasBody || !on);
             var list = rows.ToList();
             if (list.Count == 0) return;

@@ -150,7 +150,7 @@ namespace DockPost.Views
             });
 
             // Elimina
-            var ignore = Selection(Small(Icons.Ignore, T("home.ignore"), async () => await IgnoreSelected()));
+            var ignore = Single(Small(Icons.Ignore, T("home.ignore"), async () => await IgnoreSelected()));
             var clean = Account(Small(Icons.CleanUp, T("home.cleanUp"), null, dropDown: true));
             clean.Flyout = Menu(m =>
             {
@@ -178,14 +178,14 @@ namespace DockPost.Views
             // Rispondi
             // con poco spazio Rispondi, Rispondi a tutti e Inoltra diventano una colonna di pulsanti piccoli
             Func<string, string, Action, Button> respond = _homeLevel >= 1 ? (g, t, a) => Small(g, t, a) : (g, t, a) => Big(g, t, a);
-            var reply = Selection(respond(Icons.Reply, T("action.reply"), () => Compose(_selected, DraftKind.Reply)));
-            var replyAll = Selection(respond(Icons.ReplyAll, T("action.replyAll"), () => Compose(_selected, DraftKind.ReplyAll)));
-            var forward = Selection(respond(Icons.Forward, T("action.forward"), () => Compose(_selected, DraftKind.Forward)));
-            var more = Selection(Small(Icons.More, T("home.more"), null, dropDown: true));
+            var reply = Single(respond(Icons.Reply, T("action.reply"), () => Compose(One, DraftKind.Reply)));
+            var replyAll = Single(respond(Icons.ReplyAll, T("action.replyAll"), () => Compose(One, DraftKind.ReplyAll)));
+            var forward = Single(respond(Icons.Forward, T("action.forward"), () => Compose(One, DraftKind.Forward)));
+            var more = Single(Small(Icons.More, T("home.more"), null, dropDown: true));
             more.Flyout = Menu(m =>
             {
-                m.Items.Add(Item(T("home.forwardAttachment"), async () => { if (_selected is { } r) await ForwardAsAttachment(r); }, icon: Icons.Glyph(Icons.Attach, 13)));
-                m.Items.Add(Item(T("action.openWindow"), () => { if (_selected is { } r) OpenInWindow(r); }, icon: Icons.Glyph(Icons.OpenWindow, 13)));
+                m.Items.Add(Item(T("home.forwardAttachment"), async () => { if (One is { } r) await ForwardAsAttachment(r); }, icon: Icons.Glyph(Icons.Attach, 13)));
+                m.Items.Add(Item(T("action.openWindow"), () => { if (One is { } r) OpenInWindow(r); }, icon: Icons.Glyph(Icons.OpenWindow, 13)));
             });
 
             // Sposta
@@ -194,12 +194,12 @@ namespace DockPost.Views
             var rules = Account(Small(Icons.Rules, T("home.rules"), null, dropDown: true));
             rules.Flyout = Menu(m =>
             {
-                if (_selected is { } r)
+                if (One is { } r)
                 {
                     m.Items.Add(Item(F("home.alwaysMoveFrom", r.Sender), async () => await EditRule(RuleFrom(r, move: true))));
                     m.Items.Add(new Separator());
                 }
-                m.Items.Add(Item(T("home.createRule"), async () => await EditRule(_selected is { } s ? RuleFrom(s, move: false) : null)));
+                m.Items.Add(Item(T("home.createRule"), async () => await EditRule(One is { } s ? RuleFrom(s, move: false) : null)));
                 m.Items.Add(Item(T("home.manageRules"), async () => await ManageRules()));
             });
             var notes = Small(Icons.Notes, T("home.sendToNotes"), null);
@@ -208,7 +208,7 @@ namespace DockPost.Views
             ToolTip.SetShowOnDisabled(notes, true);
 
             // Categorie
-            var read = Selection(Small(Icons.Read, T("home.readUnread"), async () => { if (_selected is { } r) await _mail.SetFlagsAsync(r, !r.Seen, null); }));
+            var read = Selection(Small(Icons.Read, T("home.readUnread"), async () => await ToggleReadSelected()));
             var categorize = Selection(Small(Icons.Category, T("home.categorize"), null, dropDown: true));
             categorize.Flyout = Menu(FillCategoryMenu);
             var complete = Selection(Small(Icons.Flag, T("home.followUp"), null, dropDown: true));
@@ -396,8 +396,18 @@ namespace DockPost.Views
 
         private async Task RunQuickStep(QuickStep step)
         {
-            var row = _selected;
+            var rows = SelectedRows;
             var compose = step.Actions.FirstOrDefault(a => a.Composes);
+            if (rows.Count > 1)
+            {
+                // scrivere a partire da più messaggi non ha senso: si sceglie quello a cui rispondere
+                if (compose != null) { _status.Text = T("status.oneOnly"); return; }
+                int first = SelectedListIndex;
+                foreach (var r in rows) await RunQuickStep(step, r);
+                if (step.Actions.Any(a => a.Removes)) AfterRemoval(first, many: true);
+                return;
+            }
+            var row = _selected;
             if (row == null && compose?.Kind != MailActionKind.NewMessage) return;
             int index = SelectedListIndex;
             await RunQuickStep(step, row);
@@ -448,45 +458,49 @@ namespace DockPost.Views
         internal string CategoryColor(string name) =>
             Categories.FirstOrDefault(c => string.Equals(c.Name, name, StringComparison.OrdinalIgnoreCase))?.Color ?? "#8A8A8A";
 
-        private void FillCategoryMenu(MenuFlyout m) => FillCategoryMenu(m, _selected);
+        private void FillCategoryMenu(MenuFlyout m) => FillCategoryMenu(m, SelectedRows);
 
-        internal void FillCategoryMenu(MenuFlyout m, MessageRow? target)
+        internal void FillCategoryMenu(MenuFlyout m, MessageRow? target) => FillCategoryMenu(m, target is { } row ? new[] { row } : Array.Empty<MessageRow>());
+
+        private void FillCategoryMenu(MenuFlyout m, IReadOnlyList<MessageRow> rows)
         {
-            if (target is not { } row) return;
+            if (rows.Count == 0) return;
             foreach (var cat in Categories)
             {
-                bool on = row.Tags.Contains(cat.Name, StringComparer.OrdinalIgnoreCase);
-                var item = Item(cat.Name, () => _mail.SetCategory(row, cat.Name, !on), icon: Swatch(cat.Color));
+                bool on = rows.All(r => r.Tags.Contains(cat.Name, StringComparer.OrdinalIgnoreCase));
+                var item = Item(cat.Name, () => _mail.SetCategory(rows, cat.Name, !on), icon: Swatch(cat.Color));
                 item.ToggleType = MenuItemToggleType.CheckBox;
                 item.IsChecked = on;
                 m.Items.Add(item);
             }
             m.Items.Add(new Separator());
-            m.Items.Add(Item(T("home.clearCategories"), () => _mail.ClearCategories(row), row.Tags.Length > 0));
+            m.Items.Add(Item(T("home.clearCategories"), () => _mail.ClearCategories(rows), rows.Any(r => r.Tags.Length > 0)));
             m.Items.Add(Item(T("home.allCategories"), async () => await ManageCategories()));
         }
 
-        private void FillFollowUpMenu(MenuFlyout m) => FillFollowUpMenu(m, _selected);
+        private void FillFollowUpMenu(MenuFlyout m) => FillFollowUpMenu(m, SelectedRows);
 
-        internal void FillFollowUpMenu(MenuFlyout m, MessageRow? target)
+        internal void FillFollowUpMenu(MenuFlyout m, MessageRow? target) => FillFollowUpMenu(m, target is { } row ? new[] { row } : Array.Empty<MessageRow>());
+
+        private void FillFollowUpMenu(MenuFlyout m, IReadOnlyList<MessageRow> rows)
         {
-            if (target is not { } row) return;
+            if (rows.Count == 0) return;
             foreach (var (f, key) in new[] { (FollowUp.Today, "followUp.today"), (FollowUp.Tomorrow, "followUp.tomorrow"), (FollowUp.ThisWeek, "followUp.thisWeek"), (FollowUp.NextWeek, "followUp.nextWeek"), (FollowUp.NoDate, "followUp.noDate") })
             {
                 var due = DockPost.Mail.MailSession.DueDate(f, DateTime.Today);
                 var text = due is { } d ? T(key) + "  ·  " + FormatDay(d.DateTime) : T(key);
-                m.Items.Add(Item(text, async () => await Run(() => _mail.SetFollowUpAsync(row, f)), icon: Icons.Glyph(Icons.Flag, 13, new SolidColorBrush(Color.Parse("#D9480F")))));
+                m.Items.Add(Item(text, async () => await Run(() => _mail.SetFollowUpAsync(rows, f)), icon: Icons.Glyph(Icons.Flag, 13, new SolidColorBrush(Color.Parse("#D9480F")))));
             }
             m.Items.Add(new Separator());
-            m.Items.Add(Item(T("followUp.complete"), async () => await Run(() => _mail.SetFollowUpAsync(row, FollowUp.Complete)), row.Flagged || row.Due != null, Icons.Glyph(Icons.CheckMark, 13)));
-            m.Items.Add(Item(T("followUp.clear"), async () => await Run(() => _mail.SetFollowUpAsync(row, FollowUp.Clear)), row.Flagged || row.Due != null || row.Completed));
+            m.Items.Add(Item(T("followUp.complete"), async () => await Run(() => _mail.SetFollowUpAsync(rows, FollowUp.Complete)), rows.Any(r => r.Flagged || r.Due != null), Icons.Glyph(Icons.CheckMark, 13)));
+            m.Items.Add(Item(T("followUp.clear"), async () => await Run(() => _mail.SetFollowUpAsync(rows, FollowUp.Clear)), rows.Any(r => r.Flagged || r.Due != null || r.Completed)));
         }
 
         // ---- Ignora, Pulisci, Blocca -----------------------------------------------------------------------
 
         private async Task IgnoreSelected()
         {
-            if (_selected is not { } row) return;
+            if (One is not { } row) return;
             int index = SelectedListIndex;
             if (await IgnoreRow(row, this)) SelectNear(index);
         }
@@ -511,7 +525,7 @@ namespace DockPost.Views
         private async Task CleanUp(bool conversation)
         {
             IReadOnlyList<MessageRow> rows;
-            if (conversation) rows = _selected is { } r ? new[] { r } : Array.Empty<MessageRow>();
+            if (conversation) rows = SelectedRows;
             else rows = _source?.Folders is { Count: > 0 } f ? _mail.Store.Messages(f, null, MessageSort.Date, true, 5000) : Array.Empty<MessageRow>();
             if (rows.Count == 0) return;
             if (!conversation)
@@ -531,9 +545,11 @@ namespace DockPost.Views
 
         private async Task BlockSelectedSender()
         {
-            if (_selected is not { } row) return;
+            if (SelectedRows is not { Count: > 0 } rows) return;
             int index = SelectedListIndex;
-            if (await BlockSender(row)) SelectNear(index);
+            bool any = false;
+            foreach (var row in rows) any |= await BlockSender(row);
+            if (any) AfterRemoval(index, rows.Count > 1);
         }
 
         /// <summary>Blocca il mittente del messaggio e lo sposta in Posta indesiderata.</summary>

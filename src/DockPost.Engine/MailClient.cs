@@ -489,13 +489,17 @@ namespace DockPost.Engine
             return done;
         }
 
-        public async Task SetFlagsAsync(MessageRow row, bool? seen, bool? flagged, CancellationToken cancel)
+        public Task SetFlagsAsync(MessageRow row, bool? seen, bool? flagged, CancellationToken cancel) => SetFlagsAsync(new[] { row }, seen, flagged, cancel);
+
+        /// <summary>I messaggi sono tutti della stessa cartella; lo stesso vale per <see cref="MoveAsync(IReadOnlyList{MessageRow}, long, CancellationToken)"/> e l'eliminazione.</summary>
+        public async Task SetFlagsAsync(IReadOnlyList<MessageRow> rows, bool? seen, bool? flagged, CancellationToken cancel)
         {
-            Store.SetFlags(row.FolderId, row.Uid, seen, flagged);
+            if (rows.Count == 0) return;
+            foreach (var row in rows) Store.SetFlags(row.FolderId, row.Uid, seen, flagged);
             await WithImap(async client =>
             {
-                var folder = await OpenFolder(client, row.FolderId, FolderAccess.ReadWrite, cancel);
-                var uid = new UniqueId(row.Uid);
+                var folder = await OpenFolder(client, rows[0].FolderId, FolderAccess.ReadWrite, cancel);
+                var uid = UidsOf(rows);
                 if (seen == true) await folder.AddFlagsAsync(uid, MessageFlags.Seen, true, cancel);
                 if (seen == false) await folder.RemoveFlagsAsync(uid, MessageFlags.Seen, true, cancel);
                 if (flagged == true) await folder.AddFlagsAsync(uid, MessageFlags.Flagged, true, cancel);
@@ -516,17 +520,22 @@ namespace DockPost.Engine
         }
 
         /// <summary>Sposta nella cartella indicata (sul server e poi nell'archivio locale, alla prossima sincronizzazione).</summary>
-        public async Task MoveAsync(MessageRow row, long targetFolderId, CancellationToken cancel)
+        private static List<UniqueId> UidsOf(IReadOnlyList<MessageRow> rows) => rows.Select(r => new UniqueId(r.Uid)).ToList();
+
+        public Task MoveAsync(MessageRow row, long targetFolderId, CancellationToken cancel) => MoveAsync(new[] { row }, targetFolderId, cancel);
+
+        public async Task MoveAsync(IReadOnlyList<MessageRow> rows, long targetFolderId, CancellationToken cancel)
         {
+            if (rows.Count == 0) return;
             await WithImap(async client =>
             {
                 var target = Store.FolderById(targetFolderId) ?? throw new FolderNotFoundException("?");
-                var folder = await OpenFolder(client, row.FolderId, FolderAccess.ReadWrite, cancel);
+                var folder = await OpenFolder(client, rows[0].FolderId, FolderAccess.ReadWrite, cancel);
                 var destination = await client.GetFolderAsync(target.Path, cancel);
-                await folder.MoveToAsync(new UniqueId(row.Uid), destination, cancel);
+                await folder.MoveToAsync(UidsOf(rows), destination, cancel);
                 return 0;
             }, cancel);
-            Store.RemoveUids(row.FolderId, new[] { row.Uid });
+            Store.RemoveUids(rows[0].FolderId, rows.Select(r => r.Uid).ToList());
         }
 
         /// <summary>
@@ -547,26 +556,29 @@ namespace DockPost.Engine
             }, cancel);
         }
 
-        public async Task<bool> DeleteAsync(MessageRow row, CancellationToken cancel, bool permanent = false)
+        public Task<bool> DeleteAsync(MessageRow row, CancellationToken cancel, bool permanent = false) => DeleteAsync(new[] { row }, cancel, permanent);
+
+        public async Task<bool> DeleteAsync(IReadOnlyList<MessageRow> rows, CancellationToken cancel, bool permanent = false)
         {
+            if (rows.Count == 0) return true;
             var folders = Store.Folders(Account.Id);
             var trash = folders.FirstOrDefault(f => f.Kind == FolderKind.Trash);
-            var current = folders.FirstOrDefault(f => f.Id == row.FolderId);
+            var current = folders.FirstOrDefault(f => f.Id == rows[0].FolderId);
             if (!permanent && trash != null && current?.Kind != FolderKind.Trash)
             {
-                await MoveAsync(row, trash.Id, cancel);
+                await MoveAsync(rows, trash.Id, cancel);
                 return false;
             }
             await WithImap(async client =>
             {
-                var folder = await OpenFolder(client, row.FolderId, FolderAccess.ReadWrite, cancel);
-                var uid = new UniqueId(row.Uid);
+                var folder = await OpenFolder(client, rows[0].FolderId, FolderAccess.ReadWrite, cancel);
+                var uid = UidsOf(rows);
                 await folder.AddFlagsAsync(uid, MessageFlags.Deleted, true, cancel);
-                if (client.Capabilities.HasFlag(ImapCapabilities.UidPlus)) await folder.ExpungeAsync(new[] { uid }, cancel);
+                if (client.Capabilities.HasFlag(ImapCapabilities.UidPlus)) await folder.ExpungeAsync(uid, cancel);
                 else await folder.ExpungeAsync(cancel);
                 return 0;
             }, cancel);
-            Store.RemoveUids(row.FolderId, new[] { row.Uid });
+            Store.RemoveUids(rows[0].FolderId, rows.Select(r => r.Uid).ToList());
             return true;
         }
 

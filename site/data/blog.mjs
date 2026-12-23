@@ -14,6 +14,46 @@
 
 export const articoli = [
   {
+    slug: 'dockpost-1-8-6-piu-messaggi-alla-volta',
+    data: '2026-12-23',
+    app: 'dockpost',
+    versione: '1.8.6',
+    tipo: 'uscita',
+    titolo: 'DockPost 1.8.6: dieci mail, un clic',
+    sommario: "Con Maiusc e Ctrl si scelgono più messaggi insieme, e si eliminano, spostano o segnano come letti in una volta sola.",
+    fatto: [
+      "**Maiusc+clic** per scegliere tutti i messaggi dal primo al secondo clic.",
+      "**Ctrl+clic** per aggiungerne o toglierne uno, **Ctrl+A** per prenderli tutti.",
+      "**Comandi su tutti i messaggi scelti**: elimina, archivia, sposta, letto, categorie, scadenze e azioni rapide.",
+    ],
+    meglio: [
+      "Eliminare o spostare tanti messaggi della stessa cartella chiede al server una volta sola, non una per messaggio.",
+      "Scegliere più messaggi non li segna come letti: a destra si vede quanti sono.",
+      "La scelta resta anche se nel frattempo arriva posta nuova.",
+    ],
+    peggio: [
+      "Messaggi di account diversi non si possono spostare insieme in una cartella.",
+      "Nella vista per conversazioni, su una conversazione chiusa i comandi valgono solo per il messaggio più recente.",
+      "Non si possono ancora trascinare i messaggi in una cartella.",
+      "L'abbiamo provata sulla nostra casella di prova: la prima volta comincia con pochi messaggi poco importanti.",
+    ],
+    testo: `Fino a ieri in DockPost si sceglieva un messaggio alla volta. Per svuotare una settimana di newsletter bisognava eliminarle una per una.
+
+## Maiusc, Ctrl, Ctrl+A
+
+Clicca il primo messaggio, tieni premuto Maiusc e clicca l'ultimo: DockPost sceglie tutti quelli in mezzo. Se sbagli il punto finale, rifai Maiusc+clic: si riparte sempre dal primo. Con Ctrl+clic aggiungi o togli un messaggio alla volta.
+
+## Un comando per tutti
+
+Elimina, Archivia, Sposta, Letto, Categorizza e gli altri comandi valgono per tutti i messaggi scelti. Rispondi, Inoltra e Apri in una finestra si spengono, perché hanno senso per un messaggio solo.
+
+Se tra quelli scelti ce n'è almeno uno da leggere, il comando Da leggere/Letto li segna tutti come letti.
+
+## Come aggiornare
+
+DockPost si aggiorna da solo, oppure puoi aprire DockStudio e premere **Aggiorna**.`,
+  },
+  {
     slug: 'dockpost-1-8-5-destinatari-ora-di-arrivo',
     data: '2026-12-23',
     app: 'dockpost',

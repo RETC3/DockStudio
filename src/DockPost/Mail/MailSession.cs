@@ -209,53 +209,34 @@ namespace DockPost.Mail
             return await Task.Run(() => MessageContent.Load(path), cancel);
         }
 
-        public async Task SetFlagsAsync(MessageRow row, bool? seen, bool? flagged)
+        public Task SetFlagsAsync(MessageRow row, bool? seen, bool? flagged) => SetFlagsAsync(new[] { row }, seen, flagged);
+
+        /// <summary>Elimina (nel Cestino, o per sempre dal Cestino). Restituisce true se è sparito per sempre.</summary>
+        public Task<bool> DeleteAsync(MessageRow row, bool permanent = false) => DeleteAsync(new[] { row }, permanent);
+
+        private bool DeleteHere(MessageRow row, bool permanent)
         {
-            var client = ClientFor(row.FolderId);
-            if (client == null)
+            var account = AccountOfFolder(row.FolderId);
+            var trash = account == null ? null : Store.Folders(account.Id).FirstOrDefault(f => f.Kind == FolderKind.Trash);
+            bool gone = permanent || trash == null || trash.Id == row.FolderId;
+            // senza server (offline o casella di prova): nel Cestino dell'archivio, come farebbe il server
+            if (gone)
             {
-                Store.SetFlags(row.FolderId, row.Uid, seen, flagged);
-                if (AccountOfFolder(row.FolderId) is { } owner) RememberFlags(owner, row, seen, flagged);
+                if (account != null && Store.FolderById(row.FolderId)?.Kind == FolderKind.Outbox) DropFromOutbox(row);
+                else if (account != null) RememberExpunge(account, row);
+                Store.RemoveUids(row.FolderId, new[] { row.Uid });
+            }
+            else if (Store.FolderById(row.FolderId)?.Kind == FolderKind.Outbox)
+            {
+                // dalla Posta in uscita non parte più: va nel Cestino come un messaggio qualsiasi
+                DropFromOutbox(row);
+                Store.MoveLocal(row.FolderId, row.Uid, trash!.Id);
             }
             else
             {
-                try { await client.SetFlagsAsync(row, seen, flagged, CancellationToken.None); }
-                catch (Exception ex) when (AccountOfFolder(row.FolderId) is { } a) { Failed?.Invoke(a, ex); }
+                var local = Store.MoveLocal(row.FolderId, row.Uid, trash!.Id);
+                RememberMove(account!, row, trash.Id, local);
             }
-            Changed?.Invoke();
-        }
-
-        /// <summary>Elimina (nel Cestino, o per sempre dal Cestino). Restituisce true se è sparito per sempre.</summary>
-        public async Task<bool> DeleteAsync(MessageRow row, bool permanent = false)
-        {
-            var client = ClientFor(row.FolderId);
-            bool gone;
-            if (client == null)
-            {
-                var account = AccountOfFolder(row.FolderId);
-                var trash = account == null ? null : Store.Folders(account.Id).FirstOrDefault(f => f.Kind == FolderKind.Trash);
-                gone = permanent || trash == null || trash.Id == row.FolderId;
-                // senza server (offline o casella di prova): nel Cestino dell'archivio, come farebbe il server
-                if (gone)
-                {
-                    if (account != null && Store.FolderById(row.FolderId)?.Kind == FolderKind.Outbox) DropFromOutbox(row);
-                    else if (account != null) RememberExpunge(account, row);
-                    Store.RemoveUids(row.FolderId, new[] { row.Uid });
-                }
-                else if (Store.FolderById(row.FolderId)?.Kind == FolderKind.Outbox)
-                {
-                    // dalla Posta in uscita non parte più: va nel Cestino come un messaggio qualsiasi
-                    DropFromOutbox(row);
-                    Store.MoveLocal(row.FolderId, row.Uid, trash!.Id);
-                }
-                else
-                {
-                    var local = Store.MoveLocal(row.FolderId, row.Uid, trash!.Id);
-                    RememberMove(account!, row, trash.Id, local);
-                }
-            }
-            else gone = await client.DeleteAsync(row, CancellationToken.None, permanent);
-            Changed?.Invoke();
             return gone;
         }
 
@@ -288,18 +269,14 @@ namespace DockPost.Mail
             Changed?.Invoke();
         }
 
-        public async Task MoveAsync(MessageRow row, long targetFolder)
+        public Task MoveAsync(MessageRow row, long targetFolder) => MoveAsync(new[] { row }, targetFolder);
+
+        private void MoveHere(MessageRow row, long targetFolder)
         {
-            var client = ClientFor(row.FolderId);
-            if (client == null)
-            {
-                bool fromOutbox = Store.FolderById(row.FolderId)?.Kind == FolderKind.Outbox;
-                if (fromOutbox) DropFromOutbox(row);
-                var local = Store.MoveLocal(row.FolderId, row.Uid, targetFolder);
-                if (!fromOutbox && AccountOfFolder(row.FolderId) is { } owner) RememberMove(owner, row, targetFolder, local);
-            }
-            else await client.MoveAsync(row, targetFolder, CancellationToken.None);
-            Changed?.Invoke();
+            bool fromOutbox = Store.FolderById(row.FolderId)?.Kind == FolderKind.Outbox;
+            if (fromOutbox) DropFromOutbox(row);
+            var local = Store.MoveLocal(row.FolderId, row.Uid, targetFolder);
+            if (!fromOutbox && AccountOfFolder(row.FolderId) is { } owner) RememberMove(owner, row, targetFolder, local);
         }
 
         /// <summary>
