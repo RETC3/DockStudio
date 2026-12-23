@@ -810,8 +810,31 @@ namespace DockPost.Checks
                         DragChecks.Windows(Check, () => Pump(), Save, suffix);
                         PeriodChecks.Windows(Check, () => Pump(), Save, suffix);
                         PstChecks.Windows(Check, () => Pump(), Save, suffix);
+                        TrayRegistered();
                     }
                     if (Half == "2") { Features(); continue; }
+
+                    // l'icona nell'area di notifica compare solo se è registrata nell'applicazione, non basta crearla
+                    void TrayRegistered()
+                    {
+                        var (start, keep) = (App.Start, App.Settings.KeepRunningInTray);
+                        App.Start = new StartOptions(false, Automatic: false);
+                        try
+                        {
+                            App.Settings.KeepRunningInTray = true;
+                            App.UpdateTray();
+                            Check(App.TrayForChecks is { IsVisible: true, Icon: not null, Menu.Items.Count: 4 }, "icona nell'area di notifica: registrata, con il suo menu");
+                            App.Settings.KeepRunningInTray = false;
+                            App.UpdateTray();
+                            Check(App.TrayForChecks == null, "opzione spenta: l'icona si toglie");
+                            App.Settings.KeepRunningInTray = true;
+                            App.UpdateTray();
+                            Check(App.TrayForChecks != null, "riaccesa: l'icona torna");
+                            App.Settings.KeepRunningInTray = false;
+                            App.UpdateTray();
+                        }
+                        finally { App.Start = start; App.Settings.KeepRunningInTray = keep; }
+                    }
 
                     // senza account: benvenuto
                     var emptyFolder = TempFolder("empty");

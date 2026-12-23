@@ -8,6 +8,15 @@
 
 export const versioni = [
   {
+    versione: '1.9.1',
+    data: '2026-12-23',
+    titolo: "L'icona vicino all'orologio",
+    voci: [
+      ['corretto', "**L'icona di DockPost vicino all'orologio** ora c'è: chiusa la finestra, un clic la riapre e con il tasto destro si sincronizza o si esce. Prima DockPost restava attivo ma l'icona non compariva."],
+      ['corretto', "**Il numero dei messaggi da leggere** si vede su quell'icona anche a finestra chiusa."],
+    ],
+  },
+  {
     versione: '1.9.0',
     data: '2026-12-23',
     titolo: 'Importa ed esporta i file PST',

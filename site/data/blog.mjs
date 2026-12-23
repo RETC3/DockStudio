@@ -14,6 +14,39 @@
 
 export const articoli = [
   {
+    slug: 'dockpost-1-9-1-icona-area-di-notifica',
+    data: '2026-12-23',
+    app: 'dockpost',
+    versione: '1.9.1',
+    tipo: 'uscita',
+    titolo: "DockPost 1.9.1: l'icona che mancava",
+    sommario: "A finestra chiusa DockPost restava attivo, ma senza icona vicino all'orologio. Ora c'è, con il numero dei messaggi da leggere.",
+    fatto: [
+      "**L'icona nell'area di notifica** compare quando DockPost è attivo, anche a finestra chiusa.",
+      "**Il numero dei messaggi da leggere** è su quell'icona.",
+    ],
+    meglio: [
+      "Con un clic sull'icona si riapre la finestra; con il tasto destro si sincronizza la posta o si esce.",
+      "Un controllo automatico in più verifica che l'icona sia registrata, prima di ogni uscita.",
+    ],
+    peggio: [
+      "Windows può mettere l'icona tra quelle nascoste, dietro la freccia accanto all'orologio: per averla sempre in vista va trascinata sulla barra.",
+    ],
+    testo: `Dalla 1.6.0 DockPost resta attivo quando chiudi la finestra, così la posta continua ad arrivare. Doveva restare anche la sua icona vicino all'orologio, ma non compariva.
+
+## Che cosa era successo
+
+È stato un errore nostro. DockPost preparava l'icona ma non la registrava, quindi Windows non la mostrava. Per lo stesso motivo, a finestra chiusa non si vedeva il numero dei messaggi da leggere.
+
+## Se non la vedi
+
+Windows 10 e 11 mettono spesso le icone nuove dietro la freccia accanto all'orologio. Aprila e trascina l'icona di DockPost sulla barra: da quel momento resta in vista.
+
+## Come aggiornare
+
+DockPost si aggiorna da solo, oppure puoi aprire DockStudio e premere **Aggiorna**.`,
+  },
+  {
     slug: 'dockpost-1-9-0-importa-esporta-pst',
     data: '2026-12-23',
     app: 'dockpost',

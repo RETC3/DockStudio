@@ -152,7 +152,7 @@ namespace DockPost
                     try { session.DisposeAsync().AsTask().Wait(3000); } catch { }
                 };
                 // senza, l'icona resterebbe nell'area di notifica finché non ci passa sopra il mouse
-                desktop.Exit += (_, _) => { if (_tray != null) { _tray.IsVisible = false; _tray.Dispose(); _tray = null; } };
+                desktop.Exit += (_, _) => RemoveTray();
             }
             var exe = Environment.ProcessPath;
             if (exe != null && !Start.Sample) new SuiteRegistry().Register(AppInfo.Identity.Name, AppInfo.Version, exe);
@@ -261,7 +261,7 @@ namespace DockPost
             if (Current == null) return;
             if (!StaysInTray)
             {
-                if (_tray != null) { _tray.IsVisible = false; _tray.Dispose(); _tray = null; }
+                RemoveTray();
                 return;
             }
             if (_tray != null) return;
@@ -283,7 +283,20 @@ namespace DockPost
             _tray.Clicked += (_, _) => (Current as App)?.ShowMain();
             _badgeShown = -1;
             UpdateTrayCount();
+            // Avalonia mostra l'icona solo quando è nell'elenco dell'applicazione: crearla non basta
+            TrayIcon.SetIcons(Current, new TrayIcons { _tray });
         }
+
+        private static void RemoveTray()
+        {
+            if (_tray == null) return;
+            if (Current != null) TrayIcon.SetIcons(Current, null);
+            _tray.Dispose();
+            _tray = null;
+        }
+
+        /// <summary>L'icona dell'area di notifica così come la vede Avalonia (null: non c'è).</summary>
+        internal static TrayIcon? TrayForChecks => Current != null && TrayIcon.GetIcons(Current) is { Count: > 0 } icons ? icons[0] : null;
 
         /// <summary>
         /// Richiesta da una seconda copia avviata (icona, menu Start, link mailto: da un altro programma): con un link
