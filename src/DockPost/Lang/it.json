@@ -44,6 +44,11 @@
   "message.noSubject": "(senza oggetto)",
   "message.to": "A:",
   "message.cc": "Cc:",
+  "message.recipients.more": "più altri {0}",
+  "message.recipients.all": "Mostra tutti i destinatari",
+  "message.recipients.less": "Mostra meno",
+  "message.sentAt": "Inviato: {0}",
+  "message.arrivedAt": "Arrivato: {0}",
 
   "images.blocked": "Le immagini su internet sono bloccate: scaricarle direbbe al mittente che hai aperto il messaggio.",
   "images.show": "Mostra le immagini",

@@ -164,6 +164,22 @@ namespace DockPost.Views
 
         // ---- Intestazione ---------------------------------------------------------------------------------
 
+        /// <summary>Il messaggio di cui si stanno vedendo tutti i destinatari.</summary>
+        private long? _expandedRow;
+        private UiTextBlock? _arrival;
+        internal string? ArrivalTextForChecks => _arrival?.Text;
+
+        /// <summary>
+        /// Quando il messaggio è arrivato: lo scrive il server di chi riceve nella prima intestazione Received.
+        /// Null per i messaggi mai passati da un server (inviati, bozze).
+        /// </summary>
+        internal static DateTimeOffset? ArrivalOf(MimeKit.MimeMessage message)
+        {
+            var received = message.Headers[MimeKit.HeaderId.Received];
+            int semicolon = received?.LastIndexOf(';') ?? -1;
+            return semicolon >= 0 && MimeKit.Utils.DateUtils.TryParse(received![(semicolon + 1)..].Trim(), out var date) && date.Year > 1970 ? date : null;
+        }
+
         private void BuildHeader(MessageRow row, MessageContent content, bool loadImages)
         {
             _header.Children.Clear();
@@ -181,23 +197,31 @@ namespace DockPost.Views
             // mittente, destinatari e data a sinistra; a destra i pulsanti di risposta (se chi ospita il riquadro li vuole)
             var info = new StackPanel { Spacing = 4 };
             info.Children.Add(fromLine);
-            var to = Composer.ToText(m.To);
-            if (to.Length > 0) info.Children.Add(Small(T("message.to") + " " + to));
-            var cc = Composer.ToText(m.Cc);
-            if (cc.Length > 0) info.Children.Add(Small(T("message.cc") + " " + cc));
+            if (_expandedRow != row.Id) _expandedRow = null;
+            var recipients = new RecipientList(m.To, m.Cc, _expandedRow == row.Id);
+            recipients.Toggled += open => _expandedRow = open ? row.Id : null;
+            info.Children.Add(recipients);
             // senza intestazione Date (bozze di Outlook) MimeKit dà l'anno 1: si usa la data dell'elenco
             var when = m.Date.Year > 1970 ? m.Date : row.Date;
-            info.Children.Add(Small(when.ToLocalTime().ToString("f", DockStudio.Core.Localization.Languages.Culture)));
-            if (Respond != null)
-            {
-                var row2 = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto") };
-                row2.Children.Add(info);
-                _respondButtons = RespondButtons();
-                Grid.SetColumn(_respondButtons, 1);
-                row2.Children.Add(_respondButtons);
-                _header.Children.Add(row2);
-            }
-            else _header.Children.Add(info);
+            // in alto a destra, sotto i pulsanti: quando è arrivato (o quando è stato scritto, se il server non lo dice)
+            var culture = DockStudio.Core.Localization.Languages.Culture;
+            var arrived = ArrivalOf(m) ?? when;
+            var date = Small(arrived.ToLocalTime().ToString("ddd ", culture) + arrived.ToLocalTime().ToString("g", culture));
+            date.TextWrapping = TextWrapping.NoWrap;
+            date.HorizontalAlignment = HorizontalAlignment.Right;
+            date.Margin = new Thickness(12, 0, 0, 0);
+            ToolTip.SetTip(date, string.Format(T("message.sentAt"), when.ToLocalTime().ToString("f", culture))
+                + (ArrivalOf(m) is { } at ? "\n" + string.Format(T("message.arrivedAt"), at.ToLocalTime().ToString("f", culture)) : ""));
+            _arrival = date;
+            var side = new StackPanel { Spacing = 6 };
+            if (Respond != null) side.Children.Add(_respondButtons = RespondButtons());
+            else date.Margin = new Thickness(12, 8, 0, 0);
+            side.Children.Add(date);
+            var top = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto") };
+            Grid.SetColumn(side, 1);
+            top.Children.Add(info);
+            top.Children.Add(side);
+            _header.Children.Add(top);
 
             if (content.RemoteImages > 0 && !loadImages)
             {

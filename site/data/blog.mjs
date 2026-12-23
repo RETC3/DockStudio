@@ -14,6 +14,41 @@
 
 export const articoli = [
   {
+    slug: 'dockpost-1-8-5-destinatari-ora-di-arrivo',
+    data: '2026-12-23',
+    app: 'dockpost',
+    versione: '1.8.5',
+    tipo: 'uscita',
+    titolo: 'DockPost 1.8.5: quaranta destinatari, una riga',
+    sommario: "Le mail mandate a molte persone non iniziano più con un muro di indirizzi, e l'ora di arrivo è sempre in vista.",
+    fatto: [
+      "**Destinatari su una riga**, con «più altri N» per aprire e chiudere l'elenco completo.",
+      "**Data e ora di arrivo** in alto a destra, sotto i pulsanti di risposta.",
+    ],
+    meglio: [
+      "I nomi visibili cambiano con la larghezza del riquadro.",
+      "Un elenco aperto molto lungo scorre al suo interno, e il messaggio resta sullo schermo.",
+      "Passando sulla data si vedono sia l'ora di invio sia quella di arrivo.",
+    ],
+    peggio: [
+      "L'elenco dei messaggi mostra ancora l'ora di invio: può esserci qualche minuto di differenza con quella nel messaggio.",
+      "Per vedere gli indirizzi bisogna aprire l'elenco, anche con un destinatario solo.",
+    ],
+    testo: `Una comunicazione mandata a tutto l'ufficio poteva occupare mezzo riquadro solo con i destinatari: nome e indirizzo di ognuno, uno dopo l'altro, prima di arrivare al testo.
+
+## Una riga sola
+
+Ora DockPost mostra i nomi che stanno su una riga e poi quanti ne restano, per esempio «più altri 34». Un clic apre l'elenco completo, diviso tra A e Cc e con gli indirizzi; **Mostra meno** lo richiude. Ogni nuovo messaggio si apre con l'elenco chiuso.
+
+## Quando è arrivata
+
+La data è passata in alto a destra, dove si trova subito, e indica quando la mail è arrivata al tuo server. Se il server non lo dice, come per i messaggi inviati, resta l'ora in cui è stata scritta.
+
+## Come aggiornare
+
+DockPost si aggiorna da solo, oppure puoi aprire DockStudio e premere **Aggiorna**.`,
+  },
+  {
     slug: 'dockpost-1-8-4-tabelle-allegati-cartelle',
     data: '2026-12-23',
     app: 'dockpost',

@@ -963,7 +963,7 @@ namespace DockPost.Checks
                     growing.Close();
                     Pump();
 
-                    SyncStatusChecks.Windows(Check, () => Pump(), Save, suffix, TempFolder); MessageWindowChecks.Windows(Check, () => Pump(), Save, suffix); ThreadChecks.Windows(Check, () => Pump(), Save, suffix); DraftChecks.Windows(Check, () => Pump(), Save, suffix); FolderTreeChecks.Windows(Check, () => Pump(), Save, suffix); TableChecks.Windows(Check, () => Pump(), Save, suffix);
+                    SyncStatusChecks.Windows(Check, () => Pump(), Save, suffix, TempFolder); MessageWindowChecks.Windows(Check, () => Pump(), Save, suffix); ThreadChecks.Windows(Check, () => Pump(), Save, suffix); DraftChecks.Windows(Check, () => Pump(), Save, suffix); FolderTreeChecks.Windows(Check, () => Pump(), Save, suffix); TableChecks.Windows(Check, () => Pump(), Save, suffix); RecipientChecks.Windows(Check, () => Pump(), Save, suffix);
 
                     // organizzare la posta: categorie, regola, azioni rapide, mittenti bloccati
                     var categories = MainWindow.DefaultCategories();

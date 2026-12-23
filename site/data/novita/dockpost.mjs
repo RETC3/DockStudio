@@ -8,6 +8,15 @@
 
 export const versioni = [
   {
+    versione: '1.8.5',
+    data: '2026-12-23',
+    titolo: 'Destinatari su una riga e ora di arrivo in vista',
+    voci: [
+      ['nuovo', "**Destinatari accorciati**: una riga con i nomi che ci stanno e «più altri N». Un clic apre l'elenco completo con gli indirizzi, un altro lo richiude."],
+      ['nuovo', "**Data e ora di arrivo** in alto a destra nel messaggio. Passandoci sopra con il mouse si vedono sia l'invio sia l'arrivo."],
+    ],
+  },
+  {
     versione: '1.8.4',
     data: '2026-12-23',
     titolo: 'Le tabelle si vedono, gli allegati pure, e le cartelle si chiudono',

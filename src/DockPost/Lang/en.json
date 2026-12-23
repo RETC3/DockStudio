@@ -44,6 +44,11 @@
   "message.noSubject": "(no subject)",
   "message.to": "To:",
   "message.cc": "Cc:",
+  "message.recipients.more": "plus {0} more",
+  "message.recipients.all": "Show all recipients",
+  "message.recipients.less": "Show less",
+  "message.sentAt": "Sent: {0}",
+  "message.arrivedAt": "Received: {0}",
 
   "images.blocked": "Pictures from the internet are blocked: downloading them would tell the sender you opened the message.",
   "images.show": "Show pictures",
