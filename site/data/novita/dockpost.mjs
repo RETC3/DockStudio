@@ -8,6 +8,16 @@
 
 export const versioni = [
   {
+    versione: '1.9.2',
+    data: '2026-12-23',
+    titolo: "Se l'accesso è rifiutato, si capisce perché",
+    voci: [
+      ['migliorato', "**Errore di accesso spiegato**: aggiungendo un account DockPost dice se ha rifiutato il server di ricezione (IMAP) o quello di invio (SMTP), con quale nome utente e che cosa ha risposto."],
+      ['nuovo', "**Occhio nel campo password**, per rileggere quello che hai scritto."],
+      ['migliorato', "La finestra per aggiungere un account è più larga e scorre da sola fino all'errore."],
+    ],
+  },
+  {
     versione: '1.9.1',
     data: '2026-12-23',
     titolo: "L'icona vicino all'orologio",

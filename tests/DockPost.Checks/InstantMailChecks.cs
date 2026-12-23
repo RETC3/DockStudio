@@ -31,6 +31,8 @@ namespace DockPost.Checks
             public readonly List<string> Commands = new();
             /// <summary>Il server sa eliminare per numero (UID EXPUNGE).</summary>
             public bool UidPlus;
+            /// <summary>Rifiuta l'accesso con questa risposta.</summary>
+            public string? Refuse;
             /// <summary>A questo UID c'è un messaggio diverso da prima.</summary>
             public int Changed;
             /// <summary>Messaggio segnato per l'eliminazione da un altro programma.</summary>
@@ -93,6 +95,13 @@ namespace DockPost.Checks
                         {
                             case "CAPABILITY":
                                 await writer.WriteLineAsync($"* CAPABILITY {Caps}");
+                                await writer.WriteLineAsync($"{tag} OK fatto");
+                                break;
+                            case "LOGIN" when Refuse != null:
+                                await writer.WriteLineAsync($"{tag} NO [AUTHENTICATIONFAILED] {Refuse}");
+                                break;
+                            case "STATUS":
+                                await writer.WriteLineAsync($"* STATUS INBOX (MESSAGES {Count})");
                                 await writer.WriteLineAsync($"{tag} OK fatto");
                                 break;
                             case "LOGIN":

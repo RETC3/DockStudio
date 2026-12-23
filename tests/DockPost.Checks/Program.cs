@@ -47,6 +47,7 @@ namespace DockPost.Checks
             Section("Messaggio con allegati", CheckContent);
             Section("Risposte e inoltri", CheckCompose);
             Section("Archivio locale", CheckStore);
+            Section("Accesso rifiutato", () => AccountErrorChecks.Run(Check, TempFolder));
             Section("Periodo da sincronizzare", () => PeriodChecks.Run(Check, TempFolder));
             Section("File PST", () => PstChecks.Run(Check, TempFolder));
             Section("Ricerca", CheckSearch);
@@ -808,6 +809,7 @@ namespace DockPost.Checks
                         RecipientChecks.Windows(Check, () => Pump(), Save, suffix);
                         SelectionChecks.Windows(Check, () => Pump(), Save, suffix);
                         DragChecks.Windows(Check, () => Pump(), Save, suffix);
+                        AccountErrorChecks.Windows(Check, () => Pump(), Save, suffix);
                         PeriodChecks.Windows(Check, () => Pump(), Save, suffix);
                         PstChecks.Windows(Check, () => Pump(), Save, suffix);
                         TrayRegistered();

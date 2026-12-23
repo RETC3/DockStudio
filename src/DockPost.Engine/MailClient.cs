@@ -40,6 +40,12 @@ namespace DockPost.Engine
 
         public MailErrorKind Kind { get; }
         public string Server { get; }
+        /// <summary>Errore del server di invio (SMTP): quello di ricezione può avere lo stesso nome.</summary>
+        public bool Outgoing { get; private init; }
+
+        /// <summary>Come <see cref="Wrap"/>, per il server di invio.</summary>
+        public static MailException WrapOutgoing(Exception ex, string server) =>
+            ex is MailException ? Wrap(ex, server) : new(Wrap(ex, server).Kind, server, ex) { Outgoing = true };
 
         public static MailException Wrap(Exception ex, string server) => ex switch
         {
@@ -182,7 +188,7 @@ namespace DockPost.Engine
                 await smtp.DisconnectAsync(true, cancel);
             }
             catch (OperationCanceledException) { throw; }
-            catch (Exception ex) { throw MailException.Wrap(ex, Account.Smtp.Host); }
+            catch (Exception ex) { throw MailException.WrapOutgoing(ex, Account.Smtp.Host); }
         }
 
         // ---- Cartelle e sincronizzazione ------------------------------------------------------------------
@@ -708,7 +714,7 @@ namespace DockPost.Engine
                 await smtp.DisconnectAsync(true, cancel);
             }
             catch (OperationCanceledException) { throw; }
-            catch (Exception ex) { throw MailException.Wrap(ex, Account.Smtp.Host); }
+            catch (Exception ex) { throw MailException.WrapOutgoing(ex, Account.Smtp.Host); }
 
             if (Account.ServerSavesSent) return;
             var sent = Store.Folders(Account.Id).FirstOrDefault(f => f.Kind == FolderKind.Sent);

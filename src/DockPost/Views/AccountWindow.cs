@@ -28,7 +28,7 @@ namespace DockPost.Views
         private readonly MailSession _mail;
         private readonly TextBox _name = new();
         private readonly TextBox _email = new();
-        private readonly TextBox _password = new() { PasswordChar = '•', RevealPassword = false };
+        private readonly TextBox _password = AccountDialog.PasswordBox();
         private readonly UiTextBlock _passwordLabel;
         private readonly ComboBox _period = new() { HorizontalAlignment = HorizontalAlignment.Stretch };
         private readonly UiTextBlock _provider = new() { Classes = { "muted" }, TextWrapping = TextWrapping.Wrap, IsVisible = false };
@@ -59,7 +59,7 @@ namespace DockPost.Views
             _mail = mail;
             Title = P("account.title");
             Icon = AppInfo.Icon;
-            Width = 520;
+            Width = 600; // i nomi dei server si devono leggere per intero
 
             foreach (var box in new[] { _imapSecurity, _smtpSecurity })
                 box.ItemsSource = new[] { "SSL/TLS", "STARTTLS", P("account.noSecurity") };
@@ -188,6 +188,8 @@ namespace DockPost.Views
         internal int Period => (_period.SelectedItem as ComboBoxItem)?.Tag as int? ?? 90;
         internal ComboBox PeriodForChecks => _period;
 
+        internal void ShowErrorForChecks(string password, MailException error, Account account) { _password.Text = password; Error(AccountDialog.Explain(error, account)); }
+
         internal bool PasswordVisibleForChecks => _password.IsVisible;
 
         private static UiTextBlock Label(string text) => new() { Text = text, Margin = new Thickness(0, 4, 0, -4), FontSize = 13 };
@@ -306,6 +308,8 @@ namespace DockPost.Views
         {
             _error.Text = text;
             _error.IsVisible = text != null;
+            // con le impostazioni dei server aperte l'errore finirebbe sotto il bordo: si scorre fino ai pulsanti
+            if (text != null) Dispatcher.UIThread.Post(() => _connect.BringIntoView(), DispatcherPriority.Background);
         }
 
         private async Task Connect()
@@ -366,7 +370,7 @@ namespace DockPost.Views
                 var wrapped = ex is MailException m ? m : MailException.Wrap(ex, account.Imap.Host);
                 Error(account.Auth == AuthKind.Microsoft && (wrapped.Kind == MailErrorKind.Authentication || wrapped.Server == GraphMail.Host)
                     ? MicrosoftDenied(wrapped, account)
-                    : MainWindow.Explain(wrapped));
+                    : AccountDialog.Explain(wrapped, account));
                 if (ex is MailException { Kind: MailErrorKind.Network or MailErrorKind.Certificate }) _manual.IsExpanded = true;
             }
             finally { Busy(false); }

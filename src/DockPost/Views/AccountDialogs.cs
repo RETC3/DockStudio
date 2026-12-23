@@ -39,6 +39,21 @@ namespace DockPost.Views
             Error.IsVisible = text != null;
         }
 
+        /// <summary>
+        /// L'errore di una prova di connessione: se l'accesso è rifiutato dice da quale server (ricezione o invio), con
+        /// quale nome utente e con quale risposta, perché il motivo vero (casella sospesa, IMAP spento...) sta lì.
+        /// </summary>
+        internal static string Explain(MailException error, Account account)
+        {
+            if (error.Kind != MailErrorKind.Authentication) return MainWindow.Explain(error);
+            var text = DockPost.Text.F(error.Outgoing ? "account.deniedOutgoing" : "account.deniedIncoming", error.Server, account.UserName);
+            var reply = error.InnerException?.Message ?? error.Message;
+            return string.IsNullOrWhiteSpace(reply) ? text : text + "\n\n" + DockPost.Text.F("account.serverReply", reply.Trim());
+        }
+
+        /// <summary>Campo password con l'occhio per rileggere quello che si è scritto.</summary>
+        internal static TextBox PasswordBox() => new() { PasswordChar = '•', Classes = { "revealPasswordButton" } };
+
         /// <summary>Prova IMAP e SMTP con l'account indicato e la password (o quella salvata).</summary>
         protected async Task<bool> TryConnect(Account candidate, string? password)
         {
@@ -56,7 +71,7 @@ namespace DockPost.Views
             }
             catch (Exception ex)
             {
-                ShowError(MainWindow.Explain(ex is MailException ? ex : MailException.Wrap(ex, candidate.Imap.Host)));
+                ShowError(Explain(ex is MailException m ? m : MailException.Wrap(ex, candidate.Imap.Host), candidate));
                 return false;
             }
             finally { Busy.IsVisible = false; }
@@ -122,7 +137,7 @@ namespace DockPost.Views
     {
         public PasswordWindow(MailSession mail, Account account) : base(mail, account, P("info.password"))
         {
-            var password = new TextBox { PasswordChar = '•' };
+            var password = PasswordBox();
             var save = ButtonFor(P("info.saveTest"), async () =>
             {
                 var value = password.Text ?? "";

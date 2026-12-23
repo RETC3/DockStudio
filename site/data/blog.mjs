@@ -14,6 +14,41 @@
 
 export const articoli = [
   {
+    slug: 'dockpost-1-9-2-errore-di-accesso-spiegato',
+    data: '2026-12-23',
+    app: 'dockpost',
+    versione: '1.9.2',
+    tipo: 'uscita',
+    titolo: "DockPost 1.9.2: «password sbagliata» non basta",
+    sommario: "Se un account non si collega, DockPost dice quale server ha rifiutato l'accesso e che cosa ha risposto.",
+    fatto: [
+      "**Errore di accesso spiegato**: ricezione o invio, nome utente usato e risposta del server.",
+      "**Occhio nel campo password**, per rileggere quello che si è scritto.",
+    ],
+    meglio: [
+      "Se la ricezione funziona e l'invio no, DockPost lo dice: nome utente e password vanno bene per la ricezione.",
+      "I nomi dei server si leggono meglio e la finestra scorre da sola fino all'errore.",
+    ],
+    peggio: [
+      "La risposta del server è mostrata così com'è: spesso è in inglese e a volte dice poco.",
+    ],
+    testo: `Una casella di posta usa due server: uno per ricevere (IMAP) e uno per inviare (SMTP). Quando si aggiunge un account DockPost li prova tutti e due. Finora, se uno dei due rifiutava l'accesso, la frase era sempre la stessa: «Il server non ha accettato nome utente o password». Anche quando la password era giusta.
+
+## Che cosa si legge adesso
+
+DockPost scrive quale server ha rifiutato, con quale nome utente, e riporta la sua risposta. Lì spesso c'è il motivo vero: casella sospesa, accesso dai programmi di posta spento, troppi tentativi.
+
+## Se un account non si collega
+
+- Rileggi la password con l'occhio nel campo.
+- Prova la stessa password nella webmail del tuo provider.
+- Se lì funziona, chiedi al provider qual è il nome utente e se IMAP e SMTP sono attivi per la tua casella.
+
+## Come aggiornare
+
+DockPost si aggiorna da solo, oppure puoi aprire DockStudio e premere **Aggiorna**.`,
+  },
+  {
     slug: 'dockpost-1-9-1-icona-area-di-notifica',
     data: '2026-12-23',
     app: 'dockpost',
