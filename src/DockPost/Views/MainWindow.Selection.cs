@@ -93,9 +93,10 @@ namespace DockPost.Views
         }
 
         /// <summary>Dopo aver tolto i messaggi scelti dalla cartella si passa a quello che segue.</summary>
-        private void AfterRemoval(int index, bool many)
+        private void AfterRemoval(int index)
         {
-            if (many) LoadMessages(keepSelection: false);
+            // l'elenco si ricarica subito: con quello vecchio si sceglierebbe il messaggio appena tolto
+            LoadMessages(keepSelection: false);
             SelectNear(index);
         }
 
@@ -106,6 +107,17 @@ namespace DockPost.Views
             if (rows.Count == 0) return;
             bool seen = rows.Any(r => !r.Seen);
             await Run(() => _mail.SetFlagsAsync(rows, seen, null));
+        }
+
+        /// <summary>
+        /// Clic sul simbolo a sinistra di un messaggio: letto o da leggere, senza sceglierlo. In una conversazione vale
+        /// per tutti i suoi messaggi.
+        /// </summary>
+        private async Task ToggleReadEntry(MessageEntry entry)
+        {
+            var rows = entry.IsThread ? entry.Members! : new[] { entry.Row };
+            bool seen = rows.Any(r => !r.Seen);
+            await Run(() => _mail.SetFlagsAsync(rows.Where(r => r.Seen != seen).ToList(), seen, null));
         }
 
         private async Task MarkSelected(bool seen)

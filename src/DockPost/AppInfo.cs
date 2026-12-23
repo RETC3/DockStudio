@@ -138,6 +138,11 @@ namespace DockPost
         /// <summary>Cartelle con le sottocartelle in vista (account|percorso); le altre sono chiuse.</summary>
         public System.Collections.Generic.List<string> ExpandedFolders { get; set; } = new();
 
+        /// <summary>Scegliendo un messaggio lo si segna letto; spento, resta da leggere finché non lo si segna.</summary>
+        public bool MarkReadOnSelect { get; set; } = true;
+        /// <summary>Quante volte si è spostata la posta in ogni cartella (account|percorso), per il riquadro Sposta.</summary>
+        public System.Collections.Generic.List<MoveTarget> MoveTargets { get; set; } = new();
+
         // ---- Opzioni ----
         /// <summary>Colore principale scelto (#RRGGBB) o null per il turchese di DockPost.</summary>
         public string? AccentColor { get; set; }
@@ -176,6 +181,13 @@ namespace DockPost
         public System.Collections.Generic.List<DockPost.Engine.QuickStep>? QuickSteps { get; set; }
         /// <summary>Mittenti bloccati: indirizzi o domini ("@esempio.it"), in minuscolo.</summary>
         public System.Collections.Generic.List<string> BlockedSenders { get; set; } = new();
+    }
+
+    /// <summary>Una cartella in cui si è spostata la posta, e quante volte.</summary>
+    public sealed class MoveTarget
+    {
+        public string Folder { get; set; } = "";
+        public int Count { get; set; }
     }
 
     public sealed class SavedSearch

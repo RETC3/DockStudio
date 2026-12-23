@@ -8,6 +8,19 @@
 
 export const versioni = [
   {
+    versione: '1.10.0',
+    data: '2026-12-23',
+    titolo: 'Letto con un clic, cartelle frequenti e PDF da modificare',
+    voci: [
+      ['nuovo', "**Clic sul simbolo a sinistra** di una mail, il cerchio o la barra colorata: la segna letta o da leggere senza aprirla."],
+      ['migliorato', "**Ctrl+Q** passa da letta a da leggere e viceversa, anche su più mail e nella finestra del messaggio."],
+      ['nuovo', "**Letto alla selezione, a scelta**: in File › Opzioni › Posta puoi decidere che una mail resti da leggere finché non la segni tu."],
+      ['nuovo', "**Le 3 cartelle in cui sposti di più** in un riquadro accanto a Sposta: un clic e le mail scelte sono lì."],
+      ['nuovo', "**Modifica PDF** in Home quando la mail ha un PDF allegato: si apre in DockPDF, su una copia in Documenti › DockPost. Se DockPDF manca, DockPost ti chiede se installarlo."],
+      ['corretto', "Dopo aver spostato, archiviato o eliminato una sola mail viene scelta la successiva."],
+    ],
+  },
+  {
     versione: '1.9.2',
     data: '2026-12-23',
     titolo: "Se l'accesso è rifiutato, si capisce perché",

@@ -494,6 +494,7 @@ namespace DockPost.Views
                 Row(T("options.instant"), T("options.instantDetail"), Switch(s.InstantMail, v => { s.InstantMail = v; Save(); _main.RestartAutoSync(); })),
                 Row(T("options.checkEvery"), T("options.checkEveryDetail"), Choice(every, s.CheckEveryMinutes, v => { s.CheckEveryMinutes = v; Save(); _main.RestartAutoSync(); }, 200)),
                 Row(T("options.alert"), T("options.alertDetail"), Switch(s.NewMailAlert, v => { s.NewMailAlert = v; Save(); })),
+                Row(T("options.markRead"), T("options.markReadDetail"), Switch(s.MarkReadOnSelect, v => { s.MarkReadOnSelect = v; Save(); })),
                 Row(T("view.readingPane"), null, Choice(reading, s.ReadingPane, v => { s.ReadingPane = v; Save(); }, 200)),
                 Row(T("view.group"), null, Switch(s.GroupByDate, v => { s.GroupByDate = v; Save(); }))));
 

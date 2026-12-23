@@ -34,6 +34,8 @@ namespace DockPost.Views
         private readonly ScrollViewer _scroll;
         private readonly UiTextBlock _placeholder = new() { Classes = { "muted" }, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(24) };
         private MessageContent? _content;
+        /// <summary>Il messaggio mostrato, con i suoi allegati (null se non ce n'è uno).</summary>
+        internal MessageContent? Content => _content;
         private MessageRow? _row;
         private CancellationTokenSource? _imageCancel;
 

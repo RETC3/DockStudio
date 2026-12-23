@@ -3,14 +3,14 @@ using System.IO;
 using System.Runtime.Versioning;
 using Microsoft.Win32;
 
-namespace DockStudio.Launcher
+namespace DockStudio.Core.Windows
 {
     /// <summary>
     /// Le app nell'elenco "App installate" di Windows: chiavi Uninstall scritte dagli installer Inno Setup
     /// (per l'utente in HKCU, per tutto il computer in HKLM, quando le installerà il pacchetto aziende).
     /// </summary>
     [SupportedOSPlatform("windows")]
-    internal static class WindowsInstalls
+    public static class InstalledApps
     {
         private const string UninstallKey = @"Software\Microsoft\Windows\CurrentVersion\Uninstall";
 

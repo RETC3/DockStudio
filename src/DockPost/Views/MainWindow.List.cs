@@ -3,9 +3,11 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using System.Threading;
+using System.Threading.Tasks;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Templates;
+using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Media;
 using DockPost.Engine;
@@ -54,7 +56,7 @@ namespace DockPost.Views
                     Avalonia.Threading.Dispatcher.UIThread.Post(() => LoadMessages(keepSelection: true));
                 }
             };
-            _messages.DoubleTapped += (_, _) => { if (One is { } r) OpenInWindow(r); };
+            _messages.DoubleTapped += (_, e) => { if (e.Source is Visual v && IsReadMark(v)) return; if (One is { } r) OpenInWindow(r); };
             _messages.ContextMenu = BuildMessageMenu();
             EnableDragging();
 
@@ -453,6 +455,32 @@ namespace DockPost.Views
             };
         }
 
+        /// <summary>Bozze e Posta in uscita non si segnano lette o da leggere.</summary>
+        private bool CanMark(MessageRow row) => _mail.Store.FolderById(row.FolderId)?.Kind is not (FolderKind.Drafts or FolderKind.Outbox);
+
+        private static string ReadMarkTip(bool unread) => T(unread ? "action.markRead" : "action.markUnread") + " (Ctrl+Q)";
+
+        /// <summary>Il bordo sinistro della riga, con la barra colorata di chi è da leggere: un clic cambia letto e da leggere.</summary>
+        private static Control ReadMarkArea(bool unread, int columns, int rows)
+        {
+            var area = new Border { Background = Brushes.Transparent, Margin = new Thickness(-12, -4, 0, -4), Classes = { "readmark" }, Cursor = new Cursor(StandardCursorType.Hand) };
+            ToolTip.SetTip(area, ReadMarkTip(unread));
+            Grid.SetColumnSpan(area, columns);
+            Grid.SetRowSpan(area, rows);
+            return area;
+        }
+
+        /// <summary>Il cerchio con le iniziali cambia letto e da leggere: sotto il puntatore mostra la busta.</summary>
+        private static void MakeReadMark(Control avatar, bool unread)
+        {
+            avatar.Classes.Add("readmark");
+            avatar.Cursor = new Cursor(StandardCursorType.Hand);
+            ToolTip.SetTip(avatar, ReadMarkTip(unread));
+            if (avatar is not Border { Child: { } initials } circle) return;
+            circle.PointerEntered += (_, _) => circle.Child = Icons.Glyph(unread ? Icons.Read : Icons.Mail, circle.Width * 0.42, Brushes.White);
+            circle.PointerExited += (_, _) => circle.Child = initials;
+        }
+
         private Control MessageView(MessageEntry entry)
         {
             var row = entry.Row;
@@ -464,12 +492,15 @@ namespace DockPost.Views
             var bar = new Border { Width = 3, CornerRadius = new CornerRadius(2), Background = unread ? accent : Brushes.Transparent };
             Grid.SetRowSpan(bar, 3);
             grid.Children.Add(bar);
+            bool draft = !thread && IsDraftRow(row);
+            bool markable = CanMark(row);
+            if (markable) grid.Children.Add(ReadMarkArea(unread, 2, 3));
             double size = child ? 24 : tight ? 28 : 34;
             // bozza: come Outlook, «[Bozza]» in rosso e i destinatari al posto del mittente
-            bool draft = !thread && IsDraftRow(row);
             var (toName, toAddress, recipients) = draft ? DraftRecipients(row.To) : ("", "", "");
             var avatar = draft ? Avatar(toName, toAddress, size) : Avatar(row.FromName, row.FromAddress, size);
             avatar.Margin = new Thickness(thread ? 0 : 8, 2, 10, 0);
+            if (markable) MakeReadMark(avatar, unread);
             Control left = avatar;
             if (thread)
                 left = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Top, Children = { ThreadChevron(entry), avatar } };
@@ -671,6 +702,7 @@ namespace DockPost.Views
             var columns = VisibleColumns;
             var grid = new Grid { ColumnDefinitions = ColumnDefinitionsFor(columns), MinHeight = 20 };
             grid.Children.Add(new Border { Width = 3, CornerRadius = new CornerRadius(2), Background = unread ? accent : Brushes.Transparent });
+            if (CanMark(row)) grid.Children.Add(ReadMarkArea(unread, 1, 1));
 
             UiTextBlock Cell(string text, bool muted = false)
             {
@@ -846,14 +878,13 @@ namespace DockPost.Views
         /// <summary>Messaggi mostrati al massimo in un elenco.</summary>
         private const int ListLimit = 50000;
 
-        private void FillMoveMenu(MenuFlyout flyout) => FillMoveMenu(flyout, SelectedRows, () => AfterRemoval(_moveFrom, _movedMany));
+        private void FillMoveMenu(MenuFlyout flyout) => FillMoveMenu(flyout, SelectedRows, () => AfterRemoval(_moveFrom));
 
         /// <summary>Le cartelle dell'account del messaggio; <paramref name="moved"/> dopo lo spostamento.</summary>
         internal void FillMoveMenu(MenuFlyout flyout, MessageRow? target, Action? moved) =>
             FillMoveMenu(flyout, target is { } row ? new[] { row } : Array.Empty<MessageRow>(), moved);
 
         private int _moveFrom;
-        private bool _movedMany;
 
         private void FillMoveMenu(MenuFlyout flyout, IReadOnlyList<MessageRow> rows, Action? moved)
         {
@@ -865,21 +896,31 @@ namespace DockPost.Views
                 flyout.Items.Add(new MenuItem { Header = T("move.manyAccounts"), IsEnabled = false });
                 return;
             }
+            // senza il riquadro nel nastro (finestra stretta) le cartelle più usate stanno in cima al menu
+            if (_homeLevel >= BoxHiddenLevel && FrequentFolders(account.Id).Where(f => rows.Any(r => r.FolderId != f.Id)).ToList() is { Count: > 0 } frequent)
+            {
+                foreach (var f in frequent)
+                    flyout.Items.Add(Item(FolderTitle(f), async () => await MoveRows(rows, f, moved), icon: Icons.Glyph(FolderGlyph(f.Kind), 13)));
+                flyout.Items.Add(new Separator());
+            }
             foreach (var f in _mail.Store.Folders(account.Id).Where(f => rows.Any(r => r.FolderId != f.Id) && f.Kind != FolderKind.Outbox))
             {
                 var item = new MenuItem { Header = new string(' ', f.Depth * 3) + FolderTitle(f), Icon = Icons.Glyph(FolderGlyph(f.Kind), 13) };
-                item.Click += async (_, _) =>
-                {
-                    (_moveFrom, _movedMany) = (FirstSelectedIndex, rows.Count > 1);
-                    await Run(async () =>
-                    {
-                        await _mail.MoveAsync(rows, f.Id);
-                        _status.Text = rows.Count > 1 ? F("status.movedMany", rows.Count, FolderTitle(f)) : F("status.moved", FolderTitle(f));
-                    });
-                    moved?.Invoke();
-                };
+                item.Click += async (_, _) => await MoveRows(rows, f, moved);
                 flyout.Items.Add(item);
             }
+        }
+
+        private async Task MoveRows(IReadOnlyList<MessageRow> rows, FolderInfo f, Action? moved)
+        {
+            _moveFrom = FirstSelectedIndex;
+            await Run(async () =>
+            {
+                await _mail.MoveAsync(rows, f.Id);
+                RememberMove(f.Id);
+                _status.Text = rows.Count > 1 ? F("status.movedMany", rows.Count, FolderTitle(f)) : F("status.moved", FolderTitle(f));
+            });
+            moved?.Invoke();
         }
 
         // ---- Lettura --------------------------------------------------------------------------------------
@@ -924,7 +965,8 @@ namespace DockPost.Views
                 if (IsDraftRow(row) && App.Settings.ReadingPane != "Off" && await OpenSavedDraft(row, content)) return;
                 _reading.Show(row, content, App.Settings.TrustedImageSenders.Contains(row.FromAddress.ToLowerInvariant()));
                 _shownId = row.Id;
-                if (!row.Seen)
+                UpdateButtons();
+                if (!row.Seen && App.Settings.MarkReadOnSelect)
                 {
                     _selected = row with { Seen = true };
                     await _mail.SetFlagsAsync(row, true, null);

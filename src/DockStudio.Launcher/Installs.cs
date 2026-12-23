@@ -40,7 +40,7 @@ namespace DockStudio.Launcher
             {
                 string? exe = registered.FirstOrDefault(a => string.Equals(a.Name, app.Name, StringComparison.OrdinalIgnoreCase))?.ExePath;
                 if (OperatingSystem.IsWindows() && (exe == null || !File.Exists(exe)))
-                    exe = WindowsInstalls.ExePath(app.Name);
+                    exe = DockStudio.Core.Windows.InstalledApps.ExePath(app.Name);
                 if (exe == null || !File.Exists(exe)) continue;
                 result[app.Slug] = new InstalledApp(app.Name, ExeVersion(exe), exe);
             }

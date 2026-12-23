@@ -14,6 +14,46 @@
 
 export const articoli = [
   {
+    slug: 'dockpost-1-10-0-meno-clic',
+    data: '2026-12-23',
+    app: 'dockpost',
+    versione: '1.10.0',
+    tipo: 'uscita',
+    titolo: 'DockPost 1.10: meno clic per le cose di ogni giorno',
+    sommario: "Segnare una mail come letta, spostarla nella cartella solita, modificare un PDF allegato: ora si fa con un clic.",
+    fatto: [
+      "**Letto e da leggere con un clic** sul simbolo a sinistra della mail, o con `Ctrl+Q`.",
+      "**Un'opzione** per non segnare lette le mail quando le selezioni.",
+      "**Riquadro delle cartelle frequenti** accanto a Sposta.",
+      "**Modifica PDF**: gli allegati PDF si aprono in DockPDF.",
+    ],
+    meglio: [
+      "Dopo aver spostato, archiviato o eliminato una sola mail viene scelta la successiva.",
+      "Nelle finestre strette la barra Home si compatta meglio.",
+    ],
+    peggio: [
+      "Il riquadro delle cartelle all'inizio è vuoto: si riempie con i tuoi spostamenti. Nelle finestre molto strette non c'è, e le stesse cartelle stanno in cima al menu Sposta.",
+      "Il PDF modificato non torna da solo nella mail: per rispedirlo va allegato a un messaggio nuovo.",
+    ],
+    testo: `Questa versione nasce dall'uso quotidiano: piccoli gesti che si ripetono decine di volte al giorno e che chiedevano un clic di troppo.
+
+## Letta o da leggere
+
+Il cerchio con le iniziali, a sinistra di ogni mail, ora è un pulsante: un clic la segna letta, un altro la rimette da leggere, senza aprirla. \`Ctrl+Q\` fa lo stesso sulle mail scelte. Se usi «da leggere» come promemoria, in **File › Opzioni › Posta** puoi spegnere **Segna come letto il messaggio selezionato**: decidi sempre tu.
+
+## Le cartelle di sempre
+
+Accanto a **Sposta** c'è un riquadro con le tre cartelle in cui sposti di più, diverse per ogni account. Contano gli spostamenti dal menu, dal riquadro e quelli fatti trascinando. Il conteggio resta sul tuo computer.
+
+## I PDF allegati
+
+Se la mail ha un PDF allegato, in Home compare **Modifica PDF**. Il file si apre in DockPDF su una copia, in Documenti › DockPost, e l'originale nella mail non cambia. Se DockPDF non è installato, DockPost chiede prima di scaricarlo.
+
+## Come aggiornare
+
+DockPost si aggiorna da solo, oppure puoi aprire DockStudio e premere **Aggiorna**.`,
+  },
+  {
     slug: 'dockpost-1-9-2-errore-di-accesso-spiegato',
     data: '2026-12-23',
     app: 'dockpost',

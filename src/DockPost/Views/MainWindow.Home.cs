@@ -19,9 +19,9 @@ namespace DockPost.Views
     public sealed partial class MainWindow
     {
         private const double RibbonHeight = 68;
-        /// <summary>Quanto è stretto il nastro Home: 0 = largo, 1 = Rispondi in colonna, 2 = anche Elimina e Azioni rapide, 3 = Azioni rapide in un menu.</summary>
+        /// <summary>Quanto è stretto il nastro Home: 0 = largo, 1 = Rispondi in colonna, 2 = anche Elimina e Azioni rapide, 3 = Azioni rapide in un menu, 4 = senza il riquadro delle cartelle.</summary>
         private int _homeLevel;
-        private readonly double[] _homeWidths = new double[4];
+        private readonly double[] _homeWidths = new double[5];
 
         // ---- Pezzi del nastro ------------------------------------------------------------------------------
 
@@ -189,7 +189,8 @@ namespace DockPost.Views
             });
 
             // Sposta
-            var move = Selection(Big(Icons.Move, T("home.move"), null, dropDown: true));
+            bool tight = _homeLevel >= 3;
+            var move = Selection(tight ? Small(Icons.Move, T("home.move"), null, dropDown: true) : Big(Icons.Move, T("home.move"), null, dropDown: true));
             move.Flyout = Menu(FillMoveMenu);
             var rules = Account(Small(Icons.Rules, T("home.rules"), null, dropDown: true));
             rules.Flyout = Menu(m =>
@@ -234,13 +235,23 @@ namespace DockPost.Views
             {
                 Group(T("home.groupNew"), newMail, newItems), Divider(),
                 narrow ? Group(T("home.groupDelete"), Stack(ignore, clean, junk), Stack(delete, deleteForever, archive)) : Group(T("home.groupDelete"), Stack(ignore, clean, junk), delete, deleteMenu, archive), Divider(),
-                _homeLevel >= 1 ? Group(T("home.groupRespond"), Stack(reply, replyAll, forward), Stack(more)) : Group(T("home.groupRespond"), reply, replyAll, forward, Stack(more)), Divider(),
+                _homeLevel >= 1 ? Group(T("home.groupRespond"), Stack(reply, replyAll, forward), Stack(more, PdfButton(big: false))) : Group(T("home.groupRespond"), reply, replyAll, forward, Stack(more)), Divider(),
                 Group(T("home.groupQuickSteps"), _homeLevel >= 3 ? QuickStepsButton() : QuickStepsGallery(narrow ? 1 : 2)), Divider(),
-                Group(T("home.groupMove"), move, Stack(rules, notes)), Divider(),
-                Group(T("home.groupTags"), Stack(read, categorize, complete)), Divider(),
-                Group(T("home.groupFind"), Stack(filter)),
+                // ancora più stretto: Sposta, Regole e Filtra posta in una colonna, per tenere il riquadro delle cartelle
+                !tight ? Group(T("home.groupMove"), move, MoveBox(), Stack(rules, notes))
+                    : _homeLevel >= BoxHiddenLevel ? Group(T("home.groupMoveFind"), Stack(move, rules, filter))
+                    : Group(T("home.groupMoveFind"), Stack(move, rules, filter), MoveBox()), Divider(),
+                Group(T("home.groupTags"), Stack(read, categorize, complete)),
             })
                 groups.Children.Add(c);
+            if (!tight)
+            {
+                groups.Children.Add(Divider());
+                groups.Children.Add(Group(T("home.groupFind"), Stack(filter)));
+            }
+            if (_homeLevel == 0) groups.Children.Add(PdfGroup());
+            UpdateMoveBox();
+            UpdatePdfButton();
 
             return AdaptiveRibbon(groups, "home", () => _homeLevel, l => _homeLevel = l, _homeWidths);
         }
@@ -404,14 +415,14 @@ namespace DockPost.Views
                 if (compose != null) { _status.Text = T("status.oneOnly"); return; }
                 int first = SelectedListIndex;
                 foreach (var r in rows) await RunQuickStep(step, r);
-                if (step.Actions.Any(a => a.Removes)) AfterRemoval(first, many: true);
+                if (step.Actions.Any(a => a.Removes)) AfterRemoval(first);
                 return;
             }
             var row = _selected;
             if (row == null && compose?.Kind != MailActionKind.NewMessage) return;
             int index = SelectedListIndex;
             await RunQuickStep(step, row);
-            if (row != null && step.Actions.Any(a => a.Removes && !a.Composes)) SelectNear(index);
+            if (row != null && step.Actions.Any(a => a.Removes && !a.Composes)) AfterRemoval(index);
         }
 
         /// <summary>Esegue un'azione rapida su un messaggio (o senza, se crea solo un messaggio nuovo).</summary>
@@ -502,7 +513,7 @@ namespace DockPost.Views
         {
             if (One is not { } row) return;
             int index = SelectedListIndex;
-            if (await IgnoreRow(row, this)) SelectNear(index);
+            if (await IgnoreRow(row, this)) AfterRemoval(index);
         }
 
         /// <summary>Ignora la conversazione del messaggio (o smette di ignorarla); true se il messaggio è andato nel Cestino.</summary>
@@ -549,7 +560,7 @@ namespace DockPost.Views
             int index = SelectedListIndex;
             bool any = false;
             foreach (var row in rows) any |= await BlockSender(row);
-            if (any) AfterRemoval(index, rows.Count > 1);
+            if (any) AfterRemoval(index);
         }
 
         /// <summary>Blocca il mittente del messaggio e lo sposta in Posta indesiderata.</summary>

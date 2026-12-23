@@ -256,6 +256,8 @@ namespace DockPost.Views
             foreach (var b in _selectionButtons) b.IsEnabled = one;
             foreach (var b in _singleButtons) b.IsEnabled = One != null;
             foreach (var b in _accountButtons) b.IsEnabled = _mail.Accounts.Items.Count > 0;
+            UpdateMoveBox();
+            UpdatePdfButton();
             if (_readButtonLabel != null) _readButtonLabel.Text = _selected is { Seen: true } ? T("action.markUnread") : T("action.markRead");
             if (_flagButtonLabel != null) _flagButtonLabel.Text = _selected is { Flagged: true } ? T("action.unflag") : T("action.flag");
         }

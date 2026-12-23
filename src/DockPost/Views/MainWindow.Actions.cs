@@ -32,7 +32,7 @@ namespace DockPost.Views
                 case Key.R when ctrl: Compose(One, DraftKind.Reply); break;
                 case Key.F when ctrl && shift: Compose(One, DraftKind.Forward); break;
                 case Key.E when ctrl: _search.Focus(); break;
-                case Key.Q when ctrl: _ = MarkSelected(true); break;
+                case Key.Q when ctrl: _ = ToggleReadSelected(); break;
                 case Key.U when ctrl: _ = MarkSelected(false); break;
                 case Key.Delete: _ = DeleteSelected(shift); break;
                 case Key.F5: SendReceive(); break;
@@ -63,7 +63,7 @@ namespace DockPost.Views
         {
             if (SelectedRows is not { Count: > 0 } rows) return;
             int index = SelectedListIndex;
-            if (await DeleteRows(rows, permanent, this)) AfterRemoval(index, rows.Count > 1);
+            if (await DeleteRows(rows, permanent, this)) AfterRemoval(index);
         }
 
         /// <summary>Elimina un messaggio (dal nastro o da una finestra del messaggio); false se non si è confermato.</summary>
@@ -102,7 +102,7 @@ namespace DockPost.Views
                     var (count, target) = await _mail.MoveToKindAsync(rows, kind);
                     _status.Text = target == null ? F("status.noFolder", KindName(kind)) : F("status.movedMany", count, FolderTitle(target));
                 });
-            AfterRemoval(index, rows.Count > 1);
+            AfterRemoval(index);
         }
 
         /// <summary>Sposta un messaggio nella cartella del tipo indicato (Archivio, Posta indesiderata, Posta in arrivo).</summary>

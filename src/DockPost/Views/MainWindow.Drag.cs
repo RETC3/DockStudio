@@ -41,6 +41,8 @@ namespace DockPost.Views
 
         private MessageEntry? _pressed;
         private Point _pressedAt;
+        /// <summary>Premuto sul simbolo a sinistra: al rilascio il messaggio cambia tra letto e da leggere.</summary>
+        private bool _pressedMark;
         private DragState? _drag;
         private readonly DispatcherTimer _dragTimer = new() { Interval = TimeSpan.FromMilliseconds(50) };
 
@@ -69,6 +71,7 @@ namespace DockPost.Views
             if (e.Source is not Visual v || v.FindAncestorOfType<Button>(includeSelf: true) != null) return;
             if (v.FindAncestorOfType<ListBoxItem>(includeSelf: true) is not { DataContext: MessageEntry entry } item) return;
             _pressed = entry;
+            _pressedMark = IsReadMark(v);
             _pressedAt = e.GetPosition(this);
             item.Focus(NavigationMethod.Pointer);
             e.Handled = true;
@@ -106,8 +109,11 @@ namespace DockPost.Views
             }
             if (_pressed is not { } pressed) return;
             _pressed = null;
-            ChooseOnly(pressed);
+            if (_pressedMark) _ = ToggleReadEntry(pressed);
+            else ChooseOnly(pressed);
         }
+
+        private static bool IsReadMark(Visual v) => v.GetSelfAndVisualAncestors().TakeWhile(a => a is not ListBoxItem).OfType<Control>().Any(c => c.Classes.Contains("readmark"));
 
         /// <summary>Un clic semplice: resta scelto solo quel messaggio, e da lì parte Maiusc+clic.</summary>
         private void ChooseOnly(MessageEntry pressed)
@@ -265,13 +271,17 @@ namespace DockPost.Views
             await Run(async () =>
             {
                 _status.Text = F("status.moving", title);
-                foreach (var (folder, rows) in moves) await _mail.MoveAsync(rows, folder);
+                foreach (var (folder, rows) in moves)
+                {
+                    await _mail.MoveAsync(rows, folder);
+                    RememberMove(folder);
+                }
                 _status.Text = count > 1 ? F("status.movedMany", count, title) : F("status.moved", title);
                 done = true;
             });
             if (!done) return;
             // si passa al messaggio che segue, se intanto non se n'è scelto un altro
-            if (drag.Selected && (_selected == null || drag.Rows.Any(r => r.Id == _selected.Id))) AfterRemoval(index, drag.Rows.Count > 1);
+            if (drag.Selected && (_selected == null || drag.Rows.Any(r => r.Id == _selected.Id))) AfterRemoval(index);
             foreach (var (folder, _) in moves) await _mail.FetchMovedAsync(folder);
         }
 

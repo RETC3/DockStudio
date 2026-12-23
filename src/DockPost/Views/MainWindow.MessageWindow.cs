@@ -26,6 +26,8 @@ namespace DockPost.Views
                 var content = await _mail.OpenAsync(row, CancellationToken.None);
                 if (content == null) return;
                 new MessageWindow(this, row, content).Show(this);
+                // aprirlo in una finestra è leggerlo, anche con «segna letto alla selezione» spento
+                if (!row.Seen) await _mail.SetFlagsAsync(row, true, null);
             }
             catch (Exception ex) { _status.Text = Explain(ex); }
         }
@@ -46,6 +48,8 @@ namespace DockPost.Views
                 catch (Exception ex) { _status.Text = Explain(ex); }
             }, icon: Icons.Glyph(Icons.Print, 13)));
         }
+
+        internal Task ToggleReadRow(MessageRow row) => Run(() => _mail.SetFlagsAsync(row, !row.Seen, null));
 
         /// <summary>Risposta dalla finestra del messaggio: in una finestra a parte, come in Outlook.</summary>
         internal void RespondInWindow(MessageRow row, DraftKind kind) => Compose(row, kind, inWindow: true);
@@ -108,10 +112,13 @@ namespace DockPost.Views
             read.Click += async (_, _) =>
             {
                 if (Row() is not { } r) return;
-                await Run(() => _mail.SetFlagsAsync(r, !r.Seen, null));
+                await ToggleReadRow(r);
                 ReadLabel();
             };
             window.Opened += (_, _) => ReadLabel();
+            Action changed = () => Avalonia.Threading.Dispatcher.UIThread.Post(ReadLabel);
+            _mail.Changed += changed;
+            window.Closed += (_, _) => _mail.Changed -= changed;
             var categorize = Small(Icons.Category, T("home.categorize"), null, dropDown: true);
             categorize.Flyout = Menu(m => FillCategoryMenu(m, Row()));
             var complete = Small(Icons.Flag, T("home.followUp"), null, dropDown: true);
@@ -252,6 +259,11 @@ namespace DockPost.Views
             if (kind is { } k)
             {
                 if (CurrentRow is { } r) _main.RespondInWindow(r, k);
+                e.Handled = true;
+            }
+            else if (e.Key == Key.Q && ctrl)
+            {
+                if (CurrentRow is { } r) _ = _main.ToggleReadRow(r);
                 e.Handled = true;
             }
             else if (e.Key == Key.Escape) { Close(); e.Handled = true; }

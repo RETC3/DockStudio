@@ -84,6 +84,7 @@ namespace DockPost.Views
         public const string CheckMark = "\uE73E";
         public const string Rules = "\uE762";
         public const string Notes = "\uE70F";
+        public const string EditPdf = "\uEA90";
         public const string ChevronUp = "\uE70E";
 
         // nastro Invia/Ricevi
