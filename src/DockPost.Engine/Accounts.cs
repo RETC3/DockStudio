@@ -82,14 +82,27 @@ namespace DockPost.Engine
         /// </summary>
         public bool HeadersOnly { get; set; }
 
+        /// <summary>
+        /// Archivio che sta solo su questo computer (le mail importate da un file PST): nessun server, niente da
+        /// sincronizzare né da inviare. Ha solo un nome (<see cref="DisplayName"/>).
+        /// </summary>
+        public bool Local { get; set; }
+
+        /// <summary>Come si chiama nel riquadro delle cartelle.</summary>
+        [JsonIgnore]
+        public string Label => Local ? DisplayName : Email;
+
         [JsonIgnore]
         public string SecretKey => "DockPost/" + Id;
 
         [JsonIgnore]
-        public string Title => string.IsNullOrWhiteSpace(DisplayName) ? Email : $"{DisplayName} <{Email}>";
+        public string Title => Local ? DisplayName : string.IsNullOrWhiteSpace(DisplayName) ? Email : $"{DisplayName} <{Email}>";
     }
 
-    /// <summary>Elenco degli account salvato in accounts.json (senza segreti).</summary>
+    /// <summary>
+    /// Elenco degli account salvato in accounts.json (senza segreti). Gli archivi locali stanno a parte
+    /// (<see cref="Archives"/>, in archives.json): chi sincronizza, invia o mette le firme vede solo gli account veri.
+    /// </summary>
     public sealed class AccountList
     {
         private static readonly JsonSerializerOptions Options = new()
@@ -99,46 +112,71 @@ namespace DockPost.Engine
         };
 
         private readonly string _path;
-        private readonly List<Account> _items = new();
+        private readonly string _archivesPath;
+        private readonly List<Account> _items, _archives;
 
         public AccountList(string path)
         {
             _path = path;
+            _archivesPath = Path.Combine(Path.GetDirectoryName(path) ?? "", "archives.json");
+            _items = Load(_path);
+            _archives = Load(_archivesPath);
+            foreach (var a in _archives) a.Local = true;
+        }
+
+        private static List<Account> Load(string path)
+        {
             try
             {
-                if (File.Exists(path))
-                    _items.AddRange(JsonSerializer.Deserialize<List<Account>>(File.ReadAllText(path), Options) ?? new());
+                if (File.Exists(path)) return JsonSerializer.Deserialize<List<Account>>(File.ReadAllText(path), Options) ?? new();
             }
             catch
             {
                 // file illeggibile: lo si tiene da parte e si riparte senza account, invece di perderlo
                 try { File.Copy(path, path + ".damaged-" + DateTime.Now.ToString("yyyyMMdd-HHmmss"), overwrite: false); } catch { }
             }
+            return new();
         }
 
+        /// <summary>Gli account veri, con un server.</summary>
         public IReadOnlyList<Account> Items => _items;
 
-        public Account? Find(string id) => _items.FirstOrDefault(a => a.Id == id);
+        /// <summary>Gli archivi solo su questo computer.</summary>
+        public IReadOnlyList<Account> Archives => _archives;
+
+        /// <summary>Account e poi archivi, nell'ordine del riquadro delle cartelle.</summary>
+        public IEnumerable<Account> All => _items.Concat(_archives);
+
+        /// <summary>Un account o un archivio.</summary>
+        public Account? Find(string id) => _items.FirstOrDefault(a => a.Id == id) ?? _archives.FirstOrDefault(a => a.Id == id);
 
         public void Add(Account account)
         {
-            _items.RemoveAll(a => a.Id == account.Id);
-            _items.Add(account);
+            var list = account.Local ? _archives : _items;
+            list.RemoveAll(a => a.Id == account.Id);
+            list.Add(account);
             Save();
         }
 
         public void Remove(string id)
         {
             _items.RemoveAll(a => a.Id == id);
+            _archives.RemoveAll(a => a.Id == id);
             Save();
         }
 
         public void Save()
         {
-            Directory.CreateDirectory(Path.GetDirectoryName(_path)!);
-            var temp = _path + ".tmp";
-            File.WriteAllText(temp, JsonSerializer.Serialize(_items, Options));
-            File.Move(temp, _path, overwrite: true);
+            Write(_path, _items);
+            if (_archives.Count > 0 || File.Exists(_archivesPath)) Write(_archivesPath, _archives);
+        }
+
+        private static void Write(string path, List<Account> items)
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            var temp = path + ".tmp";
+            File.WriteAllText(temp, JsonSerializer.Serialize(items, Options));
+            File.Move(temp, path, overwrite: true);
         }
     }
 

@@ -48,6 +48,7 @@ namespace DockPost.Checks
             Section("Risposte e inoltri", CheckCompose);
             Section("Archivio locale", CheckStore);
             Section("Periodo da sincronizzare", () => PeriodChecks.Run(Check, TempFolder));
+            Section("File PST", () => PstChecks.Run(Check, TempFolder));
             Section("Ricerca", CheckSearch);
             Section("Organizzare la posta", CheckOrganize);
             Section("Invia/Ricevi e Offline", () => SendReceiveChecks.Run(Check, TempFolder));
@@ -808,6 +809,7 @@ namespace DockPost.Checks
                         SelectionChecks.Windows(Check, () => Pump(), Save, suffix);
                         DragChecks.Windows(Check, () => Pump(), Save, suffix);
                         PeriodChecks.Windows(Check, () => Pump(), Save, suffix);
+                        PstChecks.Windows(Check, () => Pump(), Save, suffix);
                     }
                     if (Half == "2") { Features(); continue; }
 

@@ -31,6 +31,13 @@ namespace DockPost
             Process.Start(new ProcessStartInfo(uri.AbsoluteUri) { UseShellExecute = true });
         }
 
+        /// <summary>Apre la cartella con il file già scelto (dove non si può, solo la cartella).</summary>
+        public static void ShowInFolder(string path)
+        {
+            if (OperatingSystem.IsWindows()) System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("explorer.exe", $"/select,\"{path}\"") { UseShellExecute = false })?.Dispose();
+            else OpenFile(System.IO.Path.GetDirectoryName(path)!);
+        }
+
         public static void OpenFile(string path) =>
             Process.Start(new ProcessStartInfo(path) { UseShellExecute = true });
 

@@ -29,6 +29,15 @@ namespace DockPost.Checks
             /// <summary>True: SEARCH e FETCH rispondono con messaggi finti (UID da 1 a <see cref="Count"/>).</summary>
             public bool Mailbox;
             public readonly List<string> Commands = new();
+            /// <summary>Il server sa eliminare per numero (UID EXPUNGE).</summary>
+            public bool UidPlus;
+            /// <summary>A questo UID c'è un messaggio diverso da prima.</summary>
+            public int Changed;
+            /// <summary>Messaggio segnato per l'eliminazione da un altro programma.</summary>
+            public int MarkedByOthers { set { lock (_deleted) _deleted.Add(value); } }
+            private readonly HashSet<int> _deleted = new();
+            /// <summary>I messaggi eliminati per sempre.</summary>
+            public readonly HashSet<int> Gone = new();
 
             public FakeImap(bool idle)
             {
@@ -51,7 +60,7 @@ namespace DockPost.Checks
             }
 
             public int Port => ((IPEndPoint)_listener.LocalEndpoint).Port;
-            private string Caps => "IMAP4rev1" + (_idle ? " IDLE" : "");
+            private string Caps => "IMAP4rev1" + (_idle ? " IDLE" : "") + (UidPlus ? " UIDPLUS" : "");
 
             public bool Saw(Func<string, bool> test) { lock (Commands) return Commands.Any(test); }
 
@@ -99,7 +108,7 @@ namespace DockPost.Checks
                                 await writer.WriteLineAsync($"* {known} EXISTS");
                                 await writer.WriteLineAsync("* 0 RECENT");
                                 await writer.WriteLineAsync("* FLAGS (\\Seen \\Flagged)");
-                                await writer.WriteLineAsync("* OK [PERMANENTFLAGS (\\Seen \\Flagged)] ok");
+                                await writer.WriteLineAsync("* OK [PERMANENTFLAGS (\\Seen \\Flagged \\Deleted)] ok");
                                 await writer.WriteLineAsync("* OK [UIDVALIDITY 7] ok");
                                 await writer.WriteLineAsync($"* OK [UIDNEXT {known + 1}] ok");
                                 await writer.WriteLineAsync($"{tag} OK [{(cmd == "SELECT" ? "READ-WRITE" : "READ-ONLY")}] aperta");
@@ -123,9 +132,38 @@ namespace DockPost.Checks
                                 await writer.WriteLineAsync("* BYE ciao");
                                 await writer.WriteLineAsync($"{tag} OK fatto");
                                 return;
+                            case "UID SEARCH" when Mailbox && rest.Contains("DELETED"):
+                                var except = rest.Contains("NOT UID ") ? Uids(rest[(rest.IndexOf("NOT UID ") + 8)..].Split(' ')[0]).ToHashSet() : new HashSet<int>();
+                                lock (_deleted) line = "* SEARCH " + string.Join(" ", _deleted.Where(d => !except.Contains(d)));
+                                await writer.WriteLineAsync(line);
+                                await writer.WriteLineAsync($"{tag} OK fatto");
+                                break;
                             case "UID SEARCH":
                             case "SEARCH":
                                 await writer.WriteLineAsync("* SEARCH" + (Mailbox ? " " + string.Join(" ", Uids(rest.Split(' ').Skip(1).FirstOrDefault(p => p.Contains(':')) ?? "1:*")) : ""));
+                                await writer.WriteLineAsync($"{tag} OK fatto");
+                                break;
+                            case "UID STORE" when Mailbox && rest.Contains("\\Deleted"):
+                                lock (_deleted)
+                                    foreach (var uid in Uids(rest.Split(' ')[1]))
+                                        if (rest.Contains("-FLAGS")) _deleted.Remove(uid); else _deleted.Add(uid);
+                                await writer.WriteLineAsync($"{tag} OK fatto");
+                                break;
+                            case "EXPUNGE" when Mailbox:
+                            case "UID EXPUNGE" when Mailbox:
+                                lock (_deleted)
+                                {
+                                    var only = cmd == "EXPUNGE" ? _deleted.ToList() : Uids(rest.Split(' ')[1]).Where(_deleted.Contains).ToList();
+                                    foreach (var uid in only) { _deleted.Remove(uid); Gone.Add(uid); }
+                                }
+                                await writer.WriteLineAsync($"{tag} OK fatto");
+                                break;
+                            case "UID FETCH" when Mailbox && rest.Contains("BODY.PEEK[]"):
+                                foreach (var uid in Uids(rest.Split(' ')[1]))
+                                {
+                                    var eml = $"From: Anna <anna@example.com>\r\nTo: Giulia <giulia@example.com>\r\nSubject: Messaggio {uid}\r\nDate: Tue, 01 Dec 2026 10:00:00 +0000\r\nMessage-ID: <{uid}@example.com>\r\nContent-Type: text/plain\r\n\r\nTesto {uid}\r\n";
+                                    await writer.WriteAsync($"* {uid} FETCH (UID {uid} BODY[] {{{eml.Length}}}\r\n{eml})\r\n");
+                                }
                                 await writer.WriteLineAsync($"{tag} OK fatto");
                                 break;
                             case "UID FETCH" when Mailbox:
@@ -134,7 +172,7 @@ namespace DockPost.Checks
                                 {
                                     sb.Append($"* {uid} FETCH (UID {uid} FLAGS (\\Seen)");
                                     if (rest.Contains("ENVELOPE"))
-                                        sb.Append($" INTERNALDATE \"01-Dec-2026 10:00:00 +0000\" RFC822.SIZE 500 ENVELOPE (\"Tue, 01 Dec 2026 10:00:00 +0000\" \"Messaggio {uid}\" ((\"Anna\" NIL \"anna\" \"example.com\")) NIL NIL ((\"Giulia\" NIL \"giulia\" \"example.com\")) NIL NIL NIL \"<{uid}@example.com>\") BODYSTRUCTURE (\"TEXT\" \"PLAIN\" (\"CHARSET\" \"utf-8\") NIL NIL \"7BIT\" 0 0)");
+                                        sb.Append($" INTERNALDATE \"01-Dec-2026 10:00:00 +0000\" RFC822.SIZE 500 ENVELOPE (\"Tue, 01 Dec 2026 10:00:00 +0000\" \"Messaggio {uid}\" ((\"Anna\" NIL \"anna\" \"example.com\")) NIL NIL ((\"Giulia\" NIL \"giulia\" \"example.com\")) NIL NIL NIL \"<{(uid == Changed ? "altra" : uid)}@example.com>\") BODYSTRUCTURE (\"TEXT\" \"PLAIN\" (\"CHARSET\" \"utf-8\") NIL NIL \"7BIT\" 0 0)");
                                     sb.Append(")\r\n");
                                 }
                                 await writer.WriteAsync(sb.ToString());

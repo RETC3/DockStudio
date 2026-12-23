@@ -35,27 +35,68 @@ namespace DockPost.Engine
         public long EnsureOutbox(string account) => UpsertFolder(account, OutboxPath, "Outbox", FolderKind.Outbox, '\0');
 
         /// <summary>Mette nella cartella un messaggio che esiste solo nell'archivio, con il suo contenuto. Restituisce il suo UID locale.</summary>
-        public uint AddLocal(long folder, MessageHeader header, byte[] eml, string searchableText)
+        public uint AddLocal(long folder, MessageHeader header, byte[] eml, string searchableText) =>
+            AddLocal(folder, new[] { (header, eml, searchableText) });
+
+        /// <summary>
+        /// Come sopra per molti messaggi insieme (importazione): due scritture nell'archivio in tutto, non due per
+        /// messaggio. Restituisce l'UID locale del primo; gli altri seguono.
+        /// </summary>
+        public uint AddLocal(long folder, IReadOnlyList<(MessageHeader Header, byte[] Eml, string Text)> messages)
         {
-            uint uid;
+            if (messages.Count == 0) return 0;
+            var hashes = messages.Select(m => WriteBody(m.Eml)).ToList();
+            uint first;
             lock (_gate)
             {
                 using var c = Open();
-                uid = NextLocalUid(c, folder);
+                first = NextLocalUid(c, folder);
             }
-            AddMessages(folder, new[] { header with { Uid = uid } });
-            long? id;
+            AddMessages(folder, messages.Select((m, i) => m.Header with { Uid = first + (uint)i }));
+            lock (_gate)
+            {
+                using var c = Open();
+                using var tx = c.BeginTransaction();
+                using var cmd = c.CreateCommand();
+                cmd.Transaction = tx;
+                cmd.CommandText = """
+                    UPDATE messages SET body = $h WHERE folder = $f AND uid = $u;
+                    UPDATE messages_fts SET text = $t WHERE rowid = (SELECT id FROM messages WHERE folder = $f AND uid = $u);
+                    """;
+                cmd.Parameters.AddWithValue("$f", folder);
+                var h = cmd.Parameters.Add("$h", SqliteType.Text);
+                var u = cmd.Parameters.Add("$u", SqliteType.Integer);
+                var t = cmd.Parameters.Add("$t", SqliteType.Text);
+                for (int i = 0; i < messages.Count; i++)
+                {
+                    h.Value = hashes[i];
+                    u.Value = (long)first + i;
+                    t.Value = Searchable(messages[i].Text);
+                    cmd.ExecuteNonQuery();
+                }
+                tx.Commit();
+            }
+            return first;
+        }
+
+        /// <summary>Quanti messaggi (e quanti byte) ha ogni cartella dell'account; con <paramref name="before"/> solo quelli più vecchi.</summary>
+        public Dictionary<long, (int Count, long Size)> FolderSizes(string account, DateTimeOffset? before = null)
+        {
             lock (_gate)
             {
                 using var c = Open();
                 using var cmd = c.CreateCommand();
-                cmd.CommandText = "SELECT id FROM messages WHERE folder = $f AND uid = $u";
-                cmd.Parameters.AddWithValue("$f", folder);
-                cmd.Parameters.AddWithValue("$u", (long)uid);
-                id = cmd.ExecuteScalar() as long?;
+                cmd.CommandText = """
+                    SELECT folder, COUNT(*), COALESCE(SUM(size), 0) FROM messages
+                    WHERE folder IN (SELECT id FROM folders WHERE account = $a) AND date < $d GROUP BY folder
+                    """;
+                cmd.Parameters.AddWithValue("$a", account);
+                cmd.Parameters.AddWithValue("$d", before?.ToUnixTimeMilliseconds() ?? long.MaxValue);
+                using var r = cmd.ExecuteReader();
+                var result = new Dictionary<long, (int, long)>();
+                while (r.Read()) result[r.GetInt64(0)] = ((int)r.GetInt64(1), r.GetInt64(2));
+                return result;
             }
-            if (id is { } messageId) SaveBody(messageId, eml, searchableText);
-            return uid;
         }
 
         // ---- Azioni in attesa ---------------------------------------------------------------------------

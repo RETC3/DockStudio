@@ -14,6 +14,55 @@
 
 export const articoli = [
   {
+    slug: 'dockpost-1-9-0-importa-esporta-pst',
+    data: '2026-12-23',
+    app: 'dockpost',
+    versione: '1.9.0',
+    tipo: 'uscita',
+    titolo: 'DockPost 1.9.0: i vecchi PST entrano, la posta vecchia esce',
+    sommario: "DockPost importa i file di dati di Outlook ed esporta la posta in un PST, lasciando le mail dove sono oppure eliminandole dal server dopo averle controllate.",
+    fatto: [
+      "**Esportazione in un file PST**, scegliendo account, cartelle e periodo.",
+      "**Esporta ed elimina definitivamente**, per liberare spazio sul server.",
+      "**Importazione di un file PST** in un archivio che sta solo sul computer.",
+    ],
+    meglio: [
+      "Prima di proporti di eliminare, DockPost rilegge il file con un programma diverso da quello che l'ha scritto e confronta ogni mail con l'originale.",
+      "Se una mail non risulta identica, resta sul server.",
+      "Importando due volte lo stesso file non si creano doppioni.",
+    ],
+    peggio: [
+      "Si importa solo la posta: calendario, contatti e attività restano fuori.",
+      "I PST di Outlook 2002 e precedenti non si aprono.",
+      "Si esportano le mail già sincronizzate: per quelle più vecchie va prima allargato il periodo.",
+      "L'eliminazione l'abbiamo provata con un server di prova: comincia con una cartella piccola e poco importante.",
+    ],
+    testo: `Chi arriva da Outlook ha spesso un file .pst con anni di posta. E chi ha la casella quasi piena vorrebbe togliere le mail vecchie senza perderle. Ora DockPost fa tutte e due le cose, da **File › Apri ed esporta**.
+
+## Esportare
+
+Scegli l'account, le cartelle e il periodo: tutta la posta, o solo quella più vecchia di 6 mesi, 1, 2, 3 o 5 anni. Poi decidi che cosa fare delle mail:
+
+- **Esporta e lascia le mail dove sono**: il PST è una copia.
+- **Esporta ed elimina definitivamente**: le mail restano solo nel PST.
+
+## Come si elimina senza perdere niente
+
+Scritto il file, DockPost lo riapre e cerca ogni mail: intestazioni, testo, nome e contenuto di ogni allegato. Poi ti dice quante ne ha ritrovate e chiede conferma con il numero esatto. Al momento di eliminare controlla anche che sul server ci sia ancora la stessa mail.
+
+Le mail eliminate non passano dal Cestino e non si possono recuperare dal server. Conserva il PST e fanne una copia.
+
+## Importare
+
+Scegli il file e le cartelle che ti servono. Le mail vanno in un archivio con il nome che vuoi, in fondo all'elenco delle cartelle, con la scritta «solo sul computer». Il file PST viene solo letto e sul server non viene caricato niente.
+
+Le mail di un archivio si cercano e si leggono come le altre. Se rispondi, parte dal tuo account.
+
+## Come aggiornare
+
+DockPost si aggiorna da solo, oppure puoi aprire DockStudio e premere **Aggiorna**.`,
+  },
+  {
     slug: 'dockpassword-0-3-0-genera-password',
     data: '2026-12-23',
     app: 'dockpassword',

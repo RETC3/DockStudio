@@ -1,6 +1,6 @@
 # Componenti di terze parti
 
-Le app DockStudio (ScreenLove, DockSpace, DockPDF e il launcher DockStudio) sono distribuite con la licenza
+Le app DockStudio (ScreenLove, DockSpace, DockPDF, DockPost e il launcher DockStudio) sono distribuite con la licenza
 GPL-3.0-or-later (vedi [LICENSE](LICENSE)). Includono questi componenti open source, ognuno con la propria licenza,
 compatibile con la GPL-3.0:
 
@@ -17,6 +17,12 @@ compatibile con la GPL-3.0:
 | System.Security.Cryptography.Pkcs | MIT | https://github.com/dotnet/runtime |
 | Whisper.net (con le librerie native whisper.cpp e ggml) | MIT | https://github.com/sandrohanea/whisper.net |
 | Microsoft.Extensions.AI.Abstractions | MIT | https://github.com/dotnet/extensions |
+| MailKit, MimeKit | MIT | https://github.com/jstedfast/MailKit |
+| Microsoft.Data.Sqlite (con SQLite, di pubblico dominio) | MIT | https://github.com/dotnet/efcore |
+| AngleSharp | MIT | https://github.com/AngleSharp/AngleSharp |
+| Microsoft.Identity.Client (MSAL) | MIT | https://github.com/AzureAD/microsoft-authentication-library-for-dotnet |
+| PstBuilder (scrittura dei file PST) | MIT | https://github.com/ml-ls/PST-Builder |
+| ParoIT.PSTFileFormat, pstfileformat-ng (lettura dei file PST) | LGPL-3.0-or-later | https://github.com/paro-it-de/pstfileformat-ng |
 
 ScreenLove scarica i modelli di riconoscimento del parlato solo quando l'utente trascrive un video:
 sono i modelli Whisper di OpenAI (licenza MIT) nel formato di whisper.cpp,

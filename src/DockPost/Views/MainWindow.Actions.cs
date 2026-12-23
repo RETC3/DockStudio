@@ -138,16 +138,17 @@ namespace DockPost.Views
                 Draft draft;
                 if (original == null)
                 {
-                    var account = _source?.AccountId is { } id && _mail.Accounts.Find(id) is { } a ? a : _mail.Accounts.Items[0];
+                    var account = _source?.AccountId is { } id && _mail.Accounts.Find(id) is { Local: false } a ? a : _mail.Accounts.Items[0];
                     draft = new Draft { AccountId = account.Id };
                 }
                 else
                 {
-                    var account = _mail.AccountOfFolder(original.FolderId) ?? _mail.Accounts.Items[0];
+                    var account = _mail.SenderFor(original.FolderId) ?? _mail.Accounts.Items[0];
                     var content = await _mail.OpenAsync(original, CancellationToken.None);
                     if (content == null) return;
                     draft = Composer.Respond(kind, content, account, Labels, Languages.Culture);
-                    if (kind != DraftKind.Forward) draft.Answers = (original.FolderId, original.Uid);
+                    // un messaggio di un archivio locale non ha un originale sul server da segnare "risposto"
+                    if (kind != DraftKind.Forward && _mail.AccountOfFolder(original.FolderId) is { Local: false }) draft.Answers = (original.FolderId, original.Uid);
                 }
                 adjust?.Invoke(draft);
                 await ShowDraft(draft, inWindow);
@@ -166,7 +167,7 @@ namespace DockPost.Views
         /// <summary>Inoltra come allegato: il messaggio originale intero (.eml) allegato a un messaggio nuovo.</summary>
         private async Task ForwardAsAttachment(MessageRow row)
         {
-            if (_mail.AccountOfFolder(row.FolderId) is not { } account) return;
+            if (_mail.SenderFor(row.FolderId) is not { } account) return;
             try
             {
                 if (await _mail.OpenAsync(row, CancellationToken.None) == null || _mail.Store.BodyPath(row.Id) is not { } path) return;
@@ -265,7 +266,7 @@ namespace DockPost.Views
                 _status.Text = T("mailto.noAccount");
                 return;
             }
-            var account = _source?.AccountId is { } id && _mail.Accounts.Find(id) is { } a ? a : _mail.Accounts.Items[0];
+            var account = _source?.AccountId is { } id && _mail.Accounts.Find(id) is { Local: false } a ? a : _mail.Accounts.Items[0];
             var draft = new Draft
             {
                 AccountId = account.Id, To = mailto.To, Cc = mailto.Cc, Bcc = mailto.Bcc, Subject = mailto.Subject,

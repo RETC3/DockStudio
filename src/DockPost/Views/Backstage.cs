@@ -277,12 +277,31 @@ namespace DockPost.Views
             body.Children.Add(Title(T("open.title")));
             body.Children.Add(Card(T("open.fileTitle"), T("open.fileIntro"),
                 Row(T("open.fileNote"), null, Command(T("open.openButton"), async () => await OpenMessageFile()))));
+            body.Children.Add(Card(T("pst.importTitle"), T("pst.importIntro"),
+                Row(T("pst.importNote"), null, Command(T("pst.importButton"), async () => await ImportPst()))));
+            body.Children.Add(Card(T("pst.exportTitle"), T("pst.exportIntro"),
+                Row(T("pst.exportNote"), null, Command(T("pst.exportButton"), async () =>
+                {
+                    if (Owner is { } owner && _main.Mail.Accounts.All.FirstOrDefault() is { } first)
+                        await new ExportPstWindow(_main.Mail, _account ?? first).ShowDialog(owner);
+                }))));
             var folder = _main.Mail.DataFolder;
             long size = 0;
             try { size = new DirectoryInfo(Path.Combine(folder, "mail")).EnumerateFiles("*", SearchOption.AllDirectories).Sum(f => f.Length); } catch (Exception) { }
             body.Children.Add(Card(T("open.dataTitle"), T("open.dataIntro"),
                 Row(folder, F("open.dataSize", ReadingPane.FormatSize(size)),
                     Command(T("open.showFolder"), () => { try { Shell.OpenFile(folder); } catch (Exception) { } }))));
+        }
+
+        private async Task ImportPst()
+        {
+            if (Owner is not { } owner) return;
+            var files = await owner.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+            {
+                Title = T("pst.importTitle"), FileTypeFilter = new[] { ExportPstWindow.FileType },
+            });
+            if (files.FirstOrDefault()?.TryGetLocalPath() is not { } path) return;
+            await new ImportPstWindow(_main.Mail, path).ShowDialog(owner);
         }
 
         private async Task OpenMessageFile()
@@ -533,7 +552,7 @@ namespace DockPost.Views
             foreach (var (name, license) in new[]
                      {
                          ("Avalonia", "MIT"), ("SkiaSharp", "MIT"), ("MailKit · MimeKit", "MIT"), ("Microsoft.Data.Sqlite · SQLite", "MIT · Public domain"),
-                         ("AngleSharp", "MIT"), ("Microsoft Authentication Library (MSAL)", "MIT"), (".NET", "MIT"),
+                         ("AngleSharp", "MIT"), ("PstBuilder", "MIT"), ("PSTFileFormat (pstfileformat-ng)", "LGPL-3.0"), ("Microsoft Authentication Library (MSAL)", "MIT"), (".NET", "MIT"),
                      })
                 list.Children.Add(new UiTextBlock { Text = $"▸  {name} · {license}", FontSize = 13 });
             body.Children.Add(list);

@@ -69,7 +69,7 @@ namespace DockPost.Mail
         /// </summary>
         public async Task FetchMovedAsync(long folder)
         {
-            if (LocalOnly || AccountOfFolder(folder) is not { } account) return;
+            if (LocalOnly || AccountOfFolder(folder) is not { Local: false } account) return;
             using var linked = CancellationTokenSource.CreateLinkedTokenSource(_life.Token, WorkToken);
             try { await Task.Run(() => Client(account).SyncFolderAsync(folder, null, linked.Token), linked.Token); }
             catch { return; }

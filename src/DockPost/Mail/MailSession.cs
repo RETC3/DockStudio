@@ -65,7 +65,8 @@ namespace DockPost.Mail
             // la Posta in uscita esiste solo nell'archivio
             if (folder?.Kind == FolderKind.Outbox) return null;
             var account = folder == null ? null : Accounts.Find(folder.AccountId);
-            return account == null ? null : Client(account);
+            // un archivio solo su questo computer non ha un server
+            return account is null or { Local: true } ? null : Client(account);
         }
 
         public Account? AccountOfFolder(long folderId) =>

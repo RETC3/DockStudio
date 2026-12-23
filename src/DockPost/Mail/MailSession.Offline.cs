@@ -240,7 +240,7 @@ namespace DockPost.Mail
 
         private void RememberFlags(Account account, MessageRow row, bool? seen, bool? flagged)
         {
-            if (!Remember || InOutbox(row.FolderId)) return;
+            if (!Remember || account.Local || InOutbox(row.FolderId)) return;
             var origin = MovedHere(row.FolderId, row.Uid);
             Store.AddPendingOp(new PendingOp(0, account.Id, PendingOp.Flags, origin?.Folder ?? row.FolderId, origin?.Uid ?? row.Uid,
                 null, null, seen, flagged, null));
@@ -248,7 +248,7 @@ namespace DockPost.Mail
 
         private void RememberMove(Account account, MessageRow row, long target, uint? localUid)
         {
-            if (!Remember || InOutbox(row.FolderId)) return;
+            if (!Remember || account.Local || InOutbox(row.FolderId)) return;
             if (MovedHere(row.FolderId, row.Uid) is { } earlier)
             {
                 // spostato di nuovo prima di tornare online: sul server basta un solo spostamento
@@ -260,7 +260,7 @@ namespace DockPost.Mail
 
         private void RememberExpunge(Account account, MessageRow row)
         {
-            if (!Remember || InOutbox(row.FolderId)) return;
+            if (!Remember || account.Local || InOutbox(row.FolderId)) return;
             if (MovedHere(row.FolderId, row.Uid) is { } earlier)
             {
                 Store.UpdatePendingOp(earlier with { Kind = PendingOp.Expunge, Target = null, LocalUid = null });
@@ -271,7 +271,7 @@ namespace DockPost.Mail
 
         private void RememberReadAll(long folder)
         {
-            if (!Remember || InOutbox(folder) || AccountOfFolder(folder) is not { } account) return;
+            if (!Remember || InOutbox(folder) || AccountOfFolder(folder) is not { Local: false } account) return;
             Store.AddPendingOp(new PendingOp(0, account.Id, PendingOp.ReadAll, folder, 0, null, null, null, null, null));
         }
 
@@ -303,7 +303,7 @@ namespace DockPost.Mail
         /// <summary>Aggiorna cartella: invia la posta in attesa dell'account e aggiorna solo quella cartella.</summary>
         public async Task RefreshFolderAsync(long folderId, CancellationToken cancel = default, bool headersOnly = false)
         {
-            if (LocalOnly || AccountOfFolder(folderId) is not { } account || Store.FolderById(folderId) is not { Kind: not FolderKind.Outbox } folder) return;
+            if (LocalOnly || AccountOfFolder(folderId) is not { Local: false } account || Store.FolderById(folderId) is not { Kind: not FolderKind.Outbox } folder) return;
             using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancel, WorkToken);
             try
             {

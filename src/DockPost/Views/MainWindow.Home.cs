@@ -603,7 +603,7 @@ namespace DockPost.Views
         /// <summary>Una regola già impostata sul mittente del messaggio (e sull'oggetto, se non è "sposta sempre").</summary>
         private MailRule RuleFrom(MessageRow row, bool move)
         {
-            var rule = new MailRule { Name = row.Sender, AccountId = _mail.AccountOfFolder(row.FolderId)?.Id };
+            var rule = new MailRule { Name = row.Sender, AccountId = _mail.SenderFor(row.FolderId)?.Id };
             rule.Conditions.Add(new RuleCondition { Field = RuleField.From, Value = row.FromAddress });
             if (!move && !string.IsNullOrWhiteSpace(row.Subject))
             {

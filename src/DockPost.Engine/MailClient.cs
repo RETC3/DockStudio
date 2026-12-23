@@ -583,6 +583,57 @@ namespace DockPost.Engine
         }
 
         /// <summary>
+        /// Elimina per sempre dal server, senza passare dal Cestino (dopo un'esportazione). Prima chiede al server che
+        /// messaggio c'è davvero a ogni UID: si elimina solo se è lo stesso (Message-ID, o oggetto e data se non ce
+        /// l'ha). Restituisce i messaggi eliminati.
+        /// </summary>
+        public async Task<List<MessageRow>> DeleteForeverAsync(IReadOnlyList<MessageRow> rows, IProgress<int>? progress, CancellationToken cancel)
+        {
+            var gone = new List<MessageRow>();
+            var trash = Store.Folders(Account.Id).FirstOrDefault(f => f.Kind == FolderKind.Trash);
+            foreach (var group in rows.GroupBy(r => r.FolderId))
+                foreach (var chunk in group.Chunk(200))
+                {
+                    cancel.ThrowIfCancellationRequested();
+                    var done = await WithImap(async client =>
+                    {
+                        var folder = await OpenFolder(client, group.Key, FolderAccess.ReadWrite, cancel);
+                        var none = new List<MessageRow>();
+                        // la cartella è stata rifatta sul server: i numeri dei messaggi non valgono più
+                        if (Store.FolderById(group.Key) is not { } info || info.UidValidity != 0 && info.UidValidity != folder.UidValidity) return none;
+                        var there = (await folder.FetchAsync(UidsOf(chunk), MessageSummaryItems.UniqueId | MessageSummaryItems.Envelope, cancel))
+                            .GroupBy(s => s.UniqueId.Id).ToDictionary(g => g.Key, g => g.First());
+                        var same = chunk.Where(r => there.TryGetValue(r.Uid, out var s) && IsSame(r, s)).ToList();
+                        if (same.Count == 0) return none;
+                        var uids = UidsOf(same);
+                        // Gmail: togliere un messaggio da una cartella lo lascia in "Tutti i messaggi"; si elimina dal Cestino
+                        if (client.Capabilities.HasFlag(ImapCapabilities.GMailExt1) && trash != null && trash.Id != group.Key)
+                        {
+                            var target = await client.GetFolderAsync(trash.Path, cancel);
+                            var map = await folder.MoveToAsync(uids, target, cancel);
+                            if (map is not { Destination.Count: > 0 }) return same;
+                            uids = map.Destination.ToList();
+                            folder = await OpenFolder(client, trash.Id, FolderAccess.ReadWrite, cancel);
+                        }
+                        await folder.AddFlagsAsync(uids, MessageFlags.Deleted, true, cancel);
+                        await folder.ExpungeAsync(uids, cancel);
+                        return same;
+                    }, cancel);
+                    Store.RemoveUids(group.Key, done.Select(r => r.Uid).ToList());
+                    gone.AddRange(done);
+                    progress?.Report(gone.Count);
+                }
+            return gone;
+        }
+
+        private static bool IsSame(MessageRow row, IMessageSummary there)
+        {
+            var header = ToHeader(there);
+            if (!string.IsNullOrEmpty(row.MessageId) || !string.IsNullOrEmpty(header.MessageId)) return row.MessageId == header.MessageId;
+            return row.Subject == header.Subject && there.Envelope?.Date is { } date && date.ToUnixTimeMilliseconds() == row.Date.ToUnixTimeMilliseconds();
+        }
+
+        /// <summary>
         /// Porta sul server un'azione fatta offline. Un messaggio che sul server non c'è più (eliminato altrove) non
         /// è un errore: l'azione si considera fatta.
         /// </summary>

@@ -116,7 +116,7 @@ namespace DockPost.Views
 
         private static ListSource SourceOf(FolderInfo f) => new("folder:" + f.Id, FolderTitle(f), new[] { f.Id }, f.AccountId, Kind: f.Kind);
 
-        private static string FolderTitle(FolderInfo f) => f.Kind switch
+        internal static string FolderTitle(FolderInfo f) => f.Kind switch
         {
             FolderKind.Inbox => T("folder.inbox"),
             FolderKind.Drafts => T("folder.drafts"),
@@ -246,10 +246,13 @@ namespace DockPost.Views
                 }
             }
 
-            foreach (var account in _mail.Accounts.Items)
+            foreach (var account in _mail.Accounts.All)
             {
                 bool collapsed = s.CollapsedAccounts.Contains(account.Id);
-                Add(SectionItem(account.Email, account.Id, collapsed, bold: true, dot: new SolidColorBrush(AppInfo.Accent)));
+                var section = SectionItem(account.Label, account.Id, collapsed, account.Local ? LocalMark() : null, bold: true,
+                    dot: account.Local ? null : new SolidColorBrush(AppInfo.Accent));
+                if (account.Local) section.ContextMenu = ArchiveMenu(account);
+                Add(section);
                 if (collapsed) continue;
                 var folders = _mail.Store.Folders(account.Id);
                 if (folders.Count == 0)
@@ -264,6 +267,8 @@ namespace DockPost.Views
                     bool showTotal = f.Kind is FolderKind.Drafts or FolderKind.Outbox;
                     // una Posta in uscita vuota non serve vederla
                     if (f.Kind == FolderKind.Outbox && f.Total == 0) continue;
+                    // e nemmeno il Cestino vuoto di un archivio
+                    if (account.Local && f.Kind == FolderKind.Trash && f.Total == 0) continue;
                     Add(SourceItem(src, FolderGlyph(f.Kind), FolderTitle(f), showTotal ? f.Total : f.Unread, line.Depth, showTotal,
                         line.HasChildren ? line.Expanded : null, () => ToggleFolder(f), line.HiddenUnread > 0));
                 }
@@ -324,6 +329,41 @@ namespace DockPost.Views
                 }
             }
             finally { _rebuilding = false; }
+        }
+
+        /// <summary>Dice che l'archivio sta solo su questo computer.</summary>
+        private static Control LocalMark()
+        {
+            var mark = new UiTextBlock { Text = T("archive.local"), Classes = { "muted" }, FontSize = 11, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0, 0, 0) };
+            ToolTip.SetTip(mark, T("archive.localTip"));
+            return mark;
+        }
+
+        /// <summary>Menu di un archivio locale: esporta, rinomina, rimuovi.</summary>
+        private ContextMenu ArchiveMenu(Account archive)
+        {
+            var menu = new ContextMenu();
+            void Item(string key, Func<System.Threading.Tasks.Task> action)
+            {
+                var item = new MenuItem { Header = T(key) };
+                item.Click += async (_, _) => await action();
+                menu.Items.Add(item);
+            }
+            Item("archive.export", () => new ExportPstWindow(_mail, archive).ShowDialog(this));
+            Item("archive.rename", async () =>
+            {
+                var taken = _mail.Accounts.Archives.Where(a => a != archive).Select(a => a.DisplayName).ToList();
+                if (await new ArchiveNameWindow(archive.DisplayName, taken).ShowDialog<string?>(this) is { } name) _mail.RenameArchive(archive, name);
+            });
+            Item("archive.remove", async () =>
+            {
+                int count = _mail.Store.FolderSizes(archive.Id).Values.Sum(v => v.Count);
+                if (!await new ConfirmWindow(T("archive.removeTitle"), F("archive.removeText", archive.DisplayName, count.ToString("N0", Languages.Culture)), T("archive.removeButton"),
+                        T("archive.removeDetail")).ShowDialog<bool>(this)) return;
+                if (_source?.AccountId == archive.Id) _source = null;
+                await _mail.RemoveAccountAsync(archive);
+            });
+            return menu;
         }
 
         /// <summary>Mostra una cartella (o vista unificata): una ricerca in corso si chiude, come in Outlook.</summary>

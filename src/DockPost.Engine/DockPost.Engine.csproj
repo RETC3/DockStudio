@@ -21,6 +21,13 @@
     <PackageReference Include="AngleSharp" Version="1.10.5" />
     <!-- Accesso con l'account Microsoft (OAuth 2.0) per Outlook.com e Microsoft 365 (MIT) -->
     <PackageReference Include="Microsoft.Identity.Client" Version="4.91.1" />
+    <!-- File PST di Outlook: uno li scrive (MIT), l'altro li legge e controlla quelli scritti (LGPL-3.0) -->
+    <PackageReference Include="PstBuilder" Version="1.3.0" />
+    <PackageReference Include="ParoIT.PSTFileFormat" Version="1.4.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="DockPost.Checks" />
   </ItemGroup>
 
 </Project>

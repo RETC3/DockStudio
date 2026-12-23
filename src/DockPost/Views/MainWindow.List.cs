@@ -653,7 +653,7 @@ namespace DockPost.Views
             if (_folderLabels == null)
             {
                 _folderLabels = new Dictionary<long, string>();
-                foreach (var account in _mail.Accounts.Items)
+                foreach (var account in _mail.Accounts.All)
                     foreach (var f in _mail.Store.Folders(account.Id))
                         _folderLabels[f.Id] = FolderTitle(f);
             }

@@ -497,7 +497,7 @@ namespace DockPost.Views
 
         public void RefreshAll()
         {
-            bool hasAccounts = _mail.Accounts.Items.Count > 0;
+            bool hasAccounts = _mail.Accounts.All.Any();
             _welcome.IsVisible = !hasAccounts;
             _workspace.IsVisible = hasAccounts;
             if (!hasAccounts)

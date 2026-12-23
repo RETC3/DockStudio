@@ -8,6 +8,17 @@
 
 export const versioni = [
   {
+    versione: '1.9.0',
+    data: '2026-12-23',
+    titolo: 'Importa ed esporta i file PST',
+    voci: [
+      ['nuovo', "**Esporta in un file PST**, che si apre anche con Outlook: scegli account, cartelle e periodo, per esempio solo le mail più vecchie di 2 anni."],
+      ['nuovo', "**Due modi di esportare**: lasciare le mail dove sono, oppure eliminarle definitivamente per liberare spazio. Prima di eliminare, DockPost rilegge il file, controlla ogni mail con i suoi allegati e ti chiede conferma."],
+      ['nuovo', "**Importa un file PST** in un archivio a parte, solo sul tuo computer: niente viene caricato sul server. Ripetendo l'importazione non si creano doppioni."],
+      ['nuovo', "**Archivi sul computer** nell'elenco delle cartelle: con il tasto destro si esportano, si rinominano e si rimuovono."],
+    ],
+  },
+  {
     versione: '1.8.7',
     data: '2026-12-23',
     titolo: 'Trascina le mail nelle cartelle, e scegli quanta posta tenere',

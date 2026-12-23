@@ -776,11 +776,8 @@ namespace DockPost.Engine
             return File.Exists(path) ? path : null;
         }
 
-        /// <summary>
-        /// Salva il messaggio completo con il nome della sua impronta e aggiunge il testo all'indice di ricerca.
-        /// Restituisce il percorso del file.
-        /// </summary>
-        public string SaveBody(long message, byte[] eml, string searchableText)
+        /// <summary>Scrive il contenuto con il nome della sua impronta (se non c'è già) e restituisce l'impronta.</summary>
+        private string WriteBody(byte[] eml)
         {
             var hash = Convert.ToHexStringLower(SHA256.HashData(eml));
             var path = Path.Combine(BodiesFolder, hash + ".eml");
@@ -791,6 +788,18 @@ namespace DockPost.Engine
                 try { File.Move(temp, path, overwrite: false); }
                 catch (IOException) { File.Delete(temp); /* scritto nel frattempo da un altro: stesso contenuto */ }
             }
+            return hash;
+        }
+
+        private static string Searchable(string text) => text.Length > 200_000 ? text[..200_000] : text;
+
+        /// <summary>
+        /// Salva il messaggio completo con il nome della sua impronta e aggiunge il testo all'indice di ricerca.
+        /// Restituisce il percorso del file.
+        /// </summary>
+        public string SaveBody(long message, byte[] eml, string searchableText)
+        {
+            var hash = WriteBody(eml);
             lock (_gate)
             {
                 using var c = Open();
@@ -803,11 +812,11 @@ namespace DockPost.Engine
                     """;
                 cmd.Parameters.AddWithValue("$h", hash);
                 cmd.Parameters.AddWithValue("$id", message);
-                cmd.Parameters.AddWithValue("$t", searchableText.Length > 200_000 ? searchableText[..200_000] : searchableText);
+                cmd.Parameters.AddWithValue("$t", Searchable(searchableText));
                 cmd.ExecuteNonQuery();
                 tx.Commit();
             }
-            return path;
+            return Path.Combine(BodiesFolder, hash + ".eml");
         }
 
         /// <summary>
