@@ -73,6 +73,9 @@ namespace DockPost.Engine
         /// <summary>Quanti giorni di posta scaricare la prima volta per ogni cartella (0 = tutta).</summary>
         public int DaysToKeep { get; set; } = 90;
 
+        /// <summary>I periodi tra cui scegliere: 30 e 90 giorni, uno, due e tre anni, tutta la posta.</summary>
+        public static readonly IReadOnlyList<int> Periods = new[] { 30, 90, 365, 730, 1095, 0 };
+
         /// <summary>
         /// Preferenze download: true = solo le intestazioni (il contenuto si scarica aprendo il messaggio o con
         /// "Elabora intestazioni contrassegnate"); false = anche i messaggi completi, in sottofondo.

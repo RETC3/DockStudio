@@ -56,6 +56,7 @@ namespace DockPost.Views
             };
             _messages.DoubleTapped += (_, _) => { if (One is { } r) OpenInWindow(r); };
             _messages.ContextMenu = BuildMessageMenu();
+            EnableDragging();
 
             _showFolders.Content = Icons.Glyph(Icons.ChevronRight, 10);
             _showFolders.Classes.Add("flat");
@@ -206,7 +207,7 @@ namespace DockPost.Views
             }
             if (source.Query != null) { folders = null; account = null; }
 
-            var rows = _mail.Store.Messages(folders, query.IsEmpty ? null : query, CurrentSort, App.Settings.SortDescending, 5000, account);
+            var rows = _mail.Store.Messages(folders, query.IsEmpty ? null : query, CurrentSort, App.Settings.SortDescending, ListLimit, account);
             if (FocusedShown && !searching)
             {
                 var people = Correspondents();
@@ -841,6 +842,9 @@ namespace DockPost.Views
         }
 
         private bool _reloadingList;
+
+        /// <summary>Messaggi mostrati al massimo in un elenco.</summary>
+        private const int ListLimit = 50000;
 
         private void FillMoveMenu(MenuFlyout flyout) => FillMoveMenu(flyout, SelectedRows, () => AfterRemoval(_moveFrom, _movedMany));
 

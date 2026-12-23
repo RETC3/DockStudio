@@ -19,13 +19,15 @@ namespace DockPost.Checks
     internal static class InstantMailChecks
     {
         /// <summary>Server IMAP minimo: accesso, LIST, SELECT/EXAMINE, IDLE e NOOP che segnalano i messaggi nuovi.</summary>
-        private sealed class FakeImap : IDisposable
+        internal sealed class FakeImap : IDisposable
         {
             private readonly TcpListener _listener = new(IPAddress.Loopback, 0);
             private readonly List<TcpClient> _open = new();
             private readonly bool _idle;
             public int Count = 1;
             public int Connections;
+            /// <summary>True: SEARCH e FETCH rispondono con messaggi finti (UID da 1 a <see cref="Count"/>).</summary>
+            public bool Mailbox;
             public readonly List<string> Commands = new();
 
             public FakeImap(bool idle)
@@ -123,7 +125,19 @@ namespace DockPost.Checks
                                 return;
                             case "UID SEARCH":
                             case "SEARCH":
-                                await writer.WriteLineAsync("* SEARCH");
+                                await writer.WriteLineAsync("* SEARCH" + (Mailbox ? " " + string.Join(" ", Uids(rest.Split(' ').Skip(1).FirstOrDefault(p => p.Contains(':')) ?? "1:*")) : ""));
+                                await writer.WriteLineAsync($"{tag} OK fatto");
+                                break;
+                            case "UID FETCH" when Mailbox:
+                                var sb = new StringBuilder();
+                                foreach (var uid in Uids(rest.Split(' ')[1]))
+                                {
+                                    sb.Append($"* {uid} FETCH (UID {uid} FLAGS (\\Seen)");
+                                    if (rest.Contains("ENVELOPE"))
+                                        sb.Append($" INTERNALDATE \"01-Dec-2026 10:00:00 +0000\" RFC822.SIZE 500 ENVELOPE (\"Tue, 01 Dec 2026 10:00:00 +0000\" \"Messaggio {uid}\" ((\"Anna\" NIL \"anna\" \"example.com\")) NIL NIL ((\"Giulia\" NIL \"giulia\" \"example.com\")) NIL NIL NIL \"<{uid}@example.com>\") BODYSTRUCTURE (\"TEXT\" \"PLAIN\" (\"CHARSET\" \"utf-8\") NIL NIL \"7BIT\" 0 0)");
+                                    sb.Append(")\r\n");
+                                }
+                                await writer.WriteAsync(sb.ToString());
                                 await writer.WriteLineAsync($"{tag} OK fatto");
                                 break;
                             default:
@@ -135,6 +149,13 @@ namespace DockPost.Checks
                 catch { /* connessione chiusa */ }
             }
 
+            private IEnumerable<int> Uids(string set) => set.Split(',').SelectMany(part =>
+            {
+                var ends = part.Split(':').Select(p => p == "*" || !int.TryParse(p, out var n) ? Count : n).ToArray();
+                int low = Math.Min(ends[0], ends[^1]), high = Math.Min(Count, Math.Max(ends[0], ends[^1]));
+                return low > high ? Enumerable.Empty<int>() : Enumerable.Range(low, high - low + 1);
+            });
+
             public void Dispose()
             {
                 DropAll();
@@ -142,7 +163,7 @@ namespace DockPost.Checks
             }
         }
 
-        private static Account AccountFor(FakeImap server, string id) => new()
+        internal static Account AccountFor(FakeImap server, string id) => new()
         {
             Id = id, DisplayName = "Prova", Email = id + "@example.com", UserName = id,
             Imap = new ServerSettings("127.0.0.1", server.Port, Security.None),

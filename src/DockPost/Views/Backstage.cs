@@ -128,6 +128,15 @@ namespace DockPost.Views
             return new Border { Classes = { "card" }, Child = panel, Padding = new Thickness(20, 16) };
         }
 
+        /// <summary>Un periodo di posta da sincronizzare, in parole ("Ultimi 90 giorni", "Ultimi 2 anni").</summary>
+        internal static string PeriodName(int days) => days switch
+        {
+            0 => T("info.allMail"),
+            365 => T("info.year"),
+            _ when days % 365 == 0 => F("info.years", days / 365),
+            _ => F("info.days", days),
+        };
+
         /// <summary>Riga: titolo e spiegazione a sinistra, comandi a destra.</summary>
         private static Control Row(string title, string? detail, params Control[] commands)
         {
@@ -227,10 +236,7 @@ namespace DockPost.Views
                 {
                     if (Owner is { } owner) await new PasswordWindow(_main.Mail, account).ShowDialog<bool>(owner);
                 });
-            var days = Choice(new (string, int)[]
-            {
-                (F("info.days", 30), 30), (F("info.days", 90), 90), (F("info.days", 365), 365), (T("info.allMail"), 0),
-            }, account.DaysToKeep, v =>
+            var days = Choice(Account.Periods.Select(d => (PeriodName(d), d)).ToList(), account.DaysToKeep, v =>
             {
                 bool wider = v == 0 || (account.DaysToKeep > 0 && v > account.DaysToKeep);
                 account.DaysToKeep = v;

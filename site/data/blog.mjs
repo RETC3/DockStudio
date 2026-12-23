@@ -14,6 +14,49 @@
 
 export const articoli = [
   {
+    slug: 'dockpost-1-8-7-trascinare-mail-periodo',
+    data: '2026-12-23',
+    app: 'dockpost',
+    versione: '1.8.7',
+    tipo: 'uscita',
+    titolo: 'DockPost 1.8.7: prendi la mail e mettila nella cartella',
+    sommario: "Le mail si spostano trascinandole con il mouse, e aggiungendo un account si sceglie quanta posta scaricare: da 30 giorni a tutta.",
+    fatto: [
+      "**Trascinare le mail nelle cartelle**, una sola o tutte quelle scelte con Maiusc e Ctrl.",
+      "**Posta da sincronizzare** quando si aggiunge un account: 30 giorni, 90 giorni, 1, 2 o 3 anni, oppure tutta.",
+    ],
+    meglio: [
+      "Accanto al puntatore si legge dove finirà la mail, prima di lasciarla.",
+      "Una mail da leggere resta da leggere anche se la trascini.",
+      "Nelle cartelle con più di 5.000 messaggi ora arriva tutta la posta del periodo scelto.",
+    ],
+    peggio: [
+      "Le mail si spostano solo tra cartelle dello stesso account.",
+      "Trascinando una conversazione chiusa si sposta solo il messaggio più recente.",
+      "Con 2 o 3 anni di posta il primo scaricamento dura di più e occupa più spazio sul disco.",
+      "Il trascinamento l'abbiamo provato sulla nostra casella di prova: comincia con una mail poco importante.",
+    ],
+    testo: `Nell'articolo sulla 1.8.6 avevamo scritto che i messaggi non si potevano ancora trascinare in una cartella. Adesso si può.
+
+## Trascinare
+
+Prendi una mail dall'elenco e portala su una cartella a sinistra. La cartella si colora e accanto al puntatore leggi «Sposta in» con il suo nome. Se ti serve una sottocartella, fermati un attimo su quella chiusa: si apre da sola. Con Esc annulli.
+
+Se hai scelto più messaggi, trascinane uno qualsiasi: si spostano tutti.
+
+Per distinguere il clic dal trascinamento, ora una mail si apre quando rilasci il pulsante del mouse e non quando lo premi.
+
+## Quanta posta scaricare
+
+Finora un account nuovo partiva sempre con gli ultimi 90 giorni. Ora lo scegli mentre lo aggiungi, alla voce **Posta da sincronizzare**. Se non tocchi niente restano 90 giorni.
+
+Per gli account che hai già, la stessa scelta è in **File › Info**. Allungando il periodo DockPost comincia subito a scaricare la posta più vecchia, un po' a ogni sincronizzazione. Accorciandolo, quella già scaricata resta.
+
+## Come aggiornare
+
+DockPost si aggiorna da solo, oppure puoi aprire DockStudio e premere **Aggiorna**.`,
+  },
+  {
     slug: 'dockpost-1-8-6-piu-messaggi-alla-volta',
     data: '2026-12-23',
     app: 'dockpost',

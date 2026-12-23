@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using System.Net.Http;
 using System.Threading;
 using System.Threading.Tasks;
@@ -29,6 +30,7 @@ namespace DockPost.Views
         private readonly TextBox _email = new();
         private readonly TextBox _password = new() { PasswordChar = '•', RevealPassword = false };
         private readonly UiTextBlock _passwordLabel;
+        private readonly ComboBox _period = new() { HorizontalAlignment = HorizontalAlignment.Stretch };
         private readonly UiTextBlock _provider = new() { Classes = { "muted" }, TextWrapping = TextWrapping.Wrap, IsVisible = false };
         private readonly UiTextBlock _note = new() { TextWrapping = TextWrapping.Wrap, IsVisible = false };
         private readonly UiTextBlock _error = new() { Classes = { "error" }, TextWrapping = TextWrapping.Wrap, IsVisible = false };
@@ -61,6 +63,9 @@ namespace DockPost.Views
 
             foreach (var box in new[] { _imapSecurity, _smtpSecurity })
                 box.ItemsSource = new[] { "SSL/TLS", "STARTTLS", P("account.noSecurity") };
+            foreach (var days in Account.Periods) _period.Items.Add(new ComboBoxItem { Content = Backstage.PeriodName(days), Tag = days });
+            _period.SelectedIndex = Account.Periods.ToList().IndexOf(new Account().DaysToKeep);
+            AutomationProperties.SetName(_period, P("account.period"));
             _email.PlaceholderText = "nome@esempio.it";
             _passwordLabel = Label(P("account.password"));
             _email.LostFocus += async (_, _) => await Detect(force: false);
@@ -139,7 +144,7 @@ namespace DockPost.Views
             var back = ButtonFor(P("file.back"), () => { _work?.Cancel(); ShowKinds(); });
             // i campi restano gli stessi tra un passaggio e l'altro (quello che si è scritto non si perde): si staccano
             // dalla pagina di prima
-            foreach (Control c in new Control[] { _name, _email, _passwordLabel, _password, _provider, _note, _manual, _busy, _error, _cancel, _connect })
+            foreach (Control c in new Control[] { _name, _email, _passwordLabel, _password, _period, _provider, _note, _manual, _busy, _error, _cancel, _connect })
                 if (c.Parent is Panel parent) parent.Children.Remove(c);
             SetBody(
                 Text(P("account.kind." + kind), "heading"),
@@ -148,6 +153,7 @@ namespace DockPost.Views
                 Label(P("account.email")), _email,
                 _passwordLabel, _password,
                 _provider, _note,
+                Label(P("account.period")), _period, Text(P("account.periodNote"), "muted"),
                 _manual,
                 _busy, _error,
                 Buttons(back, _cancel, _connect));
@@ -177,6 +183,10 @@ namespace DockPost.Views
             _email.Text = email;
             ShowForm(kind);
         }
+
+        /// <summary>Quanti giorni di posta sincronizzare (0 = tutta).</summary>
+        internal int Period => (_period.SelectedItem as ComboBoxItem)?.Tag as int? ?? 90;
+        internal ComboBox PeriodForChecks => _period;
 
         internal bool PasswordVisibleForChecks => _password.IsVisible;
 
@@ -315,6 +325,7 @@ namespace DockPost.Views
                 Auth = guess.Auth,
                 ProviderId = guess.ProviderId,
                 ServerSavesSent = guess.ServerSavesSent,
+                DaysToKeep = Period,
             };
             if (account.Imap.Host.Length == 0 || account.Smtp.Host.Length == 0) { _manual.IsExpanded = true; Error(P("account.missingServer")); return; }
             if (account.Imap.Security == Security.None || account.Smtp.Security == Security.None)

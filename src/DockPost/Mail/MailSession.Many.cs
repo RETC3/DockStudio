@@ -64,6 +64,19 @@ namespace DockPost.Mail
         }
 
         /// <summary>
+        /// Dopo uno spostamento: prende dal server i messaggi appena arrivati nella cartella, senza aspettare la
+        /// prossima sincronizzazione. Se non riesce non si dice niente: arriveranno con quella.
+        /// </summary>
+        public async Task FetchMovedAsync(long folder)
+        {
+            if (LocalOnly || AccountOfFolder(folder) is not { } account) return;
+            using var linked = CancellationTokenSource.CreateLinkedTokenSource(_life.Token, WorkToken);
+            try { await Task.Run(() => Client(account).SyncFolderAsync(folder, null, linked.Token), linked.Token); }
+            catch { return; }
+            Changed?.Invoke();
+        }
+
+        /// <summary>
         /// Sposta ogni messaggio nella cartella di quel tipo del suo account. Restituisce quanti ne ha spostati e
         /// l'ultima cartella usata.
         /// </summary>

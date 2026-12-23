@@ -25,7 +25,9 @@ namespace DockPost.Checks
         private static int _failures;
         private static string _images = "";
 
-        private static readonly string? Part = Environment.GetEnvironmentVariable("DOCKPOST_CHECKS_PART") is { Length: > 0 } part ? part : null;
+        private static readonly string? Part = Environment.GetEnvironmentVariable("DOCKPOST_CHECKS_PART") is { Length: > 0 } part ? part.Split('/')[0] : null;
+        /// <summary>Metà di un giro di finestre ("it-chiaro/1" o "it-chiaro/2"); null = tutto.</summary>
+        private static readonly string? Half = Environment.GetEnvironmentVariable("DOCKPOST_CHECKS_PART")?.Split('/').Skip(1).FirstOrDefault();
 
         private static int Main(string[] args)
         {
@@ -45,6 +47,7 @@ namespace DockPost.Checks
             Section("Messaggio con allegati", CheckContent);
             Section("Risposte e inoltri", CheckCompose);
             Section("Archivio locale", CheckStore);
+            Section("Periodo da sincronizzare", () => PeriodChecks.Run(Check, TempFolder));
             Section("Ricerca", CheckSearch);
             Section("Organizzare la posta", CheckOrganize);
             Section("Invia/Ricevi e Offline", () => SendReceiveChecks.Run(Check, TempFolder));
@@ -779,7 +782,7 @@ namespace DockPost.Checks
                 .UseSkia()
                 .UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false })
                 .SetupWithoutStarting();
-            if (Part is null or "it-chiaro") LogoChecks.Run(Check, _images);
+            if (Part is null or "it-chiaro" && Half != "2") LogoChecks.Run(Check, _images);
 
             foreach (var language in new[] { "it", "en" })
                 foreach (var dark in new[] { false, true })
@@ -791,6 +794,22 @@ namespace DockPost.Checks
                     // categorie e azioni rapide iniziali nella lingua di questo giro
                     App.Settings.Categories = null;
                     App.Settings.QuickSteps = null;
+
+                    // le funzioni aggiunte dopo la 1.6, ognuna con la sua finestra
+                    void Features()
+                    {
+                        SyncStatusChecks.Windows(Check, () => Pump(), Save, suffix, TempFolder);
+                        MessageWindowChecks.Windows(Check, () => Pump(), Save, suffix);
+                        ThreadChecks.Windows(Check, () => Pump(), Save, suffix);
+                        DraftChecks.Windows(Check, () => Pump(), Save, suffix);
+                        FolderTreeChecks.Windows(Check, () => Pump(), Save, suffix);
+                        TableChecks.Windows(Check, () => Pump(), Save, suffix);
+                        RecipientChecks.Windows(Check, () => Pump(), Save, suffix);
+                        SelectionChecks.Windows(Check, () => Pump(), Save, suffix);
+                        DragChecks.Windows(Check, () => Pump(), Save, suffix);
+                        PeriodChecks.Windows(Check, () => Pump(), Save, suffix);
+                    }
+                    if (Half == "2") { Features(); continue; }
 
                     // senza account: benvenuto
                     var emptyFolder = TempFolder("empty");
@@ -963,7 +982,7 @@ namespace DockPost.Checks
                     growing.Close();
                     Pump();
 
-                    SyncStatusChecks.Windows(Check, () => Pump(), Save, suffix, TempFolder); MessageWindowChecks.Windows(Check, () => Pump(), Save, suffix); ThreadChecks.Windows(Check, () => Pump(), Save, suffix); DraftChecks.Windows(Check, () => Pump(), Save, suffix); FolderTreeChecks.Windows(Check, () => Pump(), Save, suffix); TableChecks.Windows(Check, () => Pump(), Save, suffix); RecipientChecks.Windows(Check, () => Pump(), Save, suffix); SelectionChecks.Windows(Check, () => Pump(), Save, suffix);
+                    if (Half == null) Features();
 
                     // organizzare la posta: categorie, regola, azioni rapide, mittenti bloccati
                     var categories = MainWindow.DefaultCategories();

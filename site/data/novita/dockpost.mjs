@@ -8,6 +8,17 @@
 
 export const versioni = [
   {
+    versione: '1.8.7',
+    data: '2026-12-23',
+    titolo: 'Trascina le mail nelle cartelle, e scegli quanta posta tenere',
+    voci: [
+      ['nuovo', "**Trascinare le mail nelle cartelle** con il mouse, una o tutte quelle scelte. Fermandosi su una cartella chiusa si apre, e con Esc si annulla."],
+      ['nuovo', "**Posta da sincronizzare**: aggiungendo un account si sceglie tra 30 giorni, 90 giorni, 1, 2 o 3 anni e tutta la posta. Per gli account già aggiunti si cambia in File › Info."],
+      ['migliorato', "Una mail si apre quando si rilascia il pulsante del mouse: così trascinarla non la segna come letta."],
+      ['corretto', "Nelle cartelle con più di 5.000 messaggi arriva tutta la posta del periodo scelto, e l'elenco ne mostra fino a 50.000."],
+    ],
+  },
+  {
     versione: '1.8.6',
     data: '2026-12-23',
     titolo: 'Più messaggi alla volta',

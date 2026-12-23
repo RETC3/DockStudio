@@ -64,6 +64,7 @@ namespace DockPost.Engine
     public sealed class MailClient : IAsyncDisposable
     {
         private const int Batch = 250;
+        /// <summary>Messaggi scaricati per cartella la prima volta: i più vecchi del periodo arrivano ai giri dopo.</summary>
         private const int FirstSyncLimit = 5000;
         /// <summary>Messaggi più vecchi recuperati per cartella a ogni sincronizzazione (gli altri al giro dopo).</summary>
         private const int BackfillLimit = 2000;
@@ -368,8 +369,7 @@ namespace DockPost.Engine
             var onServer = await folder.SearchAsync(window, cancel);
             var have = Store.Uids(id);
             var missing = onServer.Where(u => !have.Contains(u.Id)).OrderByDescending(u => u.Id).ToList();
-            // con un periodo limitato vale lo stesso tetto della prima volta; con "Tutta la posta" si prende tutto, a blocchi
-            if (Account.DaysToKeep > 0) missing = missing.Take(Math.Max(0, FirstSyncLimit - have.Count)).ToList();
+            // tutto quello che c'è nel periodo scelto, a blocchi
             var now = missing.Take(BackfillLimit).ToList();
             int added = 0;
             foreach (var chunk in now.Chunk(Batch))
