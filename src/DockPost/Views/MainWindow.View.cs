@@ -470,6 +470,7 @@ namespace DockPost.Views
         /// <summary>Apre un messaggio scelto fuori dall'elenco: se è nell'elenco lo seleziona, se no lo apre in una finestra.</summary>
         private void OpenFromElsewhere(MessageRow row)
         {
+            ShowModule(false);
             if (_messages.ItemsSource is IEnumerable<ListEntry> items && items.OfType<MessageEntry>().FirstOrDefault(e => e.Row.Id == row.Id) is { } entry)
             {
                 _messages.SelectedItem = entry;

@@ -498,6 +498,10 @@ namespace DockPost.Views
                 Row(T("view.readingPane"), null, Choice(reading, s.ReadingPane, v => { s.ReadingPane = v; Save(); }, 200)),
                 Row(T("view.group"), null, Switch(s.GroupByDate, v => { s.GroupByDate = v; Save(); }))));
 
+            var reminders = new[] { -1, 0, 5, 10, 15, 30, 60, 1440 }.Select(m => (Calendars.EventWindow.ReminderName(m), m)).ToArray();
+            body.Children.Add(Card(T("module.calendar"), null,
+                Row(T("options.reminder"), T("options.reminderDetail"), Choice(reminders, s.DefaultReminder, v => { s.DefaultReminder = v; Save(); }, 200))));
+
             body.Children.Add(Card(T("options.statsTitle"), T("options.statsIntro"),
                 Row(T("menu.privacy").TrimEnd('…'), null, Command(T("options.choose"), async () => await _main.AskPrivacy()))));
         }
@@ -553,7 +557,7 @@ namespace DockPost.Views
             foreach (var (name, license) in new[]
                      {
                          ("Avalonia", "MIT"), ("SkiaSharp", "MIT"), ("MailKit · MimeKit", "MIT"), ("Microsoft.Data.Sqlite · SQLite", "MIT · Public domain"),
-                         ("AngleSharp", "MIT"), ("PstBuilder", "MIT"), ("PSTFileFormat (pstfileformat-ng)", "LGPL-3.0"), ("Microsoft Authentication Library (MSAL)", "MIT"), (".NET", "MIT"),
+                         ("AngleSharp", "MIT"), ("PstBuilder", "MIT"), ("Ical.Net", "MIT"), ("NodaTime", "Apache-2.0"), ("PSTFileFormat (pstfileformat-ng)", "LGPL-3.0"), ("Microsoft Authentication Library (MSAL)", "MIT"), (".NET", "MIT"),
                      })
                 list.Children.Add(new UiTextBlock { Text = $"▸  {name} · {license}", FontSize = 13 });
             body.Children.Add(list);

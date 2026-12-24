@@ -14,6 +14,52 @@
 
 export const articoli = [
   {
+    slug: 'dockpost-1-11-0-calendario',
+    data: '2026-12-24',
+    app: 'dockpost',
+    versione: '1.11.0',
+    tipo: 'uscita',
+    titolo: 'DockPost 1.11: arriva il calendario',
+    sommario: "Appuntamenti, promemoria e inviti da accettare direttamente nella mail. Per ora il calendario sta sul tuo computer: Microsoft e le caselle aziendali arriveranno dopo.",
+    fatto: [
+      "**Calendario** con viste giorno, settimana lavorativa, settimana e mese.",
+      "**Inviti nelle mail** con Accetta, Forse e Rifiuta.",
+      "**Promemoria sul desktop**, anche a finestra chiusa.",
+      "**Importazione ed esportazione** dei file .ics.",
+    ],
+    meglio: [
+      "Prima un invito era solo un allegato: ora si legge e si risponde dalla mail.",
+      "Le sovrapposizioni con altri appuntamenti si vedono prima di accettare.",
+    ],
+    peggio: [
+      "Il calendario non si sincronizza ancora con Microsoft né con il server della casella aziendale. Con una casella Microsoft la risposta arriva all'organizzatore, ma il calendario online non si aggiorna.",
+      "Non si possono ancora invitare altre persone.",
+      "Nelle serie si modifica un solo appuntamento oppure tutti: manca «questo e i successivi».",
+      "Le risposte agli inviti le abbiamo controllate con dati di prova, non ancora con un organizzatore vero su Outlook o Gmail. Se una risposta non arriva, segnalacelo.",
+    ],
+    testo: `Con questa versione DockPost ha un calendario accanto alla posta. Si apre dall'icona in basso a sinistra o con \`Ctrl+2\`; \`Ctrl+1\` riporta alla posta.
+
+## Gli appuntamenti
+
+Un doppio clic su un'ora crea un appuntamento. Per spostarlo si trascina, per allungarlo si tira il bordo in basso, e \`Ctrl+Z\` annulla l'ultima modifica. Gli appuntamenti possono ripetersi: quando ne cambi uno, DockPost chiede se vale solo per quello o per tutta la serie.
+
+## Gli inviti
+
+Quando arriva un invito, in cima alla mail trovi data e ora, luogo, organizzatore e gli impegni che si sovrappongono. Rispondi con **Accetta**, **Forse** o **Rifiuta**, e puoi scegliere di non mandare la risposta. Se l'organizzatore sposta la riunione vedi com'era prima; se la annulla, decidi tu quando toglierla dal calendario.
+
+## I promemoria
+
+L'avviso compare sul desktop e resta finché non rispondi: puoi aprire l'appuntamento, posticipare o ignorare. Funziona anche a finestra chiusa, finché DockPost è attivo vicino all'orologio.
+
+## Portare qui il calendario di Outlook
+
+In Outlook salva il calendario come file .ics, poi in DockPost scegli **Importa file .ics**. Se ripeti l'importazione, gli appuntamenti si aggiornano senza raddoppiare.
+
+## Come aggiornare
+
+DockPost si aggiorna da solo, oppure puoi aprire DockStudio e premere **Aggiorna**.`,
+  },
+  {
     slug: 'dockpost-1-10-0-meno-clic',
     data: '2026-12-23',
     app: 'dockpost',

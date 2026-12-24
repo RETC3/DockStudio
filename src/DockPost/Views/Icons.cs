@@ -75,6 +75,12 @@ namespace DockPost.Views
         public const string Close = "";
 
         // nastro Home: organizzare la posta
+        public const string CalendarDay = "\uE8BF";
+        public const string CalendarWeek = "\uE8C0";
+        public const string Today = "\uE8D1";
+        public const string Undo = "\uE7A7";
+        public const string Import = "\uE8B5";
+        public const string NewEvent = "\uECC8";
         public const string NewItems = "\uE8F4";
         public const string Ignore = "\uE8D8";
         public const string CleanUp = "\uEA99";

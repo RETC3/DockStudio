@@ -183,6 +183,7 @@ namespace DockPost.Views
             MainWindow.AddFlatStyles(Styles);
 
             Pane.Respond += kind => { if (CurrentRow is { } r) main.RespondInWindow(r, kind); };
+            Pane.Invite = main.InviteFor;
             Pane.FillMoreMenu = m => main.FillRespondMore(m, () => CurrentRow, this, inWindow: true);
             Pane.TrustSender += address =>
             {

@@ -45,6 +45,27 @@ namespace DockPost.Mail
         public SignatureList Signatures { get; }
         public MailStore Store { get; }
 
+        private readonly object _calendarGate = new();
+        private DockPost.Engine.Calendars.CalendarStore? _calendar;
+
+        /// <summary>
+        /// I calendari sul computer. Si aprono la prima volta che servono: un problema lì non deve impedire di leggere
+        /// la posta. Il primo calendario si crea da solo.
+        /// </summary>
+        public DockPost.Engine.Calendars.CalendarStore Calendar
+        {
+            get
+            {
+                lock (_calendarGate)
+                {
+                    if (_calendar != null) return _calendar;
+                    var store = new DockPost.Engine.Calendars.CalendarStore(Path.Combine(DataFolder, "calendar"));
+                    if (store.Calendars().Count == 0) store.AddCalendar(DockPost.Text.T("calendar.default"), "#0897A8");
+                    return _calendar = store;
+                }
+            }
+        }
+
         /// <summary>L'archivio è cambiato (posta nuova, letti, spostati): l'interfaccia ricarica. Arriva da qualsiasi thread.</summary>
         public event Action? Changed;
 
@@ -314,6 +335,23 @@ namespace DockPost.Mail
             Changed?.Invoke();
             return true;
         }
+
+        /// <summary>
+        /// Invia un messaggio già pronto (la risposta a un invito). Senza connessione va in Posta in uscita: false.
+        /// </summary>
+        public async Task<bool> SendPreparedAsync(Account account, MimeKit.MimeMessage message, CancellationToken cancel)
+        {
+            var draft = new Draft { AccountId = account.Id };
+            if (_workOffline) { Enqueue(account, draft, message); return false; }
+            if (Offline) { SentForChecks = message; return true; }
+            try { await Client(account).SendAsync(message, cancel); }
+            catch (MailException ex) when (ex.Kind == MailErrorKind.Network) { Enqueue(account, draft, message); return false; }
+            Changed?.Invoke();
+            return true;
+        }
+
+        /// <summary>Casella di prova: l'ultima risposta "partita".</summary>
+        internal MimeKit.MimeMessage? SentForChecks { get; private set; }
 
         /// <summary>Il messaggio esce dalla Posta in uscita (eliminato o spostato): non partirà più.</summary>
         private void DropFromOutbox(MessageRow row)

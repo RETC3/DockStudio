@@ -69,7 +69,8 @@ namespace DockPost.Checks
             Section("Aggiornamenti di prova", CheckLocalFeed);
             if (OperatingSystem.IsWindows()) Section("Gestore credenziali di Windows", CheckCredentials);
             }
-            if (Part != "motore") Section("Finestre", CheckWindows);
+            if (Part is null or "calendario") Section("Calendario", () => CalendarChecks.Run(Check, TempFolder));
+            if (Part is not ("motore" or "calendario")) Section("Finestre", CheckWindows);
             // Copertina del sito (site/public/apps/dockpost/copertina.png): DOCKPOST_COVER=<file png>.
             if (Environment.GetEnvironmentVariable("DOCKPOST_COVER") is { Length: > 0 } cover)
                 Section("Copertina del sito", () => MakeCover(cover));
@@ -784,7 +785,7 @@ namespace DockPost.Checks
                 .UseSkia()
                 .UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false })
                 .SetupWithoutStarting();
-            if (Part is null or "it-chiaro" && Half != "2") LogoChecks.Run(Check, _images);
+            if (Part is null or "it-chiaro" && Half is null or "1") LogoChecks.Run(Check, _images);
 
             foreach (var language in new[] { "it", "en" })
                 foreach (var dark in new[] { false, true })
@@ -815,6 +816,13 @@ namespace DockPost.Checks
                         PstChecks.Windows(Check, () => Pump(), Save, suffix);
                         TrayRegistered();
                     }
+                    // il calendario è una terza parte, per girare insieme alle altre
+                    if (Half is null or "3")
+                    {
+                        CalendarWindowChecks.Windows(Check, () => Pump(), Save, suffix, TempFolder);
+                        InviteWindowChecks.Windows(Check, Save, suffix);
+                    }
+                    if (Half == "3") continue;
                     if (Half == "2") { Features(); continue; }
 
                     // l'icona nell'area di notifica compare solo se è registrata nell'applicazione, non basta crearla

@@ -8,6 +8,18 @@
 
 export const versioni = [
   {
+    versione: '1.11.0',
+    data: '2026-12-24',
+    titolo: 'Il calendario, con gli inviti dalle mail',
+    voci: [
+      ['nuovo', "**Calendario** accanto alla posta: l'icona in basso a sinistra o Ctrl+2. Viste Giorno, Settimana lavorativa, Settimana e Mese, e più calendari con nome e colore. Gli appuntamenti restano sul tuo computer."],
+      ['nuovo', "**Appuntamenti** con ripetizione, luogo e note: doppio clic per crearli, si spostano trascinandoli e si allungano dal bordo in basso. Ctrl+Z annulla l'ultima modifica."],
+      ['nuovo', "**Inviti nelle mail**: data, luogo, organizzatore e sovrapposizioni in cima al messaggio, con Accetta, Forse e Rifiuta. Se un invito cambia vedi com'era prima, e nulla entra nel calendario senza un tuo clic."],
+      ['nuovo', "**Promemoria sul desktop**, anche a finestra chiusa: Apri, Posticipa o Ignora. Quello predefinito si sceglie in File › Opzioni."],
+      ['nuovo', "**File .ics**: importa un calendario salvato da Outlook o da un'altra app, ed esporta il tuo. Ripetere l'importazione aggiorna gli appuntamenti, senza doppioni."],
+    ],
+  },
+  {
     versione: '1.10.0',
     data: '2026-12-23',
     titolo: 'Letto con un clic, cartelle frequenti e PDF da modificare',
@@ -272,7 +284,9 @@ export const versioni = [
 ];
 
 export const inArrivo = [
-  { stato: 'programma', titolo: 'Calendario e contatti', testo: 'Appuntamenti, inviti dalle email e una rubrica unica per tutte le caselle, accanto alla posta.' },
+  { stato: 'programma', titolo: 'Calendario Microsoft', testo: 'Gli appuntamenti del calendario online di Microsoft dentro DockPost, aggiornati nei due sensi.' },
+  { stato: 'programma', titolo: 'Calendario della casella aziendale', testo: 'Collegamento ai server che offrono il calendario con CalDAV.' },
+  { stato: 'programma', titolo: 'Contatti', testo: 'Una rubrica unica per tutte le caselle, accanto alla posta.' },
   { stato: 'programma', titolo: 'Gmail senza password per le app', testo: "Accesso a Gmail con l'account Google nel browser, come per Microsoft." },
   { stato: 'programma', titolo: 'DockPost per Mac', testo: 'La stessa app anche su macOS.' },
   { stato: 'programma', titolo: 'Niente più avviso di Windows', testo: "Installer con firma digitale: al primo avvio SmartScreen non mostrerà più \"App non riconosciuta\"." },

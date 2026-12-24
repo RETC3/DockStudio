@@ -168,6 +168,9 @@ namespace DockPost.Views
 
         /// <summary>Il messaggio di cui si stanno vedendo tutti i destinatari.</summary>
         private long? _expandedRow;
+
+        /// <summary>Il riquadro da mostrare per un messaggio con un invito (null: nessuno).</summary>
+        public Func<MessageRow, MessageContent, Control?>? Invite { get; set; }
         private UiTextBlock? _arrival;
         internal string? ArrivalTextForChecks => _arrival?.Text;
 
@@ -254,6 +257,9 @@ namespace DockPost.Views
                     Background = new SolidColorBrush(AppInfo.Accent, 0.12),
                 });
             }
+
+            // un invito: chi ospita il riquadro mette qui la risposta
+            if (Invite?.Invoke(row, content) is { } invite) _header.Children.Add(invite);
 
             if (content.Attachments.Count > 0)
             {

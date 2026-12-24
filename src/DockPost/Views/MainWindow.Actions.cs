@@ -22,7 +22,13 @@ namespace DockPost.Views
     {
         private void OnKey(object? sender, KeyEventArgs e)
         {
-            if (e.Source is TextBox || e.Source is Editor.RichTextEditor) return;
+            if (ModuleKey(e)) { e.Handled = true; return; }
+            if (e.Source is TextBox || e.Source is Editor.RichTextEditor || _backstageHost.IsVisible && InCalendar) return;
+            if (InCalendar)
+            {
+                e.Handled = _calendarPage!.HandleKey(e);
+                return;
+            }
             var ctrl = e.KeyModifiers.HasFlag(KeyModifiers.Control);
             var shift = e.KeyModifiers.HasFlag(KeyModifiers.Shift);
             switch (e.Key)
@@ -133,6 +139,7 @@ namespace DockPost.Views
         {
             if (_mail.Accounts.Items.Count == 0) return;
             if (kind != DraftKind.New && original == null) return;
+            if (!inWindow) ShowModule(false);
             try
             {
                 Draft draft;

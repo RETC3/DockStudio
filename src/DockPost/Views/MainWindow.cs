@@ -257,6 +257,7 @@ namespace DockPost.Views
             };
             // Rispondi, Rispondi a tutti, Inoltra e "⋯" accanto al mittente, come nel nastro Home
             _reading.Respond += kind => Compose(One, kind);
+            _reading.Invite = InviteFor;
             _reading.FillMoreMenu = m => FillRespondMore(m, () => _selected, this, inWindow: false);
             _reading.TrustSender += address =>
             {
@@ -466,6 +467,10 @@ namespace DockPost.Views
             var add = new Button { Content = T("welcome.add"), Classes = { "accent" }, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 8, 0, 0) };
             add.Click += async (_, _) => await AddAccount();
             panel.Children.Add(add);
+            // il calendario sul computer si usa anche senza account
+            var calendar = new Button { Content = T("welcome.calendar"), Classes = { "flat" }, HorizontalAlignment = HorizontalAlignment.Center };
+            calendar.Click += (_, _) => ShowModule(true);
+            panel.Children.Add(calendar);
             return new Border { Child = panel, Margin = new Thickness(16) };
         }
 
@@ -498,8 +503,8 @@ namespace DockPost.Views
         public void RefreshAll()
         {
             bool hasAccounts = _mail.Accounts.All.Any();
-            _welcome.IsVisible = !hasAccounts;
-            _workspace.IsVisible = hasAccounts;
+            _welcome.IsVisible = !hasAccounts && !InCalendar;
+            _workspace.IsVisible = hasAccounts && !InCalendar;
             if (!hasAccounts)
             {
                 _folders.ItemsSource = null;

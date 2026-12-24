@@ -102,6 +102,7 @@ namespace DockPost.Views
             };
             searchBox.Bind(Border.BackgroundProperty, searchBox.GetResourceObservable("DockSurface"));
             searchBox.Bind(Border.BorderBrushProperty, searchBox.GetResourceObservable("DockLine"));
+            _searchBox = searchBox;
             Grid.SetColumn(searchBox, 1);
             bar.Children.Add(searchBox);
 
@@ -161,7 +162,7 @@ namespace DockPost.Views
             {
                 "sendReceive" => BuildSendReceiveRibbon(),
                 "view" => BuildViewRibbon(),
-                _ => BuildHomeRibbon(),
+                _ => InCalendar ? BuildCalendarRibbon() : BuildHomeRibbon(),
             };
             UpdateButtons();
         }

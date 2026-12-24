@@ -146,6 +146,11 @@ namespace DockPost
                 UpdateTray();
                 session.NewMail += (_, rows) => Dispatcher.UIThread.Post(() => AlertNewMail(rows));
                 session.Changed += QueueTrayCount;
+                if (!Start.Sample) (_reminders = new Calendars.ReminderWatch(session, item =>
+                {
+                    (Current as App)?.ShowMain();
+                    if (Current?.ApplicationLifetime is IClassicDesktopStyleApplicationLifetime { MainWindow: MainWindow now }) now.OpenEvent(item);
+                })).Start();
                 desktop.ShutdownRequested += (_, _) =>
                 {
                     SettingsStore.Save(Settings);
@@ -160,6 +165,7 @@ namespace DockPost
         }
 
         public static MailSession? Session { get; private set; }
+        private static Calendars.ReminderWatch? _reminders;
 
         /// <summary>
         /// Avviso sul desktop per la posta nuova, se è attivo e la finestra non è già davanti agli occhi (nascosta

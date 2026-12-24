@@ -65,14 +65,8 @@ namespace DockPost.Views
                 e.Handled = true;
             }, RoutingStrategies.Tunnel);
 
-            // moduli in basso: per ora solo la posta
-            var modules = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(8, 4), Spacing = 4 };
-            var mail = new Button { Content = Icons.Glyph(Icons.Mail, 18, new SolidColorBrush(AppInfo.Accent)), Classes = { "flat" }, Padding = new Thickness(12, 6) };
-            mail.Background = new SolidColorBrush(AppInfo.Accent, 0.14);
-            ToolTip.SetTip(mail, T("module.mail"));
-            modules.Children.Add(mail);
-            var bottom = new Border { Child = modules, BorderThickness = new Thickness(0, 1, 0, 0) };
-            bottom.Bind(Border.BorderBrushProperty, bottom.GetResourceObservable("DockLine"));
+            // moduli in basso: Posta e Calendario
+            var bottom = ModuleBar(calendar: false);
 
             var pane = new DockPanel();
             DockPanel.SetDock(bottom, Dock.Bottom);

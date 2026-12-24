@@ -143,6 +143,14 @@ namespace DockPost
         /// <summary>Quante volte si è spostata la posta in ogni cartella (account|percorso), per il riquadro Sposta.</summary>
         public System.Collections.Generic.List<MoveTarget> MoveTargets { get; set; } = new();
 
+        // ---- Calendario ----
+        /// <summary>Vista del calendario: Day, WorkWeek, Week o Month.</summary>
+        public string CalendarView { get; set; } = "WorkWeek";
+        /// <summary>Promemoria dei nuovi appuntamenti, in minuti prima (-1: nessuno).</summary>
+        public int DefaultReminder { get; set; } = 15;
+        /// <summary>L'ultimo calendario in cui si è creato un appuntamento.</summary>
+        public string? LastCalendar { get; set; }
+
         // ---- Opzioni ----
         /// <summary>Colore principale scelto (#RRGGBB) o null per il turchese di DockPost.</summary>
         public string? AccentColor { get; set; }

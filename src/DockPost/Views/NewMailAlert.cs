@@ -124,7 +124,11 @@ namespace DockPost.Views
             // la dimensione vera della finestra, con il bordo se c'è; senza, quella del contenuto
             var size = FrameSize ?? ClientSize;
             if (size.Width < 1 || size.Height < 1) size = DesiredSize;
-            Position = Corner(screen.WorkingArea, size, screen.Scaling);
+            // un promemoria aperto resta finché non si risponde: la posta nuova si mette sopra, se c'è posto
+            var area = screen.WorkingArea;
+            int taken = (int)Math.Ceiling(DockPost.Calendars.ReminderAlert.Occupied * screen.Scaling);
+            if (taken > 0 && area.Height - taken > size.Height * screen.Scaling * 1.2) area = area.WithHeight(area.Height - taken);
+            Position = Corner(area, size, screen.Scaling);
         }
 
         private int Placements;

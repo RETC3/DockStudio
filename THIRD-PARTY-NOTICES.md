@@ -22,6 +22,8 @@ compatibile con la GPL-3.0:
 | AngleSharp | MIT | https://github.com/AngleSharp/AngleSharp |
 | Microsoft.Identity.Client (MSAL) | MIT | https://github.com/AzureAD/microsoft-authentication-library-for-dotnet |
 | PstBuilder (scrittura dei file PST) | MIT | https://github.com/ml-ls/PST-Builder |
+| Ical.Net (calendari e inviti di DockPost) | MIT | https://github.com/ical-org/ical.net |
+| NodaTime (fusi orari, usata da Ical.Net) | Apache-2.0 | https://github.com/nodatime/nodatime |
 | ParoIT.PSTFileFormat, pstfileformat-ng (lettura dei file PST) | LGPL-3.0-or-later | https://github.com/paro-it-de/pstfileformat-ng |
 
 ScreenLove scarica i modelli di riconoscimento del parlato solo quando l'utente trascrive un video:
