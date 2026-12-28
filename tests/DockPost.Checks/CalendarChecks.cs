@@ -93,6 +93,7 @@ namespace DockPost.Checks
             Files(check, temp);
             Reminders(check, temp);
             Invitations(check, temp);
+            CalendarSyncChecks.Run(check, temp);
             Layout(check);
         }
 

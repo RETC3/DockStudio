@@ -34,6 +34,9 @@ namespace DockPost.Calendars
         private readonly StackPanel _list = new() { Spacing = 0 };
         private readonly TextBlock _title = new() { FontSize = 20, FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
         private readonly TextBlock _error = new() { Classes = { "error" }, IsVisible = false, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(14, 0, 14, 8) };
+        private readonly StackPanel _notices = new() { Spacing = 4 };
+        private readonly Border _noticeBar;
+        private readonly Button _connect;
         private readonly TimeGrid _time = new();
         private readonly MonthGrid _month = new();
         private int _reload;
@@ -83,6 +86,16 @@ namespace DockPost.Calendars
             DockPanel.SetDock(_error, Dock.Top);
             main.Children.Add(head);
             main.Children.Add(_error);
+            var read = new Button { Content = T("common.close"), Padding = new Thickness(12, 4), VerticalAlignment = VerticalAlignment.Top };
+            read.Click += (_, _) => _mail.Online.ClearNotices();
+            DockPanel.SetDock(read, Dock.Right);
+            _noticeBar = new Border
+            {
+                IsVisible = false, Margin = new Thickness(12, 0, 12, 8), Padding = new Thickness(12, 8), CornerRadius = new CornerRadius(6), BorderThickness = new Thickness(1),
+                Background = new SolidColorBrush(Color.Parse("#E8710A"), 0.10), BorderBrush = new SolidColorBrush(Color.Parse("#E8710A"), 0.45), Child = new DockPanel { Children = { read, _notices } },
+            };
+            DockPanel.SetDock(_noticeBar, Dock.Top);
+            main.Children.Add(_noticeBar);
             main.Children.Add(new Panel { Children = { _time, _month } });
 
             var add = MainWindow.FlatButton(Icons.Add, T("calendar.newCalendar"), async () => await EditCalendar(null));
@@ -92,6 +105,10 @@ namespace DockPost.Calendars
             side.Children.Add(new TextBlock { Text = T("calendar.mine"), FontWeight = FontWeight.SemiBold, Margin = new Thickness(2, 6, 0, 0) });
             side.Children.Add(_list);
             side.Children.Add(add);
+            _connect = MainWindow.FlatButton(Icons.Link, T("online.connectShort"), async () => await Connect());
+            _connect.HorizontalAlignment = HorizontalAlignment.Left;
+            _connect.IsVisible = false;
+            side.Children.Add(_connect);
             var left = new DockPanel();
             DockPanel.SetDock(modules, Dock.Bottom);
             left.Children.Add(modules);
@@ -107,8 +124,8 @@ namespace DockPost.Calendars
             Content = grid;
 
             AddHandler(TextInputEvent, OnTyped, RoutingStrategies.Bubble);
-            AttachedToVisualTree += (_, _) => { Store.Changed += QueueReload; Reload(); };
-            DetachedFromVisualTree += (_, _) => Store.Changed -= QueueReload;
+            AttachedToVisualTree += (_, _) => { Store.Changed += QueueReload; _mail.Online.Changed += OnlineChanged; Reload(); };
+            DetachedFromVisualTree += (_, _) => { Store.Changed -= QueueReload; _mail.Online.Changed -= OnlineChanged; };
         }
 
         // ---- Periodo -------------------------------------------------------------------------------------
@@ -163,7 +180,45 @@ namespace DockPost.Calendars
         {
             if (_reloadQueued) return;
             _reloadQueued = true;
-            Dispatcher.UIThread.Post(() => { _reloadQueued = false; Reload(); }, DispatcherPriority.Background);
+            Dispatcher.UIThread.Post(ReloadNow, DispatcherPriority.Background);
+        }
+
+        private void ReloadNow()
+        {
+            // una modifica arrivata da fuori non interrompe chi sta trascinando
+            if (Surface.Dragging) { DispatcherTimer.RunOnce(ReloadNow, TimeSpan.FromMilliseconds(400)); return; }
+            _reloadQueued = false;
+            Reload();
+        }
+
+        /// <summary>Di solito cambia solo l'ora dell'aggiornamento: si riscrive quella, senza ridisegnare la pagina sotto il mouse.</summary>
+        private void OnlineChanged() => Dispatcher.UIThread.Post(() =>
+        {
+            bool Same(string id) => _shown.TryGetValue(id, out var was) && _mail.Online.StateOf(id) is var now && now.Problem == was.State.Problem && now.Detail == was.State.Detail && was.Line != null;
+            if (_mail.Online.Notices.Count != _shownNotices || !_shown.Keys.All(Same)) { QueueReload(); return; }
+            foreach (var (id, (_, line)) in _shown.ToList())
+            {
+                line!.Text = StateText(_mail.Online.StateOf(id));
+                ToolTip.SetTip(line, line.Text);
+            }
+        });
+
+        private readonly Dictionary<string, (OnlineState State, TextBlock? Line)> _shown = new();
+        private int _shownNotices;
+
+        private string StateText(OnlineState state)
+        {
+            var waiting = state.Waiting == 0 ? "" : " " + (state.Waiting == 1 ? T("online.waitingOne") : F("online.waitingMany", state.Waiting));
+            return _mail.WorkOffline ? T("online.offline") + waiting
+                : state.Working ? T("online.working")
+                : state.Problem switch
+                {
+                    OnlineProblem.SignIn => T("online.signInNeeded") + waiting,
+                    OnlineProblem.Network => T("online.noNetwork") + waiting,
+                    OnlineProblem.Busy => T("online.busy") + waiting,
+                    OnlineProblem.Other => F("online.notUpdated", state.Detail) + waiting,
+                    _ => state.Updated is { } at ? F("online.updated", MainWindow.FormatTime(at)) : "",
+                };
         }
 
         private async void Reload()
@@ -227,7 +282,19 @@ namespace DockPost.Calendars
         private void ShowCalendars(IReadOnlyList<CalendarInfo> calendars)
         {
             _list.Children.Clear();
-            foreach (var c in calendars)
+            _shown.Clear();
+            var accounts = _mail.Online.Available;
+            _connect.IsVisible = accounts.Any(a => calendars.All(c => c.AccountId != a.Id));
+            ShowNotices();
+            foreach (var c in calendars.Where(c => !c.Online)) Row(c);
+            foreach (var group in calendars.Where(c => c.Online).GroupBy(c => c.AccountId!))
+            {
+                var account = _mail.Accounts.Find(group.Key);
+                ShowAccount(group.Key, account);
+                foreach (var c in group) Row(c);
+            }
+
+            void Row(CalendarInfo c)
             {
                 var check = new CheckBox
                 {
@@ -252,7 +319,7 @@ namespace DockPost.Calendars
                 }
                 Item(T("calendar.edit"), () => EditCalendar(c));
                 Item(T("calendar.export"), () => Export(c));
-                Item(T("calendar.delete"), () => DeleteCalendar(c), calendars.Count > 1);
+                if (!c.Online) Item(T("calendar.delete"), () => DeleteCalendar(c), calendars.Count(x => !x.Online) > 1);
                 more.Flyout = menu;
                 var row = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto") };
                 Grid.SetColumn(more, 1);
@@ -260,6 +327,89 @@ namespace DockPost.Calendars
                 row.Children.Add(more);
                 _list.Children.Add(row);
             }
+        }
+
+        /// <summary>L'intestazione dei calendari di un account: indirizzo, come sta, che cosa si può fare.</summary>
+        private void ShowAccount(string id, DockPost.Engine.Account? account)
+        {
+            var state = _mail.Online.StateOf(id);
+            var name = new TextBlock { Text = account?.Email ?? id, FontWeight = FontWeight.SemiBold, FontSize = 12, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center };
+            ToolTip.SetTip(name, name.Text);
+            var more = MainWindow.FlatButton(Icons.More, null, null, tip: T("online.options"));
+            AutomationProperties.SetName(more, T("online.options") + ": " + name.Text);
+            more.Padding = new Thickness(6, 3);
+            var menu = new MenuFlyout();
+            void Item(string text, Func<Task> run) { var i = new MenuItem { Header = text }; i.Click += async (_, _) => await run(); menu.Items.Add(i); }
+            Item(T("online.sync"), SyncOnline);
+            if (account != null)
+            {
+                Item(T("online.signIn"), () => Connect(account));
+                Item(T("online.disconnect"), () => Disconnect(account));
+            }
+            more.Flyout = menu;
+            var head = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), Margin = new Thickness(2, 10, 0, 0) };
+            Grid.SetColumn(more, 1);
+            head.Children.Add(name);
+            head.Children.Add(more);
+            _list.Children.Add(head);
+
+            var text = StateText(state);
+            _shown[id] = (state, null);
+            if (text.Length > 0)
+            {
+                var line = new TextBlock { Text = text, FontSize = 11, TextWrapping = TextWrapping.Wrap, MaxLines = 4, TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(2, 0, 4, 4) };
+                line.Classes.Add(state.Problem is OnlineProblem.SignIn or OnlineProblem.Other ? "error" : "muted");
+                ToolTip.SetTip(line, text);
+                _list.Children.Add(line);
+                _shown[id] = (state, line);
+            }
+            if (state.Problem == OnlineProblem.SignIn && account != null)
+            {
+                var enter = new Button { Content = T("online.signIn"), Padding = new Thickness(10, 3), Margin = new Thickness(2, 0, 0, 6) };
+                enter.Click += async (_, _) => await Connect(account);
+                _list.Children.Add(enter);
+            }
+        }
+
+        private void ShowNotices()
+        {
+            var notices = _mail.Online.Notices;
+            _noticeBar.IsVisible = notices.Count > 0;
+            _shownNotices = notices.Count;
+            _notices.Children.Clear();
+            foreach (var n in notices.TakeLast(5))
+                _notices.Children.Add(new TextBlock
+                {
+                    TextWrapping = TextWrapping.Wrap,
+                    Text = F("notice." + n.Kind, n.Title.Length > 0 ? n.Title : T("event.untitled"), n.Detail).Trim(),
+                });
+            if (notices.Count > 5) _notices.Children.Add(new TextBlock { Classes = { "muted" }, Text = F("calendar.more", notices.Count - 5) });
+        }
+
+        public async Task Connect(DockPost.Engine.Account? account = null)
+        {
+            if (!await new ConnectWindow(_mail, account).ShowDialog<bool>(_owner)) return;
+            // da qui in poi un appuntamento nuovo nasce nel calendario online, come in Outlook
+            if (account == null && Store.Calendars().LastOrDefault(c => c is { IsDefault: true, ReadOnly: false }) is { } main)
+            {
+                App.Settings.LastCalendar = main.Id;
+                App.SettingsStore.Save(App.Settings);
+            }
+            _status(T("online.connected"));
+        }
+
+        public async Task SyncOnline()
+        {
+            if (_mail.WorkOffline) { _status(T("status.offline")); return; }
+            if (!Store.Calendars().Any(c => c.Online)) { await Connect(); return; }
+            await _mail.Online.SyncAsync(full: true);
+        }
+
+        private async Task Disconnect(DockPost.Engine.Account account)
+        {
+            int waiting = _mail.Online.Waiting(account);
+            if (!await new ConfirmWindow(T("online.disconnect"), F("online.disconnectBody", account.Email), T("online.disconnectConfirm"), waiting > 0 ? F("online.lost", waiting) : null).ShowDialog<bool>(_owner)) return;
+            Try(() => _mail.Online.Disconnect(account));
         }
 
         public async Task EditCalendar(CalendarInfo? calendar)
@@ -310,7 +460,7 @@ namespace DockPost.Calendars
             else if (allDay == false && slot.AllDay) slot = new Slot(slot.Start.Date.AddHours(9), slot.Start.Date.AddHours(9.5), false);
             IReadOnlyList<CalendarInfo> calendars;
             try { calendars = Store.Calendars(); } catch (Exception ex) { _status(F("calendar.failed", ex.Message)); return; }
-            var target = calendars.FirstOrDefault(c => c.Id == App.Settings.LastCalendar) ?? calendars.FirstOrDefault(c => c.Visible) ?? calendars[0];
+            var target = calendars.FirstOrDefault(c => c.Id == App.Settings.LastCalendar && !c.ReadOnly) ?? calendars.FirstOrDefault(c => c is { Visible: true, ReadOnly: false }) ?? calendars.First(c => !c.ReadOnly);
             var edit = new EventEdit
             {
                 CalendarId = target.Id, Title = title, Start = slot.Start, End = slot.End, AllDay = slot.AllDay,
@@ -347,9 +497,12 @@ namespace DockPost.Calendars
             EventEdit? edit = null;
             if (!Try(() => edit = Store.Load(item, whole))) return;
             if (edit == null) { _status(T("calendar.gone")); Reload(); return; }
-            var window = new EventWindow(edit, Store.Calendars(), isNew: false, wholeSeries: whole || !item.Recurring);
+            var window = new EventWindow(edit, Store.Calendars(), isNew: false, wholeSeries: whole || !item.Recurring, invitees: item.Invitees);
+            string Shared() => string.Join("\u0001", edit.Title, edit.Location, edit.Notes, edit.Start, edit.End, edit.AllDay, edit.Repeat.Kind, string.Join(",", edit.Repeat.Days), edit.Repeat.Until, edit.Repeat.Count);
+            var before = Shared();
             switch (await window.ShowDialog<EventResult>(_owner))
             {
+                case EventResult.Save when item.Invitees > 0 && Shared() != before && !await AskInvitees(item, "meeting.change"): break;
                 case EventResult.Save when Try(() => Store.Save(edit, item, whole)):
                     ShowIfHidden(edit.CalendarId);
                     _status(T("calendar.saved"));
@@ -358,17 +511,27 @@ namespace DockPost.Calendars
             }
         }
 
+        /// <summary>Una riunione con altre persone: Microsoft le avviserà, prima si chiede.</summary>
+        private Task<bool> AskInvitees(EventItem item, string key) =>
+            new ConfirmWindow(T(key + "Title"), F(item.Invitees == 1 ? key + "One" : key + "Many", item.Title.Length > 0 ? item.Title : T("event.untitled"), item.Invitees), T(key + "Confirm")).ShowDialog<bool>(_owner);
+
+        private bool ReadOnly(EventItem item) => Store.Calendars().Any(c => c.Id == item.CalendarId && c.ReadOnly);
+
         public async Task Delete(EventItem item, bool? wholeSeries = null)
         {
+            if (ReadOnly(item)) { _status(T("event.readOnly")); return; }
             if ((wholeSeries ?? await Scope(item, T("event.deleteSeries"))) is not { } whole) return;
             if (item.Response != InviteResponse.None && !await new ConfirmWindow(T("event.delete"), T("event.deleteInvited"), T("action.delete")).ShowDialog<bool>(_owner)) return;
+            if (item.Invitees > 0 && !await AskInvitees(item, "meeting.delete")) return;
             if (Try(() => Store.Delete(item, whole))) _status(T("calendar.deleted"));
         }
 
         public async Task Move(EventItem item, DateTime start, DateTime end)
         {
+            if (ReadOnly(item)) { _status(T("event.readOnly")); return; }
             if (item.Response != InviteResponse.None) { _status(T("event.organizerDecides")); return; }
             if (await Scope(item, T("event.moveSeries")) is not { } whole) return;
+            if (item.Invitees > 0 && !await AskInvitees(item, "meeting.change")) return;
             if (Try(() => Store.Move(item, start, end, whole))) _status(T("calendar.moved"));
         }
 
@@ -527,5 +690,7 @@ namespace DockPost.Calendars
         internal MonthGrid MonthForChecks => _month;
         internal string TitleForChecks => _title.Text ?? "";
         internal StackPanel CalendarsForChecks => _list;
+        internal Button ConnectForChecks => _connect;
+        internal string NoticesForChecks => _noticeBar.IsVisible ? string.Join("\n", _notices.Children.OfType<TextBlock>().Select(t => t.Text)) : "";
     }
 }

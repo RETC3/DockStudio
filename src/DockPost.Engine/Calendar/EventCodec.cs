@@ -14,7 +14,9 @@ namespace DockPost.Engine.Calendars
     internal static class EventCodec
     {
         public const string ResponseProperty = "X-DOCKPOST-RESPONSE";
-        private const string BusyProperty = "X-MICROSOFT-CDO-BUSYSTATUS";
+        public const string InviteesProperty = "X-DOCKPOST-INVITEES";
+        public const string MeetingProperty = "X-DOCKPOST-MEETING";
+        public const string BusyProperty = "X-MICROSOFT-CDO-BUSYSTATUS";
         /// <summary>Quante volte al massimo si mostra una serie in un periodo.</summary>
         private const int MaxOccurrences = 2000;
         private static readonly EvaluationOptions Limits = new() { MaxUnmatchedIncrementsLimit = 2000 };
@@ -83,7 +85,7 @@ namespace DockPost.Engine.Calendars
             return master is { HasTime: true, IsFloating: false, IsUtc: false, TzId: { } tz } ? utc.ToTimeZone(tz) : utc;
         }
 
-        private static CalDateTime EndOf(CalendarEvent e)
+        internal static CalDateTime EndOf(CalendarEvent e)
         {
             var start = e.Start!;
             if (e.DtEnd is { } end) return end.LessThan(start) ? start : end;
@@ -134,7 +136,8 @@ namespace DockPost.Engine.Calendars
             if (to < from) to = from;
             if (!start.HasTime && to <= from) to = from.AddDays(1);
             return new EventItem(calendarId, uid, KeyOf(e.RecurrenceIdentifier?.StartTime ?? start), OneLine(e.Summary), OneLine(e.Location), from, to,
-                !start.HasTime, recurring || e.RecurrenceIdentifier != null, ShowAsOf(e), ResponseOf(e), ReminderOf(e), Address(e.Organizer?.Value));
+                !start.HasTime, recurring || e.RecurrenceIdentifier != null, ShowAsOf(e), ResponseOf(e), ReminderOf(e), Address(e.Organizer?.Value))
+            { Invitees = int.TryParse(Text(e, InviteesProperty), NumberStyles.None, CultureInfo.InvariantCulture, out int n) ? n : 0 };
         }
 
         internal static string OneLine(string? text) => (text ?? "").ReplaceLineEndings(" ").Trim();
@@ -158,7 +161,7 @@ namespace DockPost.Engine.Calendars
             else e.Properties.Add(new CalendarProperty(property, value));
         }
 
-        private static ShowAs ShowAsOf(CalendarEvent e) => Text(e, BusyProperty)?.ToUpperInvariant() switch
+        internal static ShowAs ShowAsOf(CalendarEvent e) => Text(e, BusyProperty)?.ToUpperInvariant() switch
         {
             "FREE" => ShowAs.Free,
             "TENTATIVE" => ShowAs.Tentative,
@@ -169,7 +172,7 @@ namespace DockPost.Engine.Calendars
 
         private static InviteResponse ResponseOf(CalendarEvent e) => Enum.TryParse<InviteResponse>(Text(e, ResponseProperty), true, out var r) ? r : InviteResponse.None;
 
-        private static int? ReminderOf(CalendarEvent e)
+        internal static int? ReminderOf(CalendarEvent e)
         {
             foreach (var alarm in e.Alarms)
             {
@@ -230,6 +233,7 @@ namespace DockPost.Engine.Calendars
                 Start = start, End = end, AllDay = allDay, ShowAs = ShowAsOf(e), ReminderMinutes = ReminderOf(e),
                 Repeat = rule, OriginalRepeat = rule, OriginalStart = start, OriginalAllDay = allDay,
                 Organizer = Address(e.Organizer?.Value), Response = ResponseOf(e),
+                OnlineMeeting = Text(master, MeetingProperty) != null,
                 HasExceptions = calendar.Events.Count > 1 || master.ExceptionDates.GetAllDates().Any(),
             };
         }

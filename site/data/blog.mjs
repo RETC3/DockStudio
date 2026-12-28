@@ -14,6 +14,54 @@
 
 export const articoli = [
   {
+    slug: 'dockpost-1-12-0-calendario-microsoft',
+    data: '2026-12-28',
+    app: 'dockpost',
+    versione: '1.12.0',
+    tipo: 'uscita',
+    titolo: 'DockPost 1.12: il calendario Microsoft, nei due sensi',
+    sommario: "Colleghi l'account e i tuoi appuntamenti online compaiono in DockPost. Quello che cambi qui cambia anche in Outlook, sul web e sul telefono.",
+    fatto: [
+      "**Collegamento al calendario Microsoft**, con il permesso dato nel browser.",
+      "**Sincronizzazione nei due sensi**, circa ogni minuto o subito con Sincronizza.",
+      "**Modifiche senza rete**, che partono quando torna la connessione.",
+      "**Risposte agli inviti** registrate anche nel calendario online.",
+    ],
+    meglio: [
+      "Accettare un invito aggiorna anche il calendario online: nella 1.11 restava indietro.",
+      "Prima di spostare o eliminare una riunione con altre persone, DockPost ricorda che saranno avvisate.",
+    ],
+    peggio: [
+      "Con un account di lavoro o di scuola Microsoft può chiedere l'approvazione dell'amministratore. Finché non arriva, il calendario non si collega; la posta continua a funzionare.",
+      "I calendari diversi da quello principale si aggiornano meno spesso: con Sincronizza si leggono subito.",
+      "Le note degli appuntamenti online si salvano come testo semplice.",
+      "Mancano ancora gli inviti ad altre persone, le riunioni Teams, i calendari condivisi dai colleghi e il calendario delle caselle aziendali non Microsoft.",
+    ],
+    testo: `Nella 1.11 il calendario di DockPost stava solo sul computer. Ora può mostrare anche quello del tuo account Microsoft, e modificarlo.
+
+## Come si collega
+
+Apri il Calendario con \`Ctrl+2\` e premi **Collega Microsoft**. Si apre il browser per chiederti il permesso. Se rispondi no, la posta funziona come prima. I calendari dell'account compaiono sotto il suo indirizzo; quelli in sola lettura, come le festività, si possono solo guardare.
+
+## Come si aggiorna
+
+DockPost controlla circa ogni minuto, e **Sincronizza** lo fa subito. Gli appuntamenti nuovi nascono nel calendario Microsoft, ma puoi scegliere quello del computer.
+
+Senza connessione puoi lavorare lo stesso: le modifiche aspettano e partono dopo. Se nel frattempo lo stesso appuntamento è cambiato online, resta la versione online e un avviso ti dice quale, così puoi rifare la modifica se serve.
+
+## Le riunioni
+
+Quando rispondi a un invito dalla mail si aggiorna anche il calendario online, senza doppioni. Se sposti o elimini una riunione che hai organizzato tu, Microsoft avvisa gli invitati: DockPost te lo ricorda prima.
+
+## Se cambi idea
+
+Dal menu accanto all'indirizzo scegli **Scollega calendario**: gli appuntamenti spariscono da DockPost e online resta tutto com'è.
+
+## Come aggiornare
+
+DockPost si aggiorna da solo, oppure puoi aprire DockStudio e premere **Aggiorna**.`,
+  },
+  {
     slug: 'dockpost-1-11-0-calendario',
     data: '2026-12-24',
     app: 'dockpost',

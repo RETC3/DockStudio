@@ -8,6 +8,19 @@
 
 export const versioni = [
   {
+    versione: '1.12.0',
+    data: '2026-12-28',
+    titolo: 'Il calendario Microsoft, nei due sensi',
+    voci: [
+      ['nuovo', "**Collega Microsoft** nel Calendario: i calendari del tuo account compaiono accanto a quello del computer, da un anno fa a due anni avanti. Il permesso si dà nel browser, e la posta funziona anche senza."],
+      ['nuovo', "**Modifiche nei due sensi**: quello che crei, sposti o elimini in DockPost cambia anche online, e viceversa. L'aggiornamento avviene circa ogni minuto, o subito con Sincronizza."],
+      ['nuovo', "**Anche senza rete**: le modifiche partono quando torna la connessione. Se intanto l'appuntamento è cambiato online, vale quella versione e DockPost te lo dice."],
+      ['migliorato', "**Inviti**: con il calendario collegato, Accetta, Forse e Rifiuta aggiornano anche quello online."],
+      ['nuovo', "**Riunioni con altre persone**: prima di spostarle o eliminarle DockPost ricorda che gli invitati saranno avvisati."],
+      ['migliorato', "Salvare un appuntamento senza aver cambiato niente non lo riscrive."],
+    ],
+  },
+  {
     versione: '1.11.0',
     data: '2026-12-24',
     titolo: 'Il calendario, con gli inviti dalle mail',
@@ -284,7 +297,6 @@ export const versioni = [
 ];
 
 export const inArrivo = [
-  { stato: 'programma', titolo: 'Calendario Microsoft', testo: 'Gli appuntamenti del calendario online di Microsoft dentro DockPost, aggiornati nei due sensi.' },
   { stato: 'programma', titolo: 'Calendario della casella aziendale', testo: 'Collegamento ai server che offrono il calendario con CalDAV.' },
   { stato: 'programma', titolo: 'Contatti', testo: 'Una rubrica unica per tutte le caselle, accanto alla posta.' },
   { stato: 'programma', titolo: 'Gmail senza password per le app', testo: "Accesso a Gmail con l'account Google nel browser, come per Microsoft." },

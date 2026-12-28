@@ -86,6 +86,8 @@ namespace DockPost.Views
                 b.Tag = view;
                 return b;
             }
+            var link = Small(Icons.Link, T("online.connectRibbon"), async () => await page.Connect());
+            ToolTip.SetTip(link, T("online.connectTitle"));
             var row = Row(
                 Group(T("home.groupNew"), Big(Icons.NewEvent, T("event.new"), async () => await page.New(allDay: page.Surface.Slot == null ? false : null), iconBrush: new SolidColorBrush(AppInfo.Accent), labelWidth: 90),
                     Big(Icons.CalendarDay, T("event.newAllDay"), async () => await page.New(allDay: true))),
@@ -104,7 +106,9 @@ namespace DockPost.Views
                 Group(T("calendar.groupManage"), Stack(
                     Small(Icons.Add, T("calendar.newCalendar"), async () => await page.EditCalendar(null)),
                     Small(Icons.Import, T("ics.importCommand"), async () => await page.Import()),
-                    Small(Icons.Save, T("ics.exportCommand"), async () => await page.Export()))));
+                    Small(Icons.Save, T("ics.exportCommand"), async () => await page.Export())), Stack(
+                    Small(Icons.Sync, T("online.sync"), async () => await page.SyncOnline()),
+                    link)));
             UpdateCalendarButtons(row);
             return row;
         }

@@ -195,13 +195,18 @@ namespace DockPost.Engine.Calendars
     {
         private const string StampProperty = "X-DOCKPOST-STAMP";
 
-        private (string CalendarId, string Ics)? FindSeries(Microsoft.Data.Sqlite.SqliteConnection c, string uid, string? organizer)
+        private (string CalendarId, string Ics)? FindSeries(Microsoft.Data.Sqlite.SqliteConnection c, string uid, string? organizer, bool onlyLocal = false)
         {
             var found = new List<(string, string)>();
             using var cmd = Command(c, "SELECT calendar_id, ics FROM events WHERE uid = $u", ("$u", uid));
             using var r = cmd.ExecuteReader();
             while (r.Read()) found.Add((r.GetString(0), r.GetString(1)));
             if (found.Count == 0) return null;
+            // se è anche nel calendario online vale quello
+            var online = Calendars().Where(x => x.Online).Select(x => x.Id).ToHashSet();
+            if (onlyLocal) found.RemoveAll(f => online.Contains(f.Item1));
+            if (found.Count == 0) return null;
+            found = found.OrderByDescending(f => online.Contains(f.Item1)).ToList();
             foreach (var f in found)
                 if (OrganizerOf(f.Item2) == organizer) return f;
             return found[0];
@@ -233,6 +238,12 @@ namespace DockPost.Engine.Calendars
                 if (known == null) return new InviteState(InviteStatus.New, null);
                 var stamp = DateTime.TryParse(e.Properties.FirstOrDefault(p => p.Name == StampProperty)?.Value?.ToString(), System.Globalization.CultureInfo.InvariantCulture,
                     System.Globalization.DateTimeStyles.RoundtripKind, out var s) ? s.ToUniversalTime() : DateTime.MinValue;
+                if (IsOnline(c, stored.CalendarId))
+                {
+                    // il calendario online si aggiorna da solo: una mail diversa e più vecchia è superata
+                    if (known.Start == invitation.Item.Start && known.End == invitation.Item.End && known.AllDay == invitation.Item.AllDay) return new InviteState(InviteStatus.Answered, known);
+                    return new InviteState(invitation.Stamp < stamp ? InviteStatus.Outdated : InviteStatus.Updated, known);
+                }
                 if (invitation.Sequence < e.Sequence || invitation.Sequence == e.Sequence && invitation.Stamp < stamp) return new InviteState(InviteStatus.Outdated, known);
                 bool same = known.Start == invitation.Item.Start && known.End == invitation.Item.End && known.AllDay == invitation.Item.AllDay && known.Location == invitation.Item.Location
                             && known.Title == invitation.Item.Title && (invitation.Keys != null || EventCodec.RuleOf(master, Zone).Same(invitation.Repeat));
@@ -249,7 +260,8 @@ namespace DockPost.Engine.Calendars
             if (response == InviteResponse.Declined) { RemoveInvited(invitation); return; }
             Change((c, step) =>
             {
-                var stored = FindSeries(c, invitation.Uid, invitation.Organizer?.Address);
+                // quello online si cambia solo rispondendo online
+                var stored = FindSeries(c, invitation.Uid, invitation.Organizer?.Address, onlyLocal: true);
                 if (stored is { } other && OrganizerOf(other.Ics) != invitation.Organizer?.Address) throw new InvalidOperationException("organizer");
                 var incoming = EventCodec.Parse(invitation.Series.Text);
                 var known = stored is { } s ? EventCodec.Parse(s.Ics) : null;
@@ -280,11 +292,16 @@ namespace DockPost.Engine.Calendars
         /// <summary>Toglie dal calendario un appuntamento annullato o rifiutato (o solo le volte di cui parla l'invito).</summary>
         public void RemoveInvited(Invitation invitation) => Change((c, step) =>
         {
-            if (FindSeries(c, invitation.Uid, invitation.Organizer?.Address) is not { } stored || OrganizerOf(stored.Ics) != invitation.Organizer?.Address) return;
-            var calendar = EventCodec.Parse(stored.Ics);
-            if (invitation.Keys == null || !EventCodec.IsRecurring(calendar)) { Put(c, step, stored.CalendarId, invitation.Uid, null); return; }
-            foreach (var key in invitation.Keys) EventCodec.RemoveOne(calendar, key);
-            Put(c, step, stored.CalendarId, invitation.Uid, EventCodec.Write(calendar));
+            // può essere sia online sia sul computer: si toglie da tutti e due
+            foreach (var local in new[] { false, true })
+            {
+                if (FindSeries(c, invitation.Uid, invitation.Organizer?.Address, local) is not { } stored || OrganizerOf(stored.Ics) != invitation.Organizer?.Address) continue;
+                if (local && step.Any(r => r.CalendarId == stored.CalendarId)) continue;
+                var calendar = EventCodec.Parse(stored.Ics);
+                if (invitation.Keys == null || !EventCodec.IsRecurring(calendar)) { Put(c, step, stored.CalendarId, invitation.Uid, null); continue; }
+                foreach (var key in invitation.Keys) EventCodec.RemoveOne(calendar, key);
+                Put(c, step, stored.CalendarId, invitation.Uid, EventCodec.Write(calendar));
+            }
         });
     }
 }

@@ -66,6 +66,11 @@ namespace DockPost.Mail
             }
         }
 
+        private DockPost.Calendars.OnlineCalendars? _online;
+
+        /// <summary>I calendari Microsoft collegati.</summary>
+        public DockPost.Calendars.OnlineCalendars Online { get { lock (_calendarGate) return _online ??= new DockPost.Calendars.OnlineCalendars(this); } }
+
         /// <summary>L'archivio è cambiato (posta nuova, letti, spostati): l'interfaccia ricarica. Arriva da qualsiasi thread.</summary>
         public event Action? Changed;
 
@@ -111,6 +116,10 @@ namespace DockPost.Mail
             StopWatcher(account.Id);
             if (_clients.TryRemove(account.Id, out var client)) await client.DisposeAsync();
             Secrets.Delete(account.SecretKey);
+            if (account.Auth == AuthKind.Microsoft)
+            {
+                try { await Task.Run(() => Online.Disconnect(account)); } catch (Exception) { /* un calendario illeggibile non impedisce di togliere l'account */ }
+            }
             if (account.Auth == AuthKind.Microsoft && Microsoft != null)
             {
                 try { await Microsoft.SignOutAsync(account.UserName); } catch { /* la cache verrà ripulita al prossimo accesso */ }
@@ -381,6 +390,7 @@ namespace DockPost.Mail
         public async ValueTask DisposeAsync()
         {
             _life.Cancel();
+            _online?.Dispose();
             foreach (var c in _clients.Values) await c.DisposeAsync();
             _clients.Clear();
         }

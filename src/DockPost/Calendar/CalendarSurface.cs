@@ -170,7 +170,8 @@ namespace DockPost.Calendars
             return dragging;
         }
 
-        internal bool DraggingForChecks => _ghost != null;
+        internal bool Dragging => _ghost != null;
+        internal bool DraggingForChecks => Dragging;
         internal IEnumerable<EventBlock> BlocksForChecks => this.GetVisualDescendants().OfType<EventBlock>();
     }
 
@@ -207,7 +208,7 @@ namespace DockPost.Calendars
             text.Children.Add(heading);
             if (!compact)
             {
-                var detail = string.Join(" · ", new[] { item.Response == InviteResponse.Tentative ? T("invite.maybe") : "", item.Location }.Where(s => s.Length > 0));
+                var detail = string.Join(" · ", new[] { item.Response == InviteResponse.Tentative ? T("invite.maybe") : item.Response == InviteResponse.Pending ? T("invite.noAnswer") : "", item.Location }.Where(s => s.Length > 0));
                 if (detail.Length > 0) text.Children.Add(new TextBlock { Text = detail, FontSize = 11, Opacity = 0.8, TextTrimming = TextTrimming.CharacterEllipsis });
             }
             _edge = new Border { Width = 4, Background = new SolidColorBrush(color, item.ShowAs == ShowAs.Free ? 0.45 : 1) };

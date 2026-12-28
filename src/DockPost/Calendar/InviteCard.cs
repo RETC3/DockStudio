@@ -114,7 +114,7 @@ namespace DockPost.Calendars
             _body.Children.Clear();
             InviteState state;
             IReadOnlyList<CalendarInfo> calendars;
-            try { state = _mail.Calendar.StateOf(invitation); calendars = _mail.Calendar.Calendars(); }
+            try { state = _mail.Calendar.StateOf(invitation); calendars = _mail.Calendar.Calendars().Where(c => !c.Online).ToList(); }
             catch (Exception ex) { Line(F("calendar.unreadable", ex.Message)); return; }
 
             var item = invitation.Item;
@@ -167,25 +167,26 @@ namespace DockPost.Calendars
             }
             Conflicts(calendars, item);
 
-            if (state.Status == InviteStatus.Answered) Line(T(state.Response switch { InviteResponse.Accepted => "invite.accepted", InviteResponse.Tentative => "invite.tentative", _ => "invite.added" }), bold: true);
+            if (state.Status == InviteStatus.Answered) Line(T(state.Response switch { InviteResponse.Accepted => "invite.accepted", InviteResponse.Tentative => "invite.tentative", InviteResponse.Pending => "invite.pending", InviteResponse.Declined => "invite.declined", _ => "invite.added" }), bold: true);
 
             // in quale calendario: solo se ce n'è più di uno
-            _calendarId ??= state.Known?.CalendarId ?? (calendars.FirstOrDefault(c => c.Id == App.Settings.LastCalendar) ?? calendars[0]).Id;
+            bool online = Connected, knownOnline = state.Known is { } k && calendars.All(c => c.Id != k.CalendarId);
+            _calendarId ??= (knownOnline ? null : state.Known?.CalendarId) ?? (calendars.FirstOrDefault(c => c.Id == App.Settings.LastCalendar) ?? calendars[0]).Id;
             if (calendars.All(c => c.Id != _calendarId)) _calendarId = calendars[0].Id;
             var row = new WrapPanel { Orientation = Orientation.Horizontal };
             if (invited)
             {
                 foreach (var (key, response) in new[] { ("invite.accept", InviteResponse.Accepted), ("invite.maybe", InviteResponse.Tentative), ("invite.decline", InviteResponse.Declined) })
-                    row.Children.Add(Command(T(key), response == InviteResponse.Accepted && state.Status != InviteStatus.Answered, () => Reply(response),
+                    row.Children.Add(Command(T(key), response == InviteResponse.Accepted && (state.Status != InviteStatus.Answered || state.Response == InviteResponse.Pending), () => Reply(response),
                         enabled: !(state.Status == InviteStatus.Answered && state.Response == response)));
             }
-            else if (state.Status is InviteStatus.New or InviteStatus.Updated)
+            else if (state.Status is InviteStatus.New or InviteStatus.Updated && !knownOnline)
                 row.Children.Add(Command(T(state.Status == InviteStatus.Updated ? "invite.update" : "invite.add"), true, () =>
                 {
                     Change(() => _mail.Calendar.Answer(invitation, InviteResponse.None, _calendarId!, Reminder(item)), T("invite.addedNow"));
                     return Task.CompletedTask;
                 }));
-            if (calendars.Count > 1 && row.Children.Count > 0)
+            if (calendars.Count > 1 && row.Children.Count > 0 && !(invited && online))
             {
                 var pick = new ComboBox { ItemsSource = calendars, SelectedItem = calendars.First(c => c.Id == _calendarId), MinWidth = 150, Margin = new Thickness(6, 0, 6, 6), VerticalAlignment = VerticalAlignment.Center };
                 AutomationProperties.SetName(pick, T("event.calendar"));
@@ -198,7 +199,7 @@ namespace DockPost.Calendars
                 var send = new CheckBox { Content = new TextBlock { Text = F("invite.sendReply", invitation.Organizer!.Address), TextWrapping = TextWrapping.Wrap }, IsChecked = _sendReply };
                 send.IsCheckedChanged += (_, _) => _sendReply = send.IsChecked == true;
                 _body.Children.Add(send);
-                if (_account?.Auth == AuthKind.Microsoft) Line(T("invite.microsoft"), muted: true, size: 12);
+                if (_account?.Auth == AuthKind.Microsoft && !online) Line(T("invite.microsoft"), muted: true, size: 12);
             }
             else if (invitation.IsRequest) Line(T("invite.notInvited"), muted: true);
             Result();
@@ -262,12 +263,39 @@ namespace DockPost.Calendars
             catch (Exception ex) { (_result, _bad) = (F("calendar.failed", ex.Message), true); }
         }
 
+        /// <summary>Il calendario online di questo account è collegato: risponde Microsoft.</summary>
+        private bool Connected => _account?.Auth == AuthKind.Microsoft && _mail.Online.IsConnected(_account);
+
+        /// <summary>Risponde nel calendario online. False: lì l'invito non c'è, si risponde per posta.</summary>
+        private async Task<bool> ReplyOnline(InviteResponse response)
+        {
+            if (_mail.WorkOffline) { (_result, _bad) = (T("invite.needsNetwork"), true); return true; }
+            try
+            {
+                if (!await _mail.Online.RespondAsync(_account!, _invitation!, response, _sendReply)) return false;
+                (_result, _bad) = (T(response == InviteResponse.Declined ? "invite.declinedNow" : "invite.addedNow") + " " + T(_sendReply ? "invite.sent" : "invite.notSent"), false);
+            }
+            catch (Exception ex)
+            {
+                var (problem, detail) = OnlineCalendars.Explain(ex);
+                (_result, _bad) = (problem switch
+                {
+                    OnlineProblem.Network => T("invite.needsNetwork"),
+                    OnlineProblem.SignIn => T("online.signInNeeded"),
+                    OnlineProblem.Busy => T("online.busy"),
+                    _ => F("calendar.failed", detail),
+                }, true);
+            }
+            return true;
+        }
+
         /// <summary>
         /// Prima la risposta, poi il calendario: se la mail non parte per un errore (non perché manca la rete) non
         /// cambia niente, così il calendario non dice "accettato" mentre l'organizzatore non lo sa.
         /// </summary>
         private async Task Reply(InviteResponse response)
         {
+            if (Connected && await ReplyOnline(response)) return;
             var invitation = _invitation!;
             var sent = "";
             if (_sendReply)

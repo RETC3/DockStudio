@@ -24,6 +24,8 @@ namespace DockPost.Calendars
 
         private readonly EventEdit _edit;
         private readonly bool _locked;
+        private readonly bool _readOnly, _isNew;
+        private readonly TextBlock _plain = Text("", "muted");
         private readonly TextBox _title = new() { FontSize = 16 };
         private readonly TextBox _location = new();
         private readonly TextBox _notes = new() { AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, Height = 96 };
@@ -44,11 +46,15 @@ namespace DockPost.Calendars
         private DateTime _lastStart;
         private bool _filling = true, _closing;
 
-        public EventWindow(EventEdit edit, IReadOnlyList<CalendarInfo> calendars, bool isNew, bool wholeSeries)
+        public EventWindow(EventEdit edit, IReadOnlyList<CalendarInfo> calendars, bool isNew, bool wholeSeries, int invitees = 0)
             : base(DockPost.Text.T(isNew ? "event.new" : "event.edit"))
         {
             _edit = edit;
-            _locked = edit.Response != InviteResponse.None;
+            _isNew = isNew;
+            var own = calendars.FirstOrDefault(x => x.Id == edit.CalendarId);
+            _readOnly = own?.ReadOnly == true;
+            _locked = edit.Response != InviteResponse.None || _readOnly;
+            calendars = calendars.Where(x => !x.ReadOnly || x == own).ToList();
             Width = 620;
             var c = Languages.Culture;
 
@@ -65,9 +71,14 @@ namespace DockPost.Calendars
             _endTime.Text = MainWindow.FormatTime(edit.AllDay ? edit.Start.Date.AddHours(9.5) : edit.End);
             _lastStart = StartNow() ?? edit.Start;
 
+            // due calendari possono chiamarsi uguale: si dice quale è online
+            bool mixed = calendars.Any(x => x.Online);
+            _calendar.ItemTemplate = new Avalonia.Controls.Templates.FuncDataTemplate<CalendarInfo>((x, _) => new TextBlock
+                { Text = x == null ? "" : !mixed ? x.Name : x.Name + " · " + (x.Online ? "Microsoft" : P("event.onComputer")), TextTrimming = TextTrimming.CharacterEllipsis });
             _calendar.ItemsSource = calendars;
             _calendar.SelectedItem = calendars.FirstOrDefault(x => x.Id == edit.CalendarId) ?? calendars[0];
-            _calendar.IsEnabled = wholeSeries;
+            // una riunione con altre persone resta nel suo calendario: spostarla la annullerebbe per tutti
+            _calendar.IsEnabled = wholeSeries && !_readOnly && !(own?.Online == true && (_locked || invitees > 0));
 
             var repeats = new List<Option<RepeatKind>>
             {
@@ -115,7 +126,9 @@ namespace DockPost.Calendars
 
             var body = new List<Control> { Text(Title!, "heading") };
             if (!wholeSeries) body.Add(Text(P("event.onlyThis"), "muted"));
-            if (_locked) body.Add(Text(PF("event.locked", edit.Organizer ?? ""), "muted"));
+            if (_readOnly) body.Add(Text(P("event.readOnly"), "muted"));
+            else if (_locked) body.Add(Text(PF(own?.Online == true ? "event.lockedOnline" : "event.locked", edit.Organizer ?? ""), "muted"));
+            else if (invitees > 0) body.Add(Text(PF(invitees == 1 ? "event.oneInvitee" : "event.invitees", invitees), "muted"));
             body.Add(Labeled(P("event.title"), _title));
             body.Add(Labeled(P("event.location"), _location));
             body.Add(Pair(P("event.start"), Line(_startDay, _startTime), P("event.end"), Line(_endDay, _endTime)));
@@ -129,16 +142,16 @@ namespace DockPost.Calendars
             }
             body.Add(Pair(P("event.reminder"), _reminder, P("event.showAs"), _showAs));
             body.Add(Labeled(P("event.calendar"), _calendar));
-            body.Add(Labeled(P("event.notes"), _notes));
+            body.Add(Labeled(P("event.notes"), new StackPanel { Spacing = 4, Children = { _notes, _plain } }));
 
             var buttons = new DockPanel { LastChildFill = false };
-            if (!isNew)
+            if (!isNew && !_readOnly)
             {
                 var delete = ButtonFor(P("action.delete"), () => Finish(EventResult.Delete));
                 DockPanel.SetDock(delete, Dock.Left);
                 buttons.Children.Add(delete);
             }
-            var right = Buttons(ButtonFor(P("common.cancel"), Close), ButtonFor(P("common.save"), Save, accent: true));
+            var right = _readOnly ? Buttons(ButtonFor(P("common.close"), Close, accent: true)) : Buttons(ButtonFor(P("common.cancel"), Close), ButtonFor(P("common.save"), Save, accent: true));
             DockPanel.SetDock(right, Dock.Right);
             buttons.Children.Add(right);
             SetBody(body.ToArray());
@@ -151,6 +164,17 @@ namespace DockPost.Calendars
 
             // di un invito l'orario e il titolo li decide chi organizza
             foreach (var x in new Control[] { _title, _location, _startDay, _endDay, _startTime, _endTime, _allDay, _repeat, _repeatDetail }) x.IsEnabled = !_locked;
+            foreach (var x in new Control[] { _reminder, _showAs }) x.IsEnabled = !_readOnly;
+            // le note di una riunione online contengono il collegamento: riscriverle come testo lo perderebbe
+            bool fixedNotes = own?.Online == true && (_locked || edit.OnlineMeeting);
+            _notes.IsReadOnly = fixedNotes;
+            void PlainNotes()
+            {
+                _plain.Text = P(fixedNotes ? "event.meetingNotes" : "event.plainNotes");
+                _plain.IsVisible = !_readOnly && (_calendar.SelectedItem as CalendarInfo)?.Online == true;
+            }
+            _calendar.SelectionChanged += (_, _) => PlainNotes();
+            PlainNotes();
             foreach (var (control, name) in new (Control, string)[] { (_startDay, "event.startDay"), (_startTime, "event.startTime"), (_endDay, "event.endDay"), (_endTime, "event.endTime"), (_title, "event.title"), (_location, "event.location"),
                          (_calendar, "event.calendar"), (_repeat, "event.repeat"), (_reminder, "event.reminder"), (_showAs, "event.showAs"), (_notes, "event.notes"), (_ends, "repeat.ends"), (_until, "repeat.until"), (_count, "repeat.count") })
                 AutomationProperties.SetName(control, P(name));
@@ -296,6 +320,9 @@ namespace DockPost.Calendars
 
         private void Save()
         {
+            if (_readOnly) return;
+            // niente di cambiato: niente da scrivere, da annullare o da mandare
+            if (!_isNew && Snapshot() == _before) { Finish(EventResult.Cancel); return; }
             _error.IsVisible = false;
             DateTime from = _edit.Start, to = _edit.End;
             bool allDay = _allDay.IsChecked == true;
@@ -327,6 +354,8 @@ namespace DockPost.Calendars
             Finish(EventResult.Save);
         }
 
+        internal TextBox NotesForChecks => _notes;
+        internal ComboBox CalendarForChecks => _calendar;
         internal TextBox TitleForChecks => _title;
         internal ComboBox StartTimeForChecks => _startTime;
         internal ComboBox EndTimeForChecks => _endTime;

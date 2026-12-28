@@ -30,9 +30,13 @@ namespace DockPost.Calendars
             _name.Text = calendar?.Name ?? "";
             // un calendario nuovo prende il primo colore libero
             Color = calendar?.Color ?? Palette.FirstOrDefault(p => all.All(c => !string.Equals(c.Color, p, StringComparison.OrdinalIgnoreCase))) ?? Palette[0];
+            // il nome di un calendario online è quello che ha su Microsoft
+            _name.IsEnabled = calendar?.Online != true;
+            var palette = Palette.Contains(Color, StringComparer.OrdinalIgnoreCase) ? Palette : Palette.Append(Color).ToArray();
+            Color = palette.First(p => string.Equals(p, Color, StringComparison.OrdinalIgnoreCase));
             var error = Text("", "error");
             error.IsVisible = false;
-            foreach (var color in Palette)
+            foreach (var color in palette)
             {
                 var b = new Button { Content = MainWindow.Swatch(color, 20), Padding = new Thickness(4), Margin = new Thickness(0, 0, 6, 6), Classes = { "flat" }, Tag = color };
                 AutomationProperties.SetName(b, color);
@@ -42,11 +46,12 @@ namespace DockPost.Calendars
             SetBody(
                 Text(Title!, "heading"),
                 Labeled(P("categories.name"), _name),
+                calendar?.Online == true ? Text(P("online.name"), "muted") : new Panel { IsVisible = false },
                 Labeled(P("categories.color"), _colors),
                 error,
                 Buttons(ButtonFor(P("common.cancel"), () => Close(false)), ButtonFor(P("common.ok"), () =>
                 {
-                    bool taken = all.Any(c => c.Id != calendar?.Id && string.Equals(c.Name, CalendarName, StringComparison.CurrentCultureIgnoreCase));
+                    bool taken = calendar?.Online != true && all.Any(c => c.Id != calendar?.Id && string.Equals(c.Name, CalendarName, StringComparison.CurrentCultureIgnoreCase));
                     if (CalendarName.Length > 0 && !taken) { Close(true); return; }
                     error.Text = P(taken ? "calendar.nameTaken" : "categories.nameMissing");
                     error.IsVisible = true;
@@ -118,7 +123,8 @@ namespace DockPost.Calendars
         {
             Width = 500;
             var c = Languages.Culture;
-            var calendars = store.Calendars();
+            // in un calendario online ogni appuntamento importato partirebbe subito: si importa sul computer
+            var calendars = store.Calendars().Where(x => !x.Online).ToList();
             var name = preview.Name is { Length: > 0 } own ? own : fileName;
             if (name.Length == 0) name = P("calendar.default");
             var targets = calendars.Select(x => new Target(x.Id, x.Name)).Append(new Target(null, PF("ics.newCalendar", name))).ToList();

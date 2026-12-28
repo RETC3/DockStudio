@@ -821,6 +821,7 @@ namespace DockPost.Checks
                     {
                         CalendarWindowChecks.Windows(Check, () => Pump(), Save, suffix, TempFolder);
                         InviteWindowChecks.Windows(Check, Save, suffix);
+                        OnlineWindowChecks.Windows(Check, Save, suffix);
                     }
                     if (Half == "3") continue;
                     if (Half == "2") { Features(); continue; }

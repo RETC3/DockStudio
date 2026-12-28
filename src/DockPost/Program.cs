@@ -151,6 +151,7 @@ namespace DockPost
                     (Current as App)?.ShowMain();
                     if (Current?.ApplicationLifetime is IClassicDesktopStyleApplicationLifetime { MainWindow: MainWindow now }) now.OpenEvent(item);
                 })).Start();
+                if (!Start.Sample) session.Online.Start();
                 desktop.ShutdownRequested += (_, _) =>
                 {
                     SettingsStore.Save(Settings);

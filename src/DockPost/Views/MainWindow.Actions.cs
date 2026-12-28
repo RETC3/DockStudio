@@ -317,13 +317,25 @@ namespace DockPost.Views
 
         internal async Task RemoveAccount(Account account)
         {
-            var confirm = new ConfirmWindow(T("remove.title"), F("remove.body", account.Email), T("remove.confirm"));
+            var confirm = new ConfirmWindow(T("remove.title"), F("remove.body", account.Email), T("remove.confirm"), CalendarLoss(account));
             if (!await confirm.ShowDialog<bool>(this)) return;
             await _mail.RemoveAccountAsync(account);
             _source = null;
             _selected = null;
             _reading.ShowEmpty();
             RefreshAll();
+        }
+
+        /// <summary>Con l'account se ne vanno anche i suoi calendari: lo si dice, e se qualcosa non è ancora partito anche quello.</summary>
+        private string? CalendarLoss(Account account)
+        {
+            try
+            {
+                if (!_mail.Online.IsConnected(account)) return null;
+                int waiting = _mail.Online.Waiting(account);
+                return T("online.removeAccount") + (waiting > 0 ? " " + F("online.lost", waiting) : "");
+            }
+            catch (Exception) { return null; }
         }
 
         internal void SyncNow() => SyncNow(null);

@@ -44,8 +44,8 @@ namespace DockPost.Engine.Calendars
                 CREATE TABLE IF NOT EXISTS reminders (
                     calendar_id TEXT NOT NULL, uid TEXT NOT NULL, start INTEGER NOT NULL, snooze INTEGER,
                     PRIMARY KEY (calendar_id, uid, start));
-                PRAGMA user_version = 1;
                 """);
+            Upgrade(c);
         }
 
         /// <summary>Il fuso in cui si mostrano gli orari: quello del computer.</summary>
@@ -83,10 +83,13 @@ namespace DockPost.Engine.Calendars
             lock (_gate)
             {
                 using var c = Open();
-                using var cmd = Command(c, "SELECT id, name, color, visible FROM calendars ORDER BY position, name");
+                using var cmd = Command(c, "SELECT id, name, color, visible, origin, remote_id, read_only, is_default FROM calendars ORDER BY position, name");
                 using var r = cmd.ExecuteReader();
                 var list = new List<CalendarInfo>();
-                while (r.Read()) list.Add(new CalendarInfo(r.GetString(0), r.GetString(1), r.GetString(2), r.GetInt64(3) != 0));
+                while (r.Read()) list.Add(new CalendarInfo(r.GetString(0), r.GetString(1), r.GetString(2), r.GetInt64(3) != 0)
+                {
+                    AccountId = AccountOf(r.GetString(4)), RemoteId = r.IsDBNull(5) ? null : r.GetString(5), ReadOnly = r.GetInt64(6) != 0, IsDefault = r.GetInt64(7) != 0,
+                });
                 return list;
             }
         }
@@ -124,12 +127,12 @@ namespace DockPost.Engine.Calendars
             }
         }
 
-        /// <summary>Elimina un calendario con i suoi appuntamenti (non si annulla); l'ultimo resta: false.</summary>
+        /// <summary>Elimina un calendario del computer con i suoi appuntamenti (non si annulla); l'ultimo resta: false.</summary>
         public bool DeleteCalendar(string calendarId)
         {
             lock (_gate)
             {
-                if (Calendars().Count <= 1) return false;
+                if (Calendars() is var all && (all.Count(x => !x.Online) <= 1 || all.Any(x => x.Id == calendarId && x.Online))) return false;
                 using var c = Open();
                 Run(c, "DELETE FROM reminders WHERE calendar_id = $c", ("$c", calendarId));
                 Run(c, "DELETE FROM calendars WHERE id = $c", ("$c", calendarId));
@@ -168,7 +171,7 @@ namespace DockPost.Engine.Calendars
                     catch (Exception ex) when (ex is not SqliteException) { /* un evento illeggibile non nasconde gli altri */ }
                 }
             }
-            return items.OrderBy(i => i.Start).ThenByDescending(i => i.End).ThenBy(i => i.Title, StringComparer.CurrentCulture).ToList();
+            return WithoutDoubles(items).OrderBy(i => i.Start).ThenByDescending(i => i.End).ThenBy(i => i.Title, StringComparer.CurrentCulture).ToList();
         }
 
         /// <summary>Le serie si interpretano una volta sola: la settimana si apre subito anche con molti appuntamenti.</summary>
@@ -204,7 +207,14 @@ namespace DockPost.Engine.Calendars
             Write(c, calendarId, uid, ics);
         }
 
+        /// <summary>Scrive una modifica fatta qui: in un calendario online resta da mandare.</summary>
         private void Write(SqliteConnection c, string calendarId, string uid, string? ics)
+        {
+            Track(c, calendarId, uid, ics);
+            WriteRow(c, calendarId, uid, ics);
+        }
+
+        private void WriteRow(SqliteConnection c, string calendarId, string uid, string? ics)
         {
             using (var cmd = Command(c, "SELECT id FROM events WHERE calendar_id = $c AND uid = $u", ("$c", calendarId), ("$u", uid)))
                 if (cmd.ExecuteScalar() is long id) _series.Remove(id);
@@ -273,7 +283,15 @@ namespace DockPost.Engine.Calendars
         public void Delete(EventItem item, bool wholeSeries) => Change((c, step) =>
         {
             if (Ics(c, item.CalendarId, item.Uid) is not { } ics) return;
-            if (!item.Recurring || wholeSeries) { Put(c, step, item.CalendarId, item.Uid, null); return; }
+            if (!item.Recurring || wholeSeries) 
+            {
+                Put(c, step, item.CalendarId, item.Uid, null);
+                // la copia di un invito accettato prima del collegamento era nascosta: non deve ricomparire
+                if (IsOnline(c, item.CalendarId))
+                    foreach (var copy in Calendars().Where(k => !k.Online))
+                        if (IsInviteCopy(c, copy.Id, item.Uid)) Put(c, step, copy.Id, item.Uid, null);
+                return;
+            }
             var calendar = EventCodec.Parse(ics);
             EventCodec.RemoveOne(calendar, item.Key);
             Put(c, step, item.CalendarId, item.Uid, EventCodec.Write(calendar));

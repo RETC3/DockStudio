@@ -7,6 +7,15 @@ using Microsoft.Identity.Client;
 namespace DockPost.Engine
 {
     /// <summary>Serve di nuovo l'accesso dell'utente (password cambiata, accesso revocato, token scaduto).</summary>
+    public enum ConsentProblem { Refused, Administrator, OtherAccount, Other }
+
+    /// <summary>Il permesso per il calendario non è arrivato.</summary>
+    public sealed class CalendarConsentException : Exception
+    {
+        public CalendarConsentException(ConsentProblem problem, string message, Exception? inner = null) : base(message, inner) => Problem = problem;
+        public ConsentProblem Problem { get; }
+    }
+
     public sealed class SignInRequiredException : Exception
     {
         public SignInRequiredException(string message, Exception? inner = null) : base(message, inner) { }
@@ -37,6 +46,9 @@ namespace DockPost.Engine
         /// Microsoft 365) e Graph salva da sé la copia in Posta inviata. Si chiede insieme all'accesso.
         /// </summary>
         public static readonly string[] GraphScopes = { "https://graph.microsoft.com/Mail.Send" };
+
+        /// <summary>Calendario: si chiede a parte, solo a chi lo collega, così la posta non ne dipende.</summary>
+        public static readonly string[] CalendarScopes = { "https://graph.microsoft.com/Calendars.ReadWrite" };
 
         private readonly IPublicClientApplication? _app;
 
@@ -85,6 +97,33 @@ namespace DockPost.Engine
 
         /// <summary>Token per l'invio con Microsoft Graph; <see cref="SignInRequiredException"/> se manca il consenso (accessi fatti prima di questa versione).</summary>
         public Task<string> GraphTokenAsync(string email, CancellationToken cancel) => TokenAsync(email, GraphScopes, cancel);
+
+        /// <summary>Token per il calendario; <see cref="SignInRequiredException"/> se manca il consenso.</summary>
+        public Task<string> CalendarTokenAsync(string email, CancellationToken cancel) => TokenAsync(email, CalendarScopes, cancel);
+
+        /// <summary>Apre il browser per permettere a DockPost il calendario di questo account; <see cref="CalendarConsentException"/> se non riesce.</summary>
+        public async Task ConsentCalendarAsync(string email, CancellationToken cancel)
+        {
+            var app = _app ?? throw new InvalidOperationException("Microsoft sign-in is not configured (client ID).");
+            // già permesso (scollegato e ricollegato): non serve il browser
+            try { await TokenAsync(email, CalendarScopes, cancel); return; } catch (SignInRequiredException) { }
+            static bool Is(IAccount a, string name) => string.Equals(a.Username, name, StringComparison.OrdinalIgnoreCase);
+            var before = (await app.GetAccountsAsync()).Select(a => a.Username).ToList();
+            try
+            {
+                var result = await app.AcquireTokenInteractive(CalendarScopes).WithUseEmbeddedWebView(false).WithLoginHint(email).ExecuteAsync(cancel);
+                if (Is(result.Account, email)) return;
+                // entrati con un altro account: non deve restare in memoria se prima non c'era
+                if (!before.Any(b => Is(result.Account, b))) await app.RemoveAsync(result.Account);
+                throw new CalendarConsentException(ConsentProblem.OtherAccount, result.Account.Username);
+            }
+            catch (MsalException ex)
+            {
+                cancel.ThrowIfCancellationRequested();
+                bool administrator = new[] { "AADSTS90094", "AADSTS90095", "AADSTS65001", "AADSTS900941", "AADSTS900971" }.Any(ex.Message.Contains);
+                throw new CalendarConsentException(administrator ? ConsentProblem.Administrator : ex.ErrorCode is "access_denied" or "authentication_canceled" ? ConsentProblem.Refused : ConsentProblem.Other, ex.Message, ex);
+            }
+        }
 
         private async Task<string> TokenAsync(string email, string[] scopes, CancellationToken cancel)
         {

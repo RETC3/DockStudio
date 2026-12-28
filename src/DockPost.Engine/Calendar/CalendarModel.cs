@@ -4,17 +4,26 @@ using System.Linq;
 
 namespace DockPost.Engine.Calendars
 {
-    /// <summary>Un calendario sul computer: nome, colore e se si vede.</summary>
+    /// <summary>Un calendario: nome, colore e se si vede. Con un account è la copia di un calendario Microsoft.</summary>
     public sealed record CalendarInfo(string Id, string Name, string Color, bool Visible)
     {
+        /// <summary>L'account a cui appartiene; null per i calendari sul computer.</summary>
+        public string? AccountId { get; init; }
+        public string? RemoteId { get; init; }
+        /// <summary>Si può solo guardare (festività, compleanni).</summary>
+        public bool ReadOnly { get; init; }
+        /// <summary>Il calendario principale dell'account.</summary>
+        public bool IsDefault { get; init; }
+        public bool Online => AccountId != null;
+
         public override string ToString() => Name;
     }
 
     /// <summary>Come si mostra il tempo di un appuntamento.</summary>
     public enum ShowAs { Busy, Free, Tentative, Away }
 
-    /// <summary>La risposta data a un invito (None: appuntamento proprio).</summary>
-    public enum InviteResponse { None, Accepted, Tentative, Declined }
+    /// <summary>La risposta data a un invito (None: appuntamento proprio; Pending: nel calendario online ma senza risposta).</summary>
+    public enum InviteResponse { None, Accepted, Tentative, Declined, Pending }
 
     /// <summary>Other: una ripetizione scritta da un altro programma (ogni 2 settimane, il secondo martedì...): si conserva com'è.</summary>
     public enum RepeatKind { None, Daily, Workdays, Weekly, Monthly, Yearly, Other }
@@ -41,6 +50,9 @@ namespace DockPost.Engine.Calendars
     {
         public TimeSpan Length => End - Start;
 
+        /// <summary>Quante persone sono invitate a una riunione organizzata da chi usa DockPost (0: nessuna).</summary>
+        public int Invitees { get; init; }
+
         /// <summary>Il nome letto dagli strumenti di accessibilità.</summary>
         public override string ToString() => Title;
     }
@@ -63,6 +75,9 @@ namespace DockPost.Engine.Calendars
         /// <summary>Chi ha mandato l'invito (null: appuntamento proprio). Orario e titolo li decide lui.</summary>
         public string? Organizer { get; init; }
         public InviteResponse Response { get; init; }
+
+        /// <summary>Riunione online: le note contengono il collegamento e non si cambiano.</summary>
+        public bool OnlineMeeting { get; init; }
 
         /// <summary>Volte cambiate o tolte da questa serie: cambiando la ripetizione tornano come le altre.</summary>
         public bool HasExceptions { get; init; }
