@@ -267,7 +267,8 @@ namespace DockPost.Views
             _searchDelay.Tick += (_, _) => { _searchDelay.Stop(); LoadMessages(keepSelection: false); };
             _search.TextChanged += (_, _) => { _searchDelay.Stop(); _searchDelay.Start(); };
             _search.KeyDown += (_, e) => { if (e.Key == Key.Escape) _search.Text = ""; };
-            _autoSync.Tick += (_, _) => SyncNow();
+            _autoSync.Tick += (_, _) => { if (_mail.AutomaticHeld) AskMetered(); else SyncNow(); };
+            FollowMetered();
 
             RefreshAll();
             UpdateButtons();
@@ -276,7 +277,8 @@ namespace DockPost.Views
             {
                 if (_start.Automatic) StartAutomatic();
                 UpdateOfflineBadge();
-                if (_mail.Accounts.Items.Count > 0 && !_mail.LocalOnly) SyncNow();
+                if (_mail.AutomaticHeld) MeteredChanged();
+                else if (_mail.Accounts.Items.Count > 0 && !_mail.LocalOnly) SyncNow();
                 // scadenze di Completa arrivate: la Finestra promemoria si apre da sola (una volta al giorno)
                 if (!_start.Sample) Dispatcher.UIThread.Post(() => ShowReminders(automatic: true), DispatcherPriority.Background);
                 RestartAutoSync();
@@ -479,6 +481,7 @@ namespace DockPost.Views
             var bar = new DockPanel { Margin = new Thickness(14, 4, 14, 6) };
             var right = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10 };
             right.Children.Add(_offlineBadge);
+            right.Children.Add(_meteredBadge);
             right.Children.Add(_status);
             right.Children.Add(_progress);
             DockPanel.SetDock(right, Dock.Right);

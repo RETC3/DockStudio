@@ -11,6 +11,18 @@ namespace DockPost.Views
     /// </summary>
     public static class Icons
     {
+        /// <summary>Pennello di Copia formato: i caratteri di sistema non ce l'hanno.</summary>
+        public static Control Brush(double size)
+        {
+            var path = new Avalonia.Controls.Shapes.Path
+            {
+                Data = Geometry.Parse("M6.5,6 V2.5 A1.5,1.5 0 0 1 9.5,2.5 V6 H13 V9 H3 V6 Z M3.6,9 L2.5,14.5 H13.5 L12.4,9 M6.5,14.5 V12 M9.5,14.5 V11.5"),
+                StrokeThickness = 1.2, StrokeJoin = PenLineJoin.Round, Width = 16, Height = 16,
+            };
+            path.Bind(Avalonia.Controls.Shapes.Shape.StrokeProperty, path.GetResourceObservable("DockText"));
+            return new Viewbox { Child = path, Width = size, Height = size, VerticalAlignment = VerticalAlignment.Center };
+        }
+
         public static readonly FontFamily Font = new("Segoe Fluent Icons, Segoe MDL2 Assets");
 
         public const string Mail = "";
@@ -34,6 +46,8 @@ namespace DockPost.Views
         public const string ChevronLeft = "";
         public const string Add = "";
         public const string Paste = "";
+        /// <summary>Appunti con la lettera: solo il testo.</summary>
+        public const string PasteValues = "\uE8D2";
         public const string Copy = "";
         public const string Cut = "";
         public const string Folder = "";

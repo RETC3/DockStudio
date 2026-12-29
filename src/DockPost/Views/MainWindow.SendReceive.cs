@@ -160,6 +160,7 @@ namespace DockPost.Views
             _offlineBadge.IsVisible = _mail.WorkOffline;
             _offlineBadge.Background = new SolidColorBrush(AppInfo.Accent, 0.22);
             ((TextBlock)_offlineBadge.Child!).Text = T("status.offlineBadge");
+            UpdateMeteredBadge();
         }
 
         /// <summary>Mostra stato: la finestra Stato invio/ricezione, che resta aperta finché non la si chiude.</summary>

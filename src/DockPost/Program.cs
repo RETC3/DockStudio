@@ -101,6 +101,18 @@ namespace DockPost
             };
         }
 
+        /// <summary>La scelta ricordata per le reti a consumo.</summary>
+        internal static MeteredChoice Metered
+        {
+            get => Enum.TryParse<MeteredChoice>(Settings.MeteredNetwork, out var choice) ? choice : MeteredChoice.Ask;
+            set
+            {
+                Settings.MeteredNetwork = value.ToString();
+                SettingsStore.Save(Settings);
+                Session?.Metered?.Refresh();
+            }
+        }
+
         /// <summary>La sessione della posta: quella vera nella cartella dei dati, o la casella di prova.</summary>
         public static MailSession CreateSession(StartOptions start) => Organized(CreateBareSession(start));
 
@@ -110,6 +122,7 @@ namespace DockPost
             session.Rules = () => App.Settings.Rules.Where(r => r.Enabled).ToList();
             session.BlockedSenders = () => App.Settings.BlockedSenders.ToList();
             session.WorkOffline = App.Settings.WorkOffline;
+            session.FollowNetwork(new MeteredNetwork(() => OperatingSystem.IsWindows() && !session.Offline && Platform.NetworkCost.IsMetered(), () => Metered));
             return session;
         }
 

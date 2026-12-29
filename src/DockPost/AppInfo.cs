@@ -88,6 +88,9 @@ namespace DockPost
         /// <summary>Ricevi la posta appena arriva: la Posta in arrivo resta in ascolto del server (IDLE).</summary>
         public bool InstantMail { get; set; } = true;
 
+        /// <summary>Rete a consumo: "Ask" (chiedi), "Download" (scarica lo stesso) o "Hold" (non scaricare da solo).</summary>
+        public string MeteredNetwork { get; set; } = "Ask";
+
         /// <summary>Stato invio/ricezione: "Non visualizzare questa finestra durante l'invio o la ricezione".</summary>
         public bool HideSyncStatus { get; set; }
         /// <summary>Stato invio/ricezione con i dettagli aperti (schede Attività ed Errori).</summary>

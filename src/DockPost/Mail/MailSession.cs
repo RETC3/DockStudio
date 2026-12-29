@@ -196,6 +196,7 @@ namespace DockPost.Mail
         /// </summary>
         private async Task PrefetchAllAsync()
         {
+            if (AutomaticHeld) return;
             if (LocalOnly || Interlocked.Increment(ref _prefetching) > 1)
             {
                 if (!LocalOnly) Interlocked.Decrement(ref _prefetching);
@@ -203,7 +204,7 @@ namespace DockPost.Mail
             }
             try
             {
-                using var linked = CancellationTokenSource.CreateLinkedTokenSource(_life.Token, WorkToken);
+                using var linked = CancellationTokenSource.CreateLinkedTokenSource(_life.Token, WorkToken, _background.Token);
                 var cancel = linked.Token;
                 int total = 0;
                 // con "solo intestazioni" il contenuto si scarica aprendo il messaggio o con Elabora intestazioni contrassegnate
@@ -390,6 +391,7 @@ namespace DockPost.Mail
         public async ValueTask DisposeAsync()
         {
             _life.Cancel();
+            Metered?.Dispose();
             _online?.Dispose();
             foreach (var c in _clients.Values) await c.DisposeAsync();
             _clients.Clear();

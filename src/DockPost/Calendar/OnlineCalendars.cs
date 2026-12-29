@@ -76,7 +76,8 @@ namespace DockPost.Calendars
 
         private async Task Tick()
         {
-            try { await SyncAsync(false); } catch (Exception) { /* lo stato è già aggiornato */ }
+            // rete a consumo: partono solo le modifiche fatte qui
+            try { if (!_mail.AutomaticHeld || Available.Any(a => _mail.Calendar.HasPending(a.Id))) await SyncAsync(false); } catch (Exception) { /* lo stato è già aggiornato */ }
         }
 
         /// <summary>Aggiorna gli account collegati. Con <paramref name="full"/> (Sincronizza) anche i calendari secondari e chi stava aspettando.</summary>

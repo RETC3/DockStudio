@@ -46,6 +46,8 @@ namespace DockPost.Views
         private readonly ComboBox _font = new() { Width = 140 };
         private readonly ComboBox _size = new() { Width = 64 };
         private readonly ToggleButton _bold = new(), _italic = new(), _underline = new(), _strike = new();
+        private readonly ToggleButton _copyFormat = new();
+        private DateTime _copyFormatAt;
         private readonly ToggleButton _bullets = new(), _numbers = new();
         private readonly ToggleButton _left = new(), _center = new(), _right = new();
         private readonly ToggleButton _showBcc = new(), _plain = new(), _high = new(), _low = new(), _receipt = new();
@@ -91,6 +93,11 @@ namespace DockPost.Views
             _editor.SelectionChanged += UpdateBar;
             // incollando da una mail o da una pagina arrivano formattazione e immagini (le immagini possono richiedere qualche secondo)
             _editor.PastingFormatted += busy => _status.Text = busy ? T("compose.pasting") : null;
+            _editor.CopyingFormatChanged += () =>
+            {
+                _copyFormat.IsChecked = _editor.CopyingFormat;
+                _status.Text = _editor.CopyingFormat ? T("compose.copyingFormat") : null;
+            };
             _editor.PasteFoundNothing += () => _status.Text = T("compose.pasteNothing");
             _words.Text = F("compose.words", _editor.Document.WordCount);
 
@@ -261,6 +268,8 @@ namespace DockPost.Views
             var wrap = new WrapPanel { Orientation = Orientation.Horizontal, ItemSpacing = 2, LineSpacing = 2 };
             foreach (var c in new Control[]
                      {
+                         Flat(Icons.PasteValues, T("edit.pasteValues"), T("edit.pasteValuesTip"), async () => { _editor.Focus(); await _editor.PasteValuesAsync(); }),
+                         CopyFormatButton(), Separator(),
                          _font, _size, Separator(),
                          Toggle(_bold, Icons.Bold, T("format.bold"), () => { _editor.ToggleBold(); _editor.Focus(); }),
                          Toggle(_italic, Icons.Italic, T("format.italic"), () => { _editor.ToggleItalic(); _editor.Focus(); }),
@@ -294,6 +303,30 @@ namespace DockPost.Views
             _words.Margin = new Thickness(6, 0);
             return wrap;
         }
+
+        /// <summary>Copia formato: un clic vale per una selezione, il doppio clic finché non si preme Esc o si rifà clic.</summary>
+        private ToggleButton CopyFormatButton()
+        {
+            Toggle(_copyFormat, "", T("edit.copyFormatTip"), () =>
+            {
+                bool second = DateTime.UtcNow - _copyFormatAt < TimeSpan.FromMilliseconds(500);
+                _copyFormatAt = DateTime.UtcNow;
+                if (!_editor.CopyingFormat) _editor.CopyFormat();
+                else if (second) _editor.CopyFormat(keep: true);
+                else _editor.StopCopyingFormat();
+                _copyFormat.IsChecked = _editor.CopyingFormat;
+                _editor.Focus();
+            });
+            _copyFormat.Content = new StackPanel
+            {
+                Orientation = Orientation.Horizontal, Spacing = 6,
+                Children = { Icons.Brush(15), new UiTextBlock { Text = T("edit.copyFormat"), VerticalAlignment = VerticalAlignment.Center } },
+            };
+            return _copyFormat;
+        }
+
+        internal ToggleButton CopyFormatForChecks => _copyFormat;
+        internal RichTextEditor EditorForChecks => _editor;
 
         private Control BuildOptionsBar(bool inWindow)
         {

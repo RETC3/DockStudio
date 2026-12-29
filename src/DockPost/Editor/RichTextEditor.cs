@@ -235,6 +235,75 @@ namespace DockPost.Editor
             Changed();
         }
 
+        // ---- Copia formato -------------------------------------------------------------------------------
+
+        private sealed record CopiedFormat(RunStyle Style, TextAlignment Align, ListKind List, int Indent, bool Paragraph);
+        private CopiedFormat? _format;
+        private bool _keepFormat;
+        private static readonly Cursor TextCursor = new(StandardCursorType.Ibeam);
+        private static readonly Cursor FormatCursor = new(StandardCursorType.Cross);
+
+        /// <summary>Copia formato è attivo: il prossimo testo selezionato prende il formato copiato.</summary>
+        public bool CopyingFormat => _format != null;
+
+        /// <summary>Copia formato si è acceso o spento (per il pulsante della barra).</summary>
+        public event Action? CopyingFormatChanged;
+
+        /// <summary>
+        /// Copia il formato della selezione (o del punto in cui si scrive) per darlo al testo che si seleziona dopo.
+        /// Con <paramref name="keep"/> vale per più selezioni, fino a Esc o a un altro clic sul pulsante.
+        /// </summary>
+        public void CopyFormat(bool keep = false)
+        {
+            var style = CurrentStyle;
+            // il colore e la sottolineatura di un link sono del link, non del formato
+            if (style.Link != null) style = style with { Link = null, Underline = false, Color = null };
+            var para = _doc.Paras[SelectionStart.Para];
+            // elenco, rientro e allineamento solo se si è scelto un paragrafo intero, come in Word
+            bool whole = !HasSelection || WholeParagraphs(SelectionStart, SelectionEnd).Any();
+            _format = new CopiedFormat(style, para.Align, para.List, para.Indent, whole);
+            _keepFormat = keep;
+            Cursor = FormatCursor;
+            CopyingFormatChanged?.Invoke();
+        }
+
+        public void StopCopyingFormat()
+        {
+            if (_format == null) return;
+            _format = null;
+            Cursor = TextCursor;
+            CopyingFormatChanged?.Invoke();
+        }
+
+        private IEnumerable<Para> WholeParagraphs(Pos from, Pos to)
+        {
+            for (int i = from.Para; i <= to.Para; i++)
+                if (_doc.Paras[i] is { Image: null } p && (i > from.Para || from.Offset == 0) && (i < to.Para || to.Offset >= p.Length) && (p.Length > 0 || i < to.Para)) yield return p;
+        }
+
+        /// <summary>Dà il formato copiato alla selezione, o alla parola su cui si è fatto clic; si annulla con Ctrl+Z.</summary>
+        internal void PasteFormat()
+        {
+            if (_format is not { } format) return;
+            var (from, to) = (SelectionStart, SelectionEnd);
+            if (from == to)
+            {
+                var text = _doc.Paras[from.Para].Text;
+                int start = Math.Min(from.Offset, text.Length), end = start;
+                while (start > 0 && !char.IsWhiteSpace(text[start - 1])) start--;
+                while (end < text.Length && !char.IsWhiteSpace(text[end])) end++;
+                (from, to) = (new Pos(from.Para, start), new Pos(from.Para, end));
+            }
+            // clic nel vuoto: si aspetta ancora il testo
+            if (from == to) return;
+            Snapshot("style");
+            _doc.ApplyStyle(from, to, s => s.Link == null ? format.Style : format.Style with { Link = s.Link, Underline = s.Underline, Color = s.Color });
+            if (format.Paragraph && HasSelection)
+                foreach (var p in WholeParagraphs(from, to)) (p.Align, p.List, p.Indent) = (format.Align, format.List, format.Indent);
+            if (!_keepFormat) StopCopyingFormat();
+            Changed();
+        }
+
         private void ChangeParagraphs(Action<Para> change)
         {
             Snapshot("para");
@@ -324,6 +393,11 @@ namespace DockPost.Editor
             });
             Item("edit.copy", Views.Icons.Copy, "Ctrl+C", HasSelection, CopyAsync);
             Item("edit.paste", Views.Icons.Paste, "Ctrl+V", true, PasteAsync);
+            Item("edit.pasteValues", Views.Icons.PasteValues, "Ctrl+Shift+V", true, PasteValuesAsync);
+            menu.Items.Add(new Separator());
+            var format = new MenuItem { Header = DockPost.Text.T("edit.copyFormat"), Icon = Views.Icons.Brush(13) };
+            format.Click += (_, _) => CopyFormat();
+            menu.Items.Add(format);
             menu.Items.Add(new Separator());
             Item("edit.selectAll", Views.Icons.CheckMark, "Ctrl+A", true, () => { SelectAll(); return System.Threading.Tasks.Task.CompletedTask; });
             menu.ShowAt(this, showAtPointer: true);
@@ -741,7 +815,9 @@ namespace DockPost.Editor
                     DeleteSelection();
                     Changed();
                     break;
+                case Key.V when ctrl && shift: await PasteValuesAsync(); break;
                 case Key.V when ctrl: await PasteAsync(); break;
+                case Key.Escape when CopyingFormat: StopCopyingFormat(); break;
                 default: return;
             }
             e.Handled = true;
@@ -822,6 +898,17 @@ namespace DockPost.Editor
             using var ms = new MemoryStream();
             bitmap.Save(ms, PngBitmapEncoderOptions.Default);
             InsertImage(ms.ToArray(), "immagine.png", "image/png");
+        }
+
+        /// <summary>
+        /// Incolla valori (Ctrl+Maiusc+V): solo il testo degli appunti, che prende il formato del punto in cui si
+        /// scrive. Niente caratteri, colori, link o immagini di dove è stato copiato.
+        /// </summary>
+        public async System.Threading.Tasks.Task PasteValuesAsync()
+        {
+            var text = Clipboard is { } cb ? await ReadClipboard(() => cb.TryGetTextAsync()) : null;
+            if (string.IsNullOrEmpty(text)) PasteFoundNothing?.Invoke();
+            else InsertText(text);
         }
 
         // ---- Mouse ---------------------------------------------------------------------------------------
@@ -914,6 +1001,7 @@ namespace DockPost.Editor
             base.OnPointerReleased(e);
             _dragging = false;
             e.Pointer.Capture(null);
+            if (CopyingFormat && e.InitialPressMouseButton == MouseButton.Left) PasteFormat();
         }
     }
 }

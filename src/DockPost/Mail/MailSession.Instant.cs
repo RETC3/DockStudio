@@ -40,7 +40,7 @@ namespace DockPost.Mail
         /// <summary>Accende o spegne la sorveglianza per account: dopo aggiunte, rimozioni, Offline e cambio dell'opzione.</summary>
         public void UpdateWatchers()
         {
-            var wanted = _instant && !LocalOnly && !_life.IsCancellationRequested
+            var wanted = _instant && !LocalOnly && !AutomaticHeld && !_life.IsCancellationRequested
                 ? Accounts.Items.Select(a => a.Id).ToHashSet() : new System.Collections.Generic.HashSet<string>();
             foreach (var id in _watchers.Keys.Where(id => !wanted.Contains(id)).ToList()) StopWatcher(id);
             foreach (var account in Accounts.Items.Where(a => wanted.Contains(a.Id) && !_watchers.ContainsKey(a.Id)))

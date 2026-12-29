@@ -14,6 +14,48 @@
 
 export const articoli = [
   {
+    slug: 'dockpost-1-13-0-copia-formato-reti-a-consumo',
+    data: '2026-12-29',
+    app: 'dockpost',
+    versione: '1.13.0',
+    tipo: 'uscita',
+    titolo: 'DockPost 1.13: Copia formato, Incolla valori e reti a consumo',
+    sommario: "Due comandi per sistemare in fretta il testo dei messaggi, e una domanda prima di scaricare la posta con l'hotspot del telefono.",
+    fatto: [
+      "**Incolla valori**: solo il testo, senza la formattazione di partenza.",
+      "**Copia formato**, per una selezione o per più selezioni di seguito.",
+      "**La domanda sulle reti a consumo**, con la risposta ricordata e modificabile nelle Opzioni.",
+    ],
+    meglio: [
+      "Un testo copiato da Excel o da una pagina web prende subito l'aspetto del tuo messaggio.",
+      "Con l'hotspot del telefono decidi tu se la posta si scarica da sola.",
+    ],
+    peggio: [
+      "La scelta vale per tutte le reti a consumo: non si può ancora decidere rete per rete.",
+      "DockPost si fida di Windows: se una rete non è segnata come a consumo, la posta si scarica come sempre.",
+      "Finché non rispondi alla domanda, su una rete a consumo la posta non arriva da sola.",
+    ],
+    testo: `Questa versione nasce da due richieste pratiche: scrivere messaggi ordinati senza perdere tempo, e non consumare i dati del telefono senza saperlo.
+
+## Incolla valori
+
+Copi una cella di Excel o una frase da una pagina web e nel messaggio arrivano anche caratteri e colori. Con **Incolla valori** arriva solo il testo, che prende il formato del punto in cui scrivi. È nella barra di scrittura, nel menu del tasto destro e su \`Ctrl+Maiusc+V\`. \`Ctrl+V\` continua a incollare con la formattazione.
+
+## Copia formato
+
+Seleziona il testo che ha già l'aspetto giusto, premi **Copia formato** e seleziona quello da cambiare. Con un doppio clic sul pulsante resta acceso per più selezioni, fino a \`Esc\`. Se selezioni un paragrafo intero passano anche allineamento, elenco e rientro.
+
+## Le reti a consumo
+
+Quando Windows segnala una connessione a consumo, DockPost chiede se scaricare lo stesso la posta. Ricorda la risposta, e puoi cambiarla in **File › Opzioni › Posta**.
+
+Se scegli di non scaricare, in basso compare **Rete a consumo**. Puoi comunque inviare messaggi e premere **Invia/Ricevi** quando ti serve. Tornando su una rete normale, la posta riparte da sola.
+
+## Come aggiornare
+
+DockPost si aggiorna da solo, oppure puoi aprire DockStudio e premere **Aggiorna**.`,
+  },
+  {
     slug: 'dockpost-1-12-0-calendario-microsoft',
     data: '2026-12-28',
     app: 'dockpost',

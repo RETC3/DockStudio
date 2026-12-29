@@ -57,6 +57,7 @@ namespace DockPost.Checks
             Section("Tipi di cartella", CheckFolderKinds);
             Section("Editor di testo ricco", CheckEditorDocument);
             Section("Firme", () => SignatureChecks.Run(Check, TempFolder));
+            Section("Rete a consumo", () => MeteredChecks.Run(Check, TempFolder));
             Section("Posta appena arriva", () => InstantMailChecks.Run(Check, TempFolder));
             Section("In background e avvisi", CheckBackground);
             Section("Stato invio/ricezione", () => SyncStatusChecks.Run(Check, TempFolder));
@@ -807,6 +808,7 @@ namespace DockPost.Checks
                         DraftChecks.Windows(Check, () => Pump(), Save, suffix);
                         FolderTreeChecks.Windows(Check, () => Pump(), Save, suffix);
                         TableChecks.Windows(Check, () => Pump(), Save, suffix);
+                        MeteredChecks.Windows(Check, () => Pump(), Save, suffix);
                         RecipientChecks.Windows(Check, () => Pump(), Save, suffix);
                         SelectionChecks.Windows(Check, () => Pump(), Save, suffix);
                         DragChecks.Windows(Check, () => Pump(), Save, suffix);

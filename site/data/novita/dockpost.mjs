@@ -8,6 +8,17 @@
 
 export const versioni = [
   {
+    versione: '1.13.0',
+    data: '2026-12-29',
+    titolo: 'Copia formato, Incolla valori e reti a consumo',
+    voci: [
+      ['nuovo', "**Incolla valori** nella scrittura dei messaggi, anche con Ctrl+Maiusc+V o con il tasto destro: arriva solo il testo, senza caratteri, colori e link di dove l'hai copiato."],
+      ['nuovo', "**Copia formato**: prende il formato del testo selezionato e lo dà a quello che selezioni dopo. Doppio clic per usarlo più volte, Esc per finire."],
+      ['nuovo', "**Reti a consumo**, come l'hotspot del telefono: DockPost chiede se scaricare lo stesso la posta e ricorda la risposta. Si cambia in File › Opzioni › Posta."],
+      ['nuovo', "**Rete a consumo** scritto in basso quando la posta non si scarica da sola: un clic per cambiare scelta. Invia/Ricevi fatto a mano e l'invio funzionano sempre."],
+    ],
+  },
+  {
     versione: '1.12.0',
     data: '2026-12-28',
     titolo: 'Il calendario Microsoft, nei due sensi',

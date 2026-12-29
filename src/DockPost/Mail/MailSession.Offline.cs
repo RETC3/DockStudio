@@ -46,6 +46,27 @@ namespace DockPost.Mail
             set { _workOffline = value; UpdateWatchers(); Changed?.Invoke(); }
         }
 
+        /// <summary>Se la connessione è a consumo, e cosa si è scelto di fare.</summary>
+        public MeteredNetwork? Metered { get; private set; }
+
+        /// <summary>Rete a consumo: niente si scarica da solo. Quello che si chiede a mano funziona come sempre.</summary>
+        public bool AutomaticHeld => Metered is { Holding: true };
+
+        private CancellationTokenSource _background = new();
+
+        public void FollowNetwork(MeteredNetwork network)
+        {
+            Metered?.Dispose();
+            Metered = network;
+            network.Changed += () =>
+            {
+                // anche lo scaricamento in sottofondo già partito si ferma
+                if (AutomaticHeld) Interlocked.Exchange(ref _background, new CancellationTokenSource()).Cancel();
+                UpdateWatchers();
+            };
+            if (!Offline) network.Start();
+        }
+
         /// <summary>Senza server: casella di prova o Lavora offline.</summary>
         public bool LocalOnly => Offline || _workOffline;
 
