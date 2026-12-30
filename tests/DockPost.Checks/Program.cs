@@ -57,6 +57,7 @@ namespace DockPost.Checks
             Section("Tipi di cartella", CheckFolderKinds);
             Section("Editor di testo ricco", CheckEditorDocument);
             Section("Firme", () => SignatureChecks.Run(Check, TempFolder));
+            Section("Destinatari a blocchetti", () => RecipientFieldChecks.Run(Check));
             Section("Rete a consumo", () => MeteredChecks.Run(Check, TempFolder));
             Section("Posta appena arriva", () => InstantMailChecks.Run(Check, TempFolder));
             Section("In background e avvisi", CheckBackground);
@@ -717,8 +718,6 @@ namespace DockPost.Checks
             Check(m.Score == 2 * AddressBook.SentWeight, $"chi si scrive pesa di più ({m.Score})");
             Check(!book.Suggest("an", new[] { "ANNA@example.com" }).Any(), "indirizzi già nel campo esclusi");
             Check(AddressBook.LastToken("anna@example.com; mar") == "mar", "pezzo che si sta scrivendo");
-            Check(AddressBook.Complete("anna@example.com, mar", m) == "anna@example.com, Marco Rossi <marco@example.com>, ", "indirizzo completato");
-            Check(AddressBook.Complete("mar", m) == "Marco Rossi <marco@example.com>, ", "primo indirizzo completato");
             Check(AddressBook.AddressesIn("Anna <anna@example.com>, marco@example.com, ma").Count() == 2, "indirizzi già scritti");
         }
 
@@ -810,6 +809,7 @@ namespace DockPost.Checks
                         TableChecks.Windows(Check, () => Pump(), Save, suffix);
                         MeteredChecks.Windows(Check, () => Pump(), Save, suffix);
                         RecipientChecks.Windows(Check, () => Pump(), Save, suffix);
+                        RecipientFieldChecks.Windows(Check, () => Pump(), Save, suffix);
                         SelectionChecks.Windows(Check, () => Pump(), Save, suffix);
                         DragChecks.Windows(Check, () => Pump(), Save, suffix);
                         ReadMoveChecks.Windows(Check, () => Pump(), Save, suffix, TempFolder);
@@ -938,7 +938,7 @@ namespace DockPost.Checks
                     var proposed = composer.ToSuggestionsForChecks;
                     Check(proposed.Count > 0 && proposed[0].Name.StartsWith("Lu"), $"suggerimento mentre si scrive il destinatario ({proposed.Count})");
                     composer.AcceptToSuggestionForChecks();
-                    Check(proposed.Count > 0 && composer.ToText == proposed[0].Display + ", ", $"suggerimento inserito nel campo A ({composer.ToText})");
+                    Check(proposed.Count > 0 && composer.ToText.EndsWith(proposed[0].Display, StringComparison.Ordinal), $"suggerimento inserito nel campo A ({composer.ToText})");
 
                     window.Search(language == "it" ? "da:anna" : "from:anna");
                     Pump();

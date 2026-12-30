@@ -1148,5 +1148,11 @@
   "options.meteredDetail": "For example your phone's hotspot. Manual Send/Receive and sending messages always work.",
   "options.meteredAsk": "Ask",
   "options.meteredDownload": "Always download",
-  "options.meteredHold": "Don't download by itself"
+  "options.meteredHold": "Don't download by itself",
+  "recipient.moveTo": "Move to {0}",
+  "recipient.many": "{0} recipients",
+  "recipient.dragHint": "Drop it on To, Cc or Bcc",
+  "recipient.edit": "Edit",
+  "recipient.remove": "Remove",
+  "recipient.tip": "Drag it to To, Cc or Bcc. Double-click to edit it."
 }

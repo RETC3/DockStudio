@@ -1148,5 +1148,11 @@
   "options.meteredDetail": "Per esempio l'hotspot del telefono. Invia/Ricevi fatto a mano e l'invio dei messaggi funzionano sempre.",
   "options.meteredAsk": "Chiedi",
   "options.meteredDownload": "Scarica sempre",
-  "options.meteredHold": "Non scaricare da solo"
+  "options.meteredHold": "Non scaricare da solo",
+  "recipient.moveTo": "Sposta in {0}",
+  "recipient.many": "{0} destinatari",
+  "recipient.dragHint": "Lascialo su A, Cc o Ccn",
+  "recipient.edit": "Modifica",
+  "recipient.remove": "Rimuovi",
+  "recipient.tip": "Trascinalo in A, Cc o Ccn. Doppio clic per modificarlo."
 }

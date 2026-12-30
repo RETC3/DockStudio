@@ -101,15 +101,6 @@ namespace DockPost.Engine
             return field[(cut + 1)..].TrimStart();
         }
 
-        /// <summary>Sostituisce il pezzo che si sta scrivendo con l'indirizzo scelto, seguito da ", ".</summary>
-        public static string Complete(string? field, Contact contact)
-        {
-            field ??= "";
-            int cut = Math.Max(field.LastIndexOf(','), field.LastIndexOf(';'));
-            var head = cut < 0 ? "" : field[..(cut + 1)].TrimEnd() + " ";
-            return head + contact.Display + ", ";
-        }
-
         /// <summary>Indirizzi già scritti nel campo (per non riproporli).</summary>
         public static IEnumerable<string> AddressesIn(string? field)
         {

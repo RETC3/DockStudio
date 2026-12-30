@@ -14,6 +14,46 @@
 
 export const articoli = [
   {
+    slug: 'dockpost-1-14-0-destinatari-da-trascinare',
+    data: '2026-12-30',
+    app: 'dockpost',
+    versione: '1.14.0',
+    tipo: 'uscita',
+    titolo: 'DockPost 1.14: i destinatari si trascinano tra A, Cc e Ccn',
+    sommario: "Rispondendo a tutti, spostare qualcuno da Cc ad A voleva dire cancellare l'indirizzo e riscriverlo. Ora lo prendi e lo trascini.",
+    fatto: [
+      "**Destinatari come blocchetti** in A, Cc e Ccn, da scegliere e trascinare.",
+      "**Menu del tasto destro** per spostare, modificare, copiare e rimuovere.",
+      "**Elenchi di indirizzi incollati** che diventano subito destinatari.",
+    ],
+    meglio: [
+      "Spostare un destinatario richiede un gesto, e se ne possono spostare più di uno insieme.",
+      "I nomi con la virgola, come «Rossi, Mario», non bloccano più l'invio di una risposta.",
+    ],
+    peggio: [
+      "Dentro lo stesso campo l'ordine non si cambia trascinando.",
+      "I destinatari non si trascinano da una finestra di scrittura a un'altra: si copiano e si incollano.",
+      "Ctrl+Z non rimette un destinatario tolto per sbaglio.",
+    ],
+    testo: `Fino alla 1.13 i campi A, Cc e Ccn erano semplici righe di testo. Per spostare una persona da un campo all'altro bisognava cancellarne l'indirizzo e riscriverlo.
+
+## Trascinare
+
+Ogni indirizzo ora è un blocchetto. Lo prendi con il mouse e lo lasci sul campo che vuoi, o sul suo pulsante. Mentre trascini compare anche il Ccn, se era nascosto. \`Esc\` annulla.
+
+Per spostare più persone insieme, sceglile con \`Ctrl+clic\` o \`Maiusc+clic\`. Chi preferisce il menu trova le stesse azioni con il tasto destro.
+
+## Scrivere
+
+Si scrive come prima, con i suggerimenti degli indirizzi già usati. Un indirizzo diventa un blocchetto quando scrivi virgola o punto e virgola, premi \`Invio\` o esci dal campo. Con un doppio clic torna testo e lo correggi; \`Canc\` toglie quelli scelti.
+
+Puoi anche incollare un elenco, per esempio una colonna di Excel. Quello che non è un indirizzo resta scritto nel campo, così vedi cosa correggere.
+
+## Come aggiornare
+
+DockPost si aggiorna da solo, oppure puoi aprire DockStudio e premere **Aggiorna**.`,
+  },
+  {
     slug: 'dockpost-1-13-0-copia-formato-reti-a-consumo',
     data: '2026-12-29',
     app: 'dockpost',

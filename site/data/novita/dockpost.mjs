@@ -8,6 +8,18 @@
 
 export const versioni = [
   {
+    versione: '1.14.0',
+    data: '2026-12-30',
+    titolo: 'I destinatari si trascinano tra A, Cc e Ccn',
+    voci: [
+      ['nuovo', "**Ogni destinatario è un blocchetto**: lo prendi intero e lo trascini tra A, Cc e Ccn, senza riscriverlo. Con Ctrl+clic o Maiusc+clic ne sposti più di uno."],
+      ['nuovo', "**Tasto destro su un destinatario**: Sposta in un altro campo, Modifica, Copia e Rimuovi. Con un doppio clic lo correggi."],
+      ['nuovo', "**Incolla un elenco di indirizzi**, anche una colonna di Excel: diventano subito destinatari, senza doppioni nello stesso campo."],
+      ['migliorato', "Quando il nome è uguale all'indirizzo si legge una volta sola."],
+      ['corretto', "Un nome con la virgola, come «Rossi, Mario», resta un solo destinatario: prima rispondendo l'invio si fermava con un errore."],
+    ],
+  },
+  {
     versione: '1.13.0',
     data: '2026-12-29',
     titolo: 'Copia formato, Incolla valori e reti a consumo',

@@ -20,17 +20,18 @@ namespace DockPost.Views
     /// </summary>
     public sealed class RecipientSuggest : Panel
     {
+        private readonly RecipientField _field;
         private readonly TextBox _box;
         private readonly Func<AddressBook?> _book;
         private readonly Popup _popup;
         private readonly StackPanel _items = new();
         private IReadOnlyList<Contact> _shown = Array.Empty<Contact>();
         private int _index;
-        private bool _completing;
 
-        public RecipientSuggest(TextBox box, Func<AddressBook?> book)
+        public RecipientSuggest(RecipientField field, Func<AddressBook?> book)
         {
-            _box = box;
+            _field = field;
+            var box = _box = field.Box;
             _book = book;
             var card = new Border
             {
@@ -44,11 +45,12 @@ namespace DockPost.Views
                 Child = card, PlacementTarget = box, Placement = PlacementMode.BottomEdgeAlignedLeft,
                 IsLightDismissEnabled = true, Focusable = false,
             };
-            Children.Add(box);
+            Children.Add(field);
             Children.Add(_popup);
 
             box.TextChanged += (_, _) => Update();
-            box.AddHandler(KeyDownEvent, OnKey, RoutingStrategies.Tunnel);
+            // sul campo, che riceve i tasti prima della casella: con l'elenco aperto Invio sceglie
+            field.AddHandler(KeyDownEvent, OnKey, RoutingStrategies.Tunnel);
             // chiusa quando il campo perde il fuoco (dopo un attimo, per lasciar arrivare un clic su un suggerimento)
             box.LostFocus += (_, _) => Dispatcher.UIThread.Post(() => { if (!_box.IsFocused) Close(); }, DispatcherPriority.Background);
         }
@@ -60,13 +62,12 @@ namespace DockPost.Views
 
         private void Update()
         {
-            if (_completing) return;
             var text = _box.Text ?? "";
             // solo scrivendo in fondo al campo: correggendo un indirizzo a metà non si apre nulla
             if (!_box.IsFocused || _box.CaretIndex < text.Length) { Close(); return; }
             var token = AddressBook.LastToken(text);
             var book = token.Length == 0 ? null : _book();
-            _shown = book?.Suggest(token, AddressBook.AddressesIn(text)) ?? Array.Empty<Contact>();
+            _shown = book?.Suggest(token, _field.People.Select(p => p.Address).Concat(AddressBook.AddressesIn(text))) ?? Array.Empty<Contact>();
             if (_shown.Count == 0) { Close(); return; }
             _index = 0;
             Render();
@@ -116,16 +117,9 @@ namespace DockPost.Views
         internal void Accept()
         {
             if (_index < 0 || _index >= _shown.Count) return;
-            var text = AddressBook.Complete(_box.Text, _shown[_index]);
-            _completing = true;
-            try
-            {
-                _box.Text = text;
-                _box.CaretIndex = text.Length;
-            }
-            finally { _completing = false; }
+            var chosen = _shown[_index];
             Close();
-            _box.Focus();
+            _field.Accept(chosen);
         }
 
         private void Close()

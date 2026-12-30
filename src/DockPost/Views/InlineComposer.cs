@@ -36,9 +36,9 @@ namespace DockPost.Views
         private readonly Draft _draft;
         private readonly RichTextEditor _editor = new() { MinHeight = 160, PasteFormatted = true, MaxNewImageWidth = 640 };
         private readonly ComboBox _from = new() { HorizontalAlignment = HorizontalAlignment.Stretch, BorderThickness = new Thickness(0), Background = Brushes.Transparent };
-        private readonly TextBox _to = new() { BorderThickness = new Thickness(0, 0, 0, 1), Background = Brushes.Transparent };
-        private readonly TextBox _cc = new() { BorderThickness = new Thickness(0, 0, 0, 1), Background = Brushes.Transparent };
-        private readonly TextBox _bcc = new() { BorderThickness = new Thickness(0, 0, 0, 1), Background = Brushes.Transparent };
+        private readonly RecipientField _to = new(T("compose.to")) { Placeholder = T("compose.toHint") };
+        private readonly RecipientField _cc = new(T("compose.cc"));
+        private readonly RecipientField _bcc = new(T("compose.bcc"));
         private readonly TextBox _subject = new() { BorderThickness = new Thickness(0, 0, 0, 1), Background = Brushes.Transparent };
         private readonly WrapPanel _attachments = new();
         private readonly UiTextBlock _status = new() { Classes = { "muted" }, TextWrapping = TextWrapping.Wrap, FontSize = 12 };
@@ -108,12 +108,13 @@ namespace DockPost.Views
             _cc.Text = draft.Cc;
             _bcc.Text = draft.Bcc;
             _subject.Text = draft.Subject;
-            _to.PlaceholderText = T("compose.toHint");
-            foreach (var box in new[] { _to, _cc, _bcc, _subject })
+            // Avalonia avvisa dopo, anche per il testo messo qui sopra: conta solo quello che cambia davvero
+            var subject = _subject.Text ?? "";
+            _subject.TextChanged += (_, _) => { if ((_subject.Text ?? "") != subject) _dirty = true; };
+            foreach (var field in new[] { _to, _cc, _bcc })
             {
-                // Avalonia avvisa dopo, anche per il testo messo qui sopra: conta solo quello che cambia davvero
-                var initial = box.Text ?? "";
-                box.TextChanged += (_, _) => { if ((box.Text ?? "") != initial) _dirty = true; };
+                var initial = field.Text;
+                field.Changed += () => { if (field.Text != initial) _dirty = true; };
             }
 
             _formatBar = BuildFormatBar();
@@ -165,6 +166,7 @@ namespace DockPost.Views
             {
                 foreach (var c in fields.Children.Where(c => Grid.GetRow(c) == 3)) c.IsVisible = _showBcc.IsChecked == true;
             };
+            _ = new RecipientGroup(_to, _cc, _bcc, () => _showBcc.IsChecked == true, show => _showBcc.IsChecked = show);
             if (mail.Accounts.Items.Count < 2) _from.IsEnabled = false;
 
             var subjectRow = new Grid { ColumnDefinitions = new ColumnDefinitions("146,*"), ColumnSpacing = 10, Margin = new Thickness(0, 6, 0, 0) };
@@ -234,7 +236,7 @@ namespace DockPost.Views
 
         public void FocusFirst()
         {
-            if (string.IsNullOrWhiteSpace(_to.Text)) _to.Focus();
+            if (_to.IsBlank) _to.Box.Focus();
             else _editor.Focus();
         }
 
@@ -383,16 +385,17 @@ namespace DockPost.Views
         /// <summary>Per i controlli automatici: scrive nel campo A e restituisce i suggerimenti.</summary>
         internal void SuggestToForChecks(string text)
         {
-            _to.Focus();
-            _to.Text = text;
-            _to.CaretIndex = text.Length;
+            _to.Box.Focus();
+            _to.Box.Text = text;
+            _to.Box.CaretIndex = text.Length;
         }
 
         internal IReadOnlyList<Contact> ToSuggestionsForChecks => _toSuggest.Shown;
 
         internal void AcceptToSuggestionForChecks() => _toSuggest.Accept();
 
-        internal string ToText => _to.Text ?? "";
+        internal string ToText => _to.Text;
+        internal IReadOnlyList<RecipientField> RecipientFieldsForChecks => new[] { _to, _cc, _bcc };
 
         private void UpdateBar()
         {
@@ -538,9 +541,9 @@ namespace DockPost.Views
         private void Collect()
         {
             if (CurrentAccount() is { } a) _draft.AccountId = a.Id;
-            _draft.To = _to.Text ?? "";
-            _draft.Cc = _cc.Text ?? "";
-            _draft.Bcc = _bcc.Text ?? "";
+            _draft.To = _to.Text;
+            _draft.Cc = _cc.Text;
+            _draft.Bcc = _bcc.Text;
             _draft.Subject = _subject.Text ?? "";
             _draft.Body = _editor.Document.ToPlainText();
             _draft.PlainTextOnly = _plain.IsChecked == true;

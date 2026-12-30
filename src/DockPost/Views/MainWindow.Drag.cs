@@ -142,23 +142,7 @@ namespace DockPost.Views
             // la Posta in uscita aspetta di partire: da lì si apre o si elimina
             if (rows.Any(r => _mail.Store.FolderById(r.FolderId)?.Kind == FolderKind.Outbox)) return;
 
-            var what = new UiTextBlock
-            {
-                Text = rows.Count > 1 ? F("drag.many", rows.Count) : string.IsNullOrWhiteSpace(row.Subject) ? T("drag.one") : row.Subject,
-                FontWeight = FontWeight.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis, MaxWidth = 240,
-            };
-            var where = new UiTextBlock { FontSize = 12, Classes = { "muted" }, TextTrimming = TextTrimming.CharacterEllipsis, MaxWidth = 240 };
-            var icon = Icons.Glyph(Icons.Mail, 16, new SolidColorBrush(AppInfo.Accent));
-            icon.Margin = new Thickness(0, 0, 10, 0);
-            var body = new DockPanel { Children = { icon, new StackPanel { Children = { what, where } } } };
-            DockPanel.SetDock(icon, Dock.Left);
-            var ghost = new Border
-            {
-                Child = body, Padding = new Thickness(10, 6), CornerRadius = new CornerRadius(6), BorderThickness = new Thickness(1),
-                IsHitTestVisible = false, Opacity = 0.96, BoxShadow = BoxShadows.Parse("0 3 10 0 #40000000"),
-            };
-            ghost.Bind(Border.BackgroundProperty, ghost.GetResourceObservable("DockSurface"));
-            ghost.Bind(Border.BorderBrushProperty, ghost.GetResourceObservable("DockLine"));
+            var (ghost, where) = DragCard(Icons.Mail, rows.Count > 1 ? F("drag.many", rows.Count) : string.IsNullOrWhiteSpace(row.Subject) ? T("drag.one") : row.Subject);
             OverlayLayer.GetOverlayLayer(this)?.Children.Add(ghost);
 
             pointer.Capture(_messages);
@@ -219,10 +203,34 @@ namespace DockPost.Views
             drag.Where.Text = can ? F("drag.moveTo", title) : reason ?? T("drag.hint");
             _messages.Cursor = new Cursor(can ? StandardCursorType.DragMove : StandardCursorType.No);
             // accanto al puntatore, senza uscire dalla finestra
-            drag.Ghost.Measure(Size.Infinity);
-            var size = drag.Ghost.DesiredSize;
-            Canvas.SetLeft(drag.Ghost, Math.Max(0, Math.Min(drag.At.X + 14, Bounds.Width - size.Width - 4)));
-            Canvas.SetTop(drag.Ghost, Math.Max(0, Math.Min(drag.At.Y + 16, Bounds.Height - size.Height - 4)));
+            PlaceDragCard(drag.Ghost, drag.At, Bounds.Size);
+        }
+
+        /// <summary>Il riquadro che segue il puntatore mentre si trascina: cosa si sposta e, sotto, dove va.</summary>
+        internal static (Border Card, UiTextBlock Where) DragCard(string glyph, string title)
+        {
+            var what = new UiTextBlock { Text = title, FontWeight = FontWeight.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis, MaxWidth = 240 };
+            var where = new UiTextBlock { FontSize = 12, Classes = { "muted" }, TextTrimming = TextTrimming.CharacterEllipsis, MaxWidth = 240 };
+            var icon = Icons.Glyph(glyph, 16, new SolidColorBrush(AppInfo.Accent));
+            icon.Margin = new Thickness(0, 0, 10, 0);
+            var body = new DockPanel { Children = { icon, new StackPanel { Children = { what, where } } } };
+            DockPanel.SetDock(icon, Dock.Left);
+            var ghost = new Border
+            {
+                Child = body, Padding = new Thickness(10, 6), CornerRadius = new CornerRadius(6), BorderThickness = new Thickness(1),
+                IsHitTestVisible = false, Opacity = 0.96, BoxShadow = BoxShadows.Parse("0 3 10 0 #40000000"),
+            };
+            ghost.Bind(Border.BackgroundProperty, ghost.GetResourceObservable("DockSurface"));
+            ghost.Bind(Border.BorderBrushProperty, ghost.GetResourceObservable("DockLine"));
+            return (ghost, where);
+        }
+
+        internal static void PlaceDragCard(Border card, Point at, Size window)
+        {
+            card.Measure(Size.Infinity);
+            var size = card.DesiredSize;
+            Canvas.SetLeft(card, Math.Max(0, Math.Min(at.X + 14, window.Width - size.Width - 4)));
+            Canvas.SetTop(card, Math.Max(0, Math.Min(at.Y + 16, window.Height - size.Height - 4)));
         }
 
         /// <summary>Mentre si trascina: vicino ai bordi le cartelle scorrono, e fermandosi su una chiusa questa si apre.</summary>

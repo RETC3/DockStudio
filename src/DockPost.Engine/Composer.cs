@@ -143,25 +143,7 @@ namespace DockPost.Engine
             return list;
         }
 
-        private static IEnumerable<string> SplitAddresses(string text)
-        {
-            var current = new StringBuilder();
-            bool quoted = false, angle = false;
-            foreach (var ch in text ?? "")
-            {
-                if (ch == '"') quoted = !quoted;
-                if (ch == '<') angle = true;
-                if (ch == '>') angle = false;
-                if ((ch == ',' || ch == ';' || ch == '\n') && !quoted && !angle)
-                {
-                    if (current.ToString().Trim().Length > 0) yield return current.ToString().Trim();
-                    current.Clear();
-                    continue;
-                }
-                current.Append(ch);
-            }
-            if (current.ToString().Trim().Length > 0) yield return current.ToString().Trim();
-        }
+        private static IEnumerable<string> SplitAddresses(string text) => Recipient.Split(text ?? "").Select(p => p.Piece);
 
         /// <summary>Per una bozza gli indirizzi ancora incompleti si tralasciano invece di fermare il salvataggio.</summary>
         private static List<MailboxAddress> Addresses(string text, bool lenient)
