@@ -8,6 +8,17 @@
 
 export const versioni = [
   {
+    versione: '1.15.0',
+    data: '2026-12-30',
+    titolo: 'Destinatari: ordine, altre finestre e Ctrl+Z',
+    voci: [
+      ['nuovo', "**Cambia l'ordine dei destinatari** trascinandoli nello stesso campo: una riga colorata mostra dove finiranno."],
+      ['nuovo', "**Da un messaggio a un altro**: trascina un destinatario sulla finestra di un altro messaggio che stai scrivendo. Lì viene copiato, e resta anche nel primo."],
+      ['nuovo', "**Ctrl+Z nei campi A, Cc e Ccn** annulla l'ultima modifica ai destinatari: tolti, spostati, riordinati o incollati. Ctrl+Y la ripete."],
+      ['corretto', "Un clic su un destinatario seguito subito da un trascinamento non apre più la modifica."],
+    ],
+  },
+  {
     versione: '1.14.0',
     data: '2026-12-30',
     titolo: 'I destinatari si trascinano tra A, Cc e Ccn',

@@ -14,6 +14,45 @@
 
 export const articoli = [
   {
+    slug: 'dockpost-1-15-0-ordine-finestre-annulla',
+    data: '2026-12-30',
+    app: 'dockpost',
+    versione: '1.15.0',
+    tipo: 'uscita',
+    titolo: 'DockPost 1.15: i destinatari si riordinano, si copiano tra messaggi e si annullano',
+    sommario: "Nell'articolo sulla 1.14 avevamo scritto tre cose che con i destinatari non si potevano fare. Ora si possono fare tutte e tre.",
+    fatto: [
+      "**Ordine dei destinatari** da cambiare trascinandoli nello stesso campo.",
+      "**Copia da un messaggio a un altro**, trascinando tra due finestre di scrittura.",
+      "**Ctrl+Z e Ctrl+Y** sulle modifiche ai destinatari.",
+    ],
+    meglio: [
+      "Un destinatario tolto o spostato per sbaglio torna al suo posto con Ctrl+Z.",
+      "Un clic seguito subito da un trascinamento non viene più preso per un doppio clic, come succedeva nella 1.14.",
+    ],
+    peggio: [
+      "Tra due messaggi il destinatario si copia soltanto: per spostarlo va tolto a mano dal primo.",
+      "Ctrl+Z sui destinatari funziona con il cursore in A, Cc o Ccn. Nel testo del messaggio annulla solo le modifiche al testo.",
+    ],
+    testo: `Con la 1.14 i destinatari sono diventati blocchetti da trascinare tra A, Cc e Ccn. Restavano fuori tre cose, e le avevamo elencate nell'articolo.
+
+## L'ordine
+
+Trascina un destinatario nello stesso campo: una riga colorata mostra dove finirà. Funziona anche passando da un campo all'altro, così va nel punto in cui lo lasci e non per forza in fondo.
+
+## Da un messaggio all'altro
+
+Con due messaggi aperti in due finestre, puoi trascinare un destinatario dall'una all'altra. Abbiamo scelto di copiarlo, non di spostarlo: così non sparisce per sbaglio da una mail che stai ancora scrivendo. Se nel campo c'è già, non viene aggiunto due volte.
+
+## Annullare
+
+Con il cursore in A, Cc o Ccn, \`Ctrl+Z\` annulla l'ultima modifica ai destinatari e \`Ctrl+Y\` la ripete. Uno spostamento o un elenco incollato si annullano in un colpo solo. Ogni messaggio ha i suoi passi.
+
+## Come aggiornare
+
+DockPost si aggiorna da solo, oppure puoi aprire DockStudio e premere **Aggiorna**.`,
+  },
+  {
     slug: 'dockpost-1-14-0-destinatari-da-trascinare',
     data: '2026-12-30',
     app: 'dockpost',

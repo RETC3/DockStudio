@@ -4,6 +4,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Input;
+using Avalonia.Threading;
 using Avalonia.VisualTree;
 using DockPost.Engine;
 using DockPost.Views;
@@ -27,13 +28,15 @@ namespace DockPost.Checks
             }
         }
 
-        public static void Windows(Action<bool, string> check, Action pump, Action<Window, string> save, string suffix)
+        public static void Windows(Action<bool, string> check, Action<Window, string> save, string suffix)
         {
             var session = App.CreateSession(new StartOptions(true, Automatic: false));
             InlineComposer composer = null!;
             RecipientField to = null!, cc = null!, bcc = null!;
             Window window = null!;
-            void Wait() { for (int i = 0; i < 6; i++) pump(); }
+            // attese brevi: qui i passi sono più di cento
+            void Wait() { for (int i = 0; i < 5; i++) { Dispatcher.UIThread.RunJobs(); System.Threading.Thread.Sleep(12); } Dispatcher.UIThread.RunJobs(); }
+            Platform.WindowUnder.ForChecks = _ => window;
             void Open(Draft draft)
             {
                 window?.Close();
@@ -161,7 +164,127 @@ namespace DockPost.Checks
             Open(new Draft { Subject = "Prova", To = string.Join(", ", Enumerable.Range(1, 40).Select(i => $"Persona Prova {i} <persona{i}@example.com>")) });
             check(to.Chips.Count == 40 && to.Bounds.Height is > 60 and < 135, $"40 destinatari: il campo si ferma a qualche riga ({to.Bounds.Height:0})");
             save(window, "destinatari-tanti-" + suffix);
+            Undo();
+            Order();
+            Across();
             window.Close();
+
+            void Undo()
+            {
+                const RawInputModifiers control = RawInputModifiers.Control;
+                Open(Reply());
+                Click(At(cc, "magazzino"));
+                Key(PhysicalKey.Delete);
+                check(In(cc) == "produzione,mario", "tolto per sbaglio");
+                Key(PhysicalKey.Z, control);
+                check(In(cc) == "produzione,magazzino,mario", $"Ctrl+Z lo rimette dov'era ({In(cc)})");
+                Key(PhysicalKey.Y, control);
+                check(In(cc) == "produzione,mario", "Ctrl+Y lo toglie di nuovo");
+                Key(PhysicalKey.Z, control);
+                Pick(At(cc, "mario"), () => Middle(to));
+                Drop(Middle(to));
+                check(In(to) == "anna,mario", "spostato in A");
+                Key(PhysicalKey.Z, control);
+                check(In(to) == "anna" && In(cc) == "produzione,magazzino,mario", $"Ctrl+Z annulla lo spostamento in un colpo solo ({In(to)} / {In(cc)})");
+                Key(PhysicalKey.Z, control | RawInputModifiers.Shift);
+                check(In(to) == "anna,mario" && In(cc) == "produzione,magazzino", "Ctrl+Maiusc+Z lo ripete");
+                to.Box.Focus();
+                Wait();
+                window.KeyTextInput("lucia@example.com;");
+                Wait();
+                check(In(to) == "anna,mario,lucia", "scritto un indirizzo nuovo");
+                Key(PhysicalKey.Z, control);
+                check(In(to) == "anna,mario" && to.Box.Text == "lucia@example.com", $"Ctrl+Z: torna testo da correggere, e resta così ({In(to)}, \"{to.Box.Text}\")");
+                Key(PhysicalKey.Z, control);
+                check(In(to) == "anna" && In(cc) == "produzione,magazzino,mario", $"un altro Ctrl+Z torna al passo prima ({In(to)} / {In(cc)})");
+                for (int i = 0; i < 4; i++) Key(PhysicalKey.Z, control);
+                check(In(to) == "anna" && In(cc) == "produzione,magazzino,mario" && to.Box.Text is null or "", "niente altro da annullare: resta com'era all'inizio");
+                window.KeyTextInput("lu");
+                Wait();
+                Key(PhysicalKey.Escape);
+                Key(PhysicalKey.Z, control);
+                check(In(to) == "anna" && to.Box.Text is null or "", $"Ctrl+Z vale prima per quello che si sta scrivendo (\"{to.Box.Text}\")");
+                to.Paste("uno@example.com; due@example.com");
+                Wait();
+                Key(PhysicalKey.Z, control);
+                check(In(to) == "anna", $"elenco incollato: annullato in un colpo solo ({In(to)})");
+            }
+
+            void Order()
+            {
+                Open(Reply());
+                Point Edge(RecipientField f, string who, bool after = false)
+                {
+                    var chip = f.Chips.First(c => c.Person.Address.StartsWith(who + "@", StringComparison.Ordinal));
+                    return chip.TranslatePoint(new Point(after ? chip.Bounds.Width - 4 : 4, chip.Bounds.Height / 2), window)!.Value;
+                }
+                Pick(At(cc, "mario"), () => Edge(cc, "produzione"));
+                check(cc.MarkForChecks == 0, $"una riga mostra dove finirà ({cc.MarkForChecks})");
+                save(window, "destinatari-ordine-" + suffix);
+                Drop(Edge(cc, "produzione"));
+                check(In(cc) == "mario,produzione,magazzino" && cc.MarkForChecks == null, $"trascinato all'inizio dello stesso campo ({In(cc)})");
+                Pick(At(cc, "mario"), () => Edge(cc, "produzione", after: true));
+                Drop(Edge(cc, "produzione", after: true));
+                check(In(cc) == "produzione,mario,magazzino", $"e in mezzo ({In(cc)})");
+                Pick(At(cc, "produzione"), () => Middle(cc));
+                Drop(Middle(cc));
+                check(In(cc) == "mario,magazzino,produzione", $"e in fondo ({In(cc)})");
+                Pick(At(cc, "magazzino"), () => Edge(to, "anna"));
+                Drop(Edge(to, "anna"));
+                check(In(to) == "magazzino,anna", $"in un altro campo, prima di uno che c'è già ({In(to)})");
+                Key(PhysicalKey.Z, RawInputModifiers.Control);
+                Key(PhysicalKey.Z, RawInputModifiers.Control);
+                check(In(cc) == "produzione,mario,magazzino", $"Ctrl+Z vale anche per l'ordine ({In(cc)})");
+            }
+
+            void Across()
+            {
+                Open(Reply());
+                var other = new InlineComposer(session, new Draft { Subject = "Altro messaggio", To = "anna@example.com", AccountId = session.Accounts.Items[0].Id }, inWindow: true);
+                var second = new Window { Width = 1100, Height = 640, Content = other, Classes = { "dock" } };
+                second.Show();
+                Wait();
+                var (otherTo, otherCc, otherBcc) = (other.RecipientFieldsForChecks[0], other.RecipientFieldsForChecks[1], other.RecipientFieldsForChecks[2]);
+                Window? under = window;
+                Platform.WindowUnder.ForChecks = _ => under;
+                try
+                {
+                    // il puntatore è della prima finestra, il campo della seconda: stesso punto dello schermo
+                    Point There(Control c) => window.PointToClient(second.PointToScreen(c.TranslatePoint(new Point(c.Bounds.Width - 30, c.Bounds.Height / 2), second)!.Value));
+                    Pick(At(cc, "magazzino"), () => { under = second; return There(otherCc); });
+                    check(otherBcc.IsEffectivelyVisible && !bcc.IsEffectivelyVisible, "sopra l'altra finestra: il Ccn si vede lì, non più qui");
+                    save(second, "destinatari-altra-finestra-" + suffix);
+                    Drop(There(otherCc));
+                    check(In(otherCc) == "magazzino" && In(cc) == "produzione,magazzino,mario", $"copiato nell'altro messaggio, e resta anche nel primo ({In(otherCc)} / {In(cc)})");
+                    check(other.HasWork && !composer.HasWork && !otherBcc.IsEffectivelyVisible, "cambia solo il messaggio che lo riceve");
+
+                    under = window;
+                    Pick(At(to, "anna"), () => { under = second; return There(otherTo); });
+                    Drop(There(otherTo));
+                    check(In(otherTo) == "anna", "se c'è già non si raddoppia");
+
+                    under = window;
+                    Pick(At(cc, "mario"), () => { under = null; return There(otherTo); });
+                    Drop(There(otherTo));
+                    check(In(otherTo) == "anna" && In(to) == "anna" && In(cc) == "produzione,magazzino,mario", "sopra un altro programma: non succede niente");
+
+                    otherTo.Box.Focus();
+                    Wait();
+                    second.KeyPressQwerty(PhysicalKey.Z, RawInputModifiers.Control);
+                    Wait();
+                    check(In(otherCc) == "", $"Ctrl+Z nell'altro messaggio toglie la copia ({In(otherCc)})");
+
+                    // l'altra finestra si chiude mentre si trascina
+                    under = window;
+                    Pick(At(cc, "mario"), () => { under = second; return There(otherTo); });
+                    second.Close();
+                    under = null;
+                    Wait();
+                    Drop(new Point(600, 200));
+                    check(In(cc) == "produzione,magazzino,mario", "finestra chiusa mentre si trascina: resta tutto com'era");
+                }
+                finally { Platform.WindowUnder.ForChecks = null; if (second.IsVisible) second.Close(); }
+            }
         }
     }
 }

@@ -1154,5 +1154,7 @@
   "recipient.dragHint": "Lascialo su A, Cc o Ccn",
   "recipient.edit": "Modifica",
   "recipient.remove": "Rimuovi",
-  "recipient.tip": "Trascinalo in A, Cc o Ccn. Doppio clic per modificarlo."
+  "recipient.tip": "Trascinalo in A, Cc o Ccn. Doppio clic per modificarlo.",
+  "recipient.copyTo": "Copia in {0} di questo messaggio",
+  "recipient.reorder": "Cambia l'ordine"
 }

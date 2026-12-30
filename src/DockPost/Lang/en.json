@@ -1154,5 +1154,7 @@
   "recipient.dragHint": "Drop it on To, Cc or Bcc",
   "recipient.edit": "Edit",
   "recipient.remove": "Remove",
-  "recipient.tip": "Drag it to To, Cc or Bcc. Double-click to edit it."
+  "recipient.tip": "Drag it to To, Cc or Bcc. Double-click to edit it.",
+  "recipient.copyTo": "Copy to {0} of this message",
+  "recipient.reorder": "Change the order"
 }

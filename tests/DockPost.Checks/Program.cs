@@ -809,7 +809,7 @@ namespace DockPost.Checks
                         TableChecks.Windows(Check, () => Pump(), Save, suffix);
                         MeteredChecks.Windows(Check, () => Pump(), Save, suffix);
                         RecipientChecks.Windows(Check, () => Pump(), Save, suffix);
-                        RecipientFieldChecks.Windows(Check, () => Pump(), Save, suffix);
+                        RecipientFieldChecks.Windows(Check, Save, suffix);
                         SelectionChecks.Windows(Check, () => Pump(), Save, suffix);
                         DragChecks.Windows(Check, () => Pump(), Save, suffix);
                         ReadMoveChecks.Windows(Check, () => Pump(), Save, suffix, TempFolder);

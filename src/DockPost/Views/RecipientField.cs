@@ -24,9 +24,12 @@ namespace DockPost.Views
     public sealed class RecipientField : Border
     {
         private readonly FlowPanel _panel = new();
+        private readonly Mark _mark;
         private readonly List<Chip> _chips = new();
         private Chip? _anchor;
-        private bool _updating;
+        private readonly ScrollViewer _scroll;
+        /// <summary>Il testo della casella già visto: Avalonia avvisa dopo, anche per quello messo dal codice.</summary>
+        private string _seen = "";
 
         public RecipientField(string label)
         {
@@ -41,10 +44,18 @@ namespace DockPost.Views
             Box.Resources["TextControlBorderThemeThicknessFocused"] = new Thickness(0);
             AutomationProperties.SetName(Box, label);
             _panel.Children.Add(Box);
+            _mark = new Mark(_chips);
             // decine di destinatari: scorrono qui, senza spingere via il testo del messaggio
-            Child = new ScrollViewer { Content = _panel, MaxHeight = 128, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
+            Child = _scroll = new ScrollViewer { Content = new Panel { Children = { _panel, _mark } }, MaxHeight = 128, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
 
-            Box.TextChanged += (_, _) => { if (!_updating) { TakeFinished(); Changed?.Invoke(); } };
+            Box.TextChanged += (_, _) =>
+            {
+                if ((Box.Text ?? "") == _seen) return;
+                _seen = Box.Text ?? "";
+                Group?.ForgetRedo();
+                TakeFinished();
+                Changed?.Invoke();
+            };
             Box.AddHandler(KeyDownEvent, OnKey, RoutingStrategies.Tunnel);
             Box.PastingFromClipboard += async (_, e) => { e.Handled = true; await PasteAsync(); };
             Box.GotFocus += (_, _) => Line(true);
@@ -90,11 +101,32 @@ namespace DockPost.Views
             get => string.Join(", ", _chips.Select(c => c.Person.Text).Append((Box.Text ?? "").Trim()).Where(t => t.Length > 0));
             set
             {
-                foreach (var chip in _chips) _panel.Children.Remove(chip);
-                _chips.Clear();
-                SetBox("");
+                Clear();
                 AddText(value);
             }
+        }
+
+        private void Clear()
+        {
+            foreach (var chip in _chips) _panel.Children.Remove(chip);
+            _chips.Clear();
+            _anchor = null;
+            SetBox("");
+        }
+
+        /// <summary>Rimette il campo com'era (Annulla e Ripeti).</summary>
+        internal void Restore(IEnumerable<Recipient> people, string text)
+        {
+            Clear();
+            foreach (var p in people) Append(p);
+            SetBox(text);
+            Refresh();
+        }
+
+        /// <summary>Una modifica ai destinatari, da annullare in un colpo solo.</summary>
+        private void Change(Action action)
+        {
+            if (Group is { } group) group.Change(action); else action();
         }
 
         public bool IsBlank => _chips.Count == 0 && string.IsNullOrWhiteSpace(Box.Text);
@@ -109,18 +141,22 @@ namespace DockPost.Views
             Refresh();
         }
 
-        internal void Add(IEnumerable<Recipient> people)
+        /// <summary>Mette i destinatari in un punto del campo; quelli che ci sono già restano dove sono.</summary>
+        internal void Insert(IEnumerable<Recipient> people, int index)
         {
-            foreach (var p in people) Append(p);
+            foreach (var p in people) if (Append(p, index)) index++;
             Refresh();
         }
 
         internal void Remove(IReadOnlyCollection<Chip> chips)
         {
             if (chips.Count == 0) return;
-            foreach (var chip in chips) { _chips.Remove(chip); _panel.Children.Remove(chip); }
-            if (_anchor != null && chips.Contains(_anchor)) _anchor = null;
-            Refresh();
+            Change(() =>
+            {
+                foreach (var chip in chips) { _chips.Remove(chip); _panel.Children.Remove(chip); }
+                if (_anchor != null && chips.Contains(_anchor)) _anchor = null;
+                Refresh();
+            });
         }
 
         /// <summary>Accetta un suggerimento al posto di quello che si stava scrivendo.</summary>
@@ -128,8 +164,11 @@ namespace DockPost.Views
         {
             var text = Box.Text ?? "";
             var token = AddressBook.LastToken(text);
-            SetBox(text[..^token.Length].TrimStart());
-            Add(new[] { new Recipient(contact.Name, contact.Address) });
+            Change(() =>
+            {
+                SetBox(text[..^token.Length].TrimStart());
+                Insert(new[] { new Recipient(contact.Name, contact.Address) }, _chips.Count);
+            });
             Box.Focus();
         }
 
@@ -138,8 +177,7 @@ namespace DockPost.Views
         {
             if (Recipient.Read(Box.Text).All(p => p.Person == null)) return;
             var text = Box.Text;
-            SetBox("");
-            AddText(text);
+            Change(() => { SetBox(""); AddText(text); });
         }
 
         /// <summary>Scrivendo una virgola o un punto e virgola, gli indirizzi completi diventano blocchetti.</summary>
@@ -147,27 +185,40 @@ namespace DockPost.Views
         {
             var pieces = Recipient.Read(Box.Text);
             if (!pieces.Any(p => p.Person != null && p.Ended)) return;
-            var rest = new System.Text.StringBuilder();
-            foreach (var (piece, person, ended) in pieces)
-                if (person != null && ended) Append(person); else rest.Append(piece).Append(ended ? ", " : "");
-            SetBox(rest.ToString());
-            Refresh();
+            Change(() =>
+            {
+                var rest = new System.Text.StringBuilder();
+                foreach (var (piece, person, ended) in pieces)
+                    if (person != null && ended) Append(person); else rest.Append(piece).Append(ended ? ", " : "");
+                SetBox(rest.ToString());
+                Refresh();
+            });
         }
 
-        private void Append(Recipient person)
+        private bool Append(Recipient person, int? index = null)
         {
             // lo stesso indirizzo due volte nello stesso campo non serve
-            if (_chips.Any(c => c.Person.Address.Equals(person.Address, StringComparison.OrdinalIgnoreCase))) return;
+            if (_chips.Any(c => c.Person.Address.Equals(person.Address, StringComparison.OrdinalIgnoreCase))) return false;
             var chip = new Chip(this, person);
-            _panel.Children.Insert(_chips.Count, chip);
-            _chips.Add(chip);
+            int at = Math.Clamp(index ?? _chips.Count, 0, _chips.Count);
+            _panel.Children.Insert(at, chip);
+            _chips.Insert(at, chip);
+            return true;
         }
 
         private void SetBox(string text)
         {
-            _updating = true;
-            try { Box.Text = text; Box.CaretIndex = text.Length; }
-            finally { _updating = false; }
+            _seen = text;
+            Box.Text = text;
+            Box.CaretIndex = text.Length;
+            ForgetTyping();
+        }
+
+        /// <summary>Svuota l'annulla della casella: vale solo per quello che si scrive da qui in poi.</summary>
+        internal void ForgetTyping()
+        {
+            Box.IsUndoEnabled = false;
+            Box.IsUndoEnabled = true;
         }
 
         private void Refresh()
@@ -202,11 +253,14 @@ namespace DockPost.Views
 
         internal void Edit(Chip chip)
         {
-            Commit();
-            Remove(new[] { chip });
-            var pending = (Box.Text ?? "").Trim();
-            SetBox(pending.Length > 0 ? pending + ", " + chip.Person.Text : chip.Person.Text);
-            Refresh();
+            Change(() =>
+            {
+                Commit();
+                Remove(new[] { chip });
+                var pending = (Box.Text ?? "").Trim();
+                SetBox(pending.Length > 0 ? pending + ", " + chip.Person.Text : chip.Person.Text);
+                Refresh();
+            });
             Box.Focus();
         }
 
@@ -215,6 +269,13 @@ namespace DockPost.Views
         private void OnKey(object? sender, KeyEventArgs e)
         {
             bool control = e.KeyModifiers == KeyModifiers.Control;
+            // prima quello che si è scritto dopo l'ultima modifica, poi i destinatari
+            if (e.Key == Key.Z && control && !Box.CanUndo) { if (Group?.Undo() == true) e.Handled = true; return; }
+            if ((e.Key == Key.Y && control || e.Key == Key.Z && e.KeyModifiers == (KeyModifiers.Control | KeyModifiers.Shift)) && !Box.CanRedo)
+            {
+                if (Group?.Redo() == true) e.Handled = true;
+                return;
+            }
             var selected = Selected;
             if (selected.Count > 0)
             {
@@ -268,9 +329,46 @@ namespace DockPost.Views
         {
             if (string.IsNullOrWhiteSpace(text)) return;
             Select(null);
-            Box.SelectedText = string.Join("; ", text.Split(new[] { '\r', '\n', '\t' }, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
-            Commit();
+            Change(() =>
+            {
+                Box.SelectedText = string.Join("; ", text.Split(new[] { '\r', '\n', '\t' }, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
+                Commit();
+            });
+            _seen = Box.Text ?? "";
             Changed?.Invoke();
+        }
+
+        // ---- Trascinamento --------------------------------------------------------------------------------
+
+        /// <summary>In che posto finirebbe un destinatario lasciato in questo punto della finestra.</summary>
+        internal int IndexAt(Point at, Visual window)
+        {
+            if (window.TranslatePoint(at, _panel) is not { } p) return _chips.Count;
+            for (int i = 0; i < _chips.Count; i++)
+            {
+                var b = _chips[i].Bounds;
+                if (p.Y < b.Top - 2 || p.Y <= b.Bottom + 2 && p.X < b.Center.X) return i;
+            }
+            return _chips.Count;
+        }
+
+        /// <summary>Mentre si trascina qui sopra: sfondo acceso e una riga dove finirà.</summary>
+        internal void Highlight(bool background, int? index)
+        {
+            Background = background ? new SolidColorBrush(AppInfo.Accent, 0.2) : Brushes.Transparent;
+            _mark.At = index;
+        }
+
+        internal int? MarkForChecks => _mark.At;
+
+        internal bool ScrollNearEdge(Point at, Visual window)
+        {
+            if (window.TranslatePoint(at, _scroll) is not { } p) return false;
+            double step = p.Y < 14 ? -8 : p.Y > _scroll.Bounds.Height - 14 ? 8 : 0;
+            double y = Math.Clamp(_scroll.Offset.Y + step, 0, Math.Max(0, _scroll.Extent.Height - _scroll.Viewport.Height));
+            if (step == 0 || y == _scroll.Offset.Y) return false;
+            _scroll.Offset = new Vector(_scroll.Offset.X, y);
+            return true;
         }
 
         /// <summary>Un destinatario nel campo.</summary>
@@ -278,7 +376,7 @@ namespace DockPost.Views
         {
             private readonly RecipientField _field;
             private readonly UiTextBlock _text;
-            private bool _selected, _wasSelected;
+            private bool _selected, _wasSelected, _twice;
             private Point? _pressedAt;
 
             public Chip(RecipientField field, Recipient person)
@@ -339,7 +437,8 @@ namespace DockPost.Views
                 var buttons = e.GetCurrentPoint(this).Properties;
                 if (buttons.IsRightButtonPressed) { if (!Selected) _field.Press(this, KeyModifiers.None); return; }
                 if (!buttons.IsLeftButtonPressed) return;
-                if (e.ClickCount == 2) { _pressedAt = null; _field.Edit(this); return; }
+                // si modifica al rilascio: un clic e subito un trascinamento non è un doppio clic
+                _twice = e.ClickCount == 2;
                 _wasSelected = Selected;
                 _field.Press(this, e.KeyModifiers);
                 if (!Selected) return; // tolto dalla scelta con Ctrl
@@ -368,6 +467,7 @@ namespace DockPost.Views
                     group.Drop(e.GetPosition(top));
                     e.Handled = true;
                 }
+                else if (_pressedAt != null && _twice) _field.Edit(this);
                 // un clic su uno dei blocchetti già scelti: resta scelto solo quello
                 else if (_pressedAt != null && _wasSelected && e.KeyModifiers == KeyModifiers.None) _field.Select(this);
                 _pressedAt = null;
@@ -381,21 +481,49 @@ namespace DockPost.Views
             }
         }
 
+        /// <summary>La riga che mostra dove finirà quello che si sta trascinando.</summary>
+        private sealed class Mark : Control
+        {
+            private readonly IReadOnlyList<Chip> _chips;
+            private int? _at;
+
+            public Mark(IReadOnlyList<Chip> chips)
+            {
+                _chips = chips;
+                IsHitTestVisible = false;
+            }
+
+            /// <summary>Prima di quale blocchetto; dopo l'ultimo se è uguale al loro numero.</summary>
+            public int? At
+            {
+                get => _at;
+                set { if (_at != value) { _at = value; InvalidateVisual(); } }
+            }
+
+            public override void Render(DrawingContext context)
+            {
+                if (_at is not { } at || _chips.Count == 0) return;
+                bool last = at >= _chips.Count;
+                var b = _chips[last ? _chips.Count - 1 : at].Bounds;
+                context.FillRectangle(new SolidColorBrush(AppInfo.Accent), new Rect(last ? b.Right + 1 : b.Left - 3, b.Top - 1, 2, b.Height + 2));
+            }
+        }
+
         /// <summary>I blocchetti in fila, a capo quando serve; la casella prende lo spazio che resta sull'ultima riga.</summary>
         private sealed class FlowPanel : Panel
         {
-            private const double Gap = 4, BoxWidth = 40;
+            private const double Gap = 4, BoxWidth = 40, Start = 3;
 
             private Size Flow(double width, bool arrange)
             {
-                double x = 0, y = 0, line = 0;
+                double x = Start, y = 0, line = 0;
                 foreach (var child in Children)
                 {
                     bool box = child is TextBox;
-                    if (!arrange) child.Measure(new Size(width, double.PositiveInfinity));
-                    double w = box ? Math.Min(width, Math.Max(BoxWidth, child.DesiredSize.Width)) : Math.Min(width, child.DesiredSize.Width);
-                    if (x > 0 && x + w > width) { x = 0; y += line + Gap; line = 0; }
-                    if (box && !double.IsInfinity(width)) w = width - x;
+                    if (!arrange) child.Measure(new Size(Math.Max(0, width - Start), double.PositiveInfinity));
+                    double w = box ? Math.Max(BoxWidth, child.DesiredSize.Width) : child.DesiredSize.Width;
+                    if (x > Start && x + w > width) { x = Start; y += line + Gap; line = 0; }
+                    if (box && !double.IsInfinity(width)) w = Math.Max(0, width - x);
                     line = Math.Max(line, Math.Max(28, child.DesiredSize.Height));
                     if (arrange) child.Arrange(new Rect(x, y + (box ? 0 : (28 - child.DesiredSize.Height) / 2), w, child.DesiredSize.Height));
                     x += w + Gap;
@@ -405,112 +533,6 @@ namespace DockPost.Views
 
             protected override Size MeasureOverride(Size available) => Flow(available.Width, false);
             protected override Size ArrangeOverride(Size final) { Flow(final.Width, true); return final; }
-        }
-    }
-
-    /// <summary>I campi A, Cc e Ccn di un messaggio: sposta i destinatari dall'uno all'altro, con il mouse o dal menu.</summary>
-    internal sealed class RecipientGroup
-    {
-        private readonly RecipientField _bcc;
-        private readonly Func<bool> _bccShown;
-        private readonly Action<bool> _showBcc;
-        private RecipientField? _from, _over;
-        private IReadOnlyList<RecipientField.Chip> _chips = Array.Empty<RecipientField.Chip>();
-        private Border? _ghost;
-        private UiTextBlock? _where;
-        private TopLevel? _top;
-        private bool _bccOpened;
-
-        public RecipientGroup(RecipientField to, RecipientField cc, RecipientField bcc, Func<bool> bccShown, Action<bool> showBcc)
-        {
-            (_bcc, _bccShown, _showBcc) = (bcc, bccShown, showBcc);
-            Fields = new[] { to, cc, bcc };
-            foreach (var f in Fields) f.Group = this;
-        }
-
-        public IReadOnlyList<RecipientField> Fields { get; }
-        public bool Dragging => _from != null;
-
-        public void ClearOthers(RecipientField field)
-        {
-            foreach (var f in Fields.Where(f => f != field)) f.Select(null);
-        }
-
-        public void Move(IReadOnlyList<RecipientField.Chip> chips, RecipientField from, RecipientField to)
-        {
-            if (from == to || chips.Count == 0) return;
-            if (to == _bcc && !_bccShown()) _showBcc(true);
-            var addresses = chips.Select(c => c.Person.Address).ToHashSet(StringComparer.OrdinalIgnoreCase);
-            from.Remove(chips);
-            to.Add(chips.Select(c => c.Person));
-            // restano scelti, così si possono spostare di nuovo
-            to.Box.Focus();
-            to.Select(null);
-            foreach (var chip in to.Chips.Where(c => addresses.Contains(c.Person.Address))) chip.Selected = true;
-        }
-
-        // ---- Trascinamento --------------------------------------------------------------------------------
-
-        public void StartDrag(RecipientField.Chip chip, RecipientField from, Point at)
-        {
-            _top = TopLevel.GetTopLevel(from);
-            if (_top == null) return;
-            _from = from;
-            _chips = from.Selected;
-            // il Ccn di solito è nascosto: mentre si trascina si vede, per poterci lasciare qualcuno
-            _bccOpened = !_bccShown();
-            if (_bccOpened) _showBcc(true);
-            (_ghost, _where) = MainWindow.DragCard(Icons.Contact, _chips.Count > 1 ? F("recipient.many", _chips.Count) : chip.Person.Display);
-            OverlayLayer.GetOverlayLayer(from)?.Children.Add(_ghost);
-            _top.AddHandler(InputElement.KeyDownEvent, OnKey, RoutingStrategies.Tunnel);
-            DragTo(at);
-        }
-
-        private void OnKey(object? sender, KeyEventArgs e)
-        {
-            if (e.Key != Key.Escape) return;
-            CancelDrag();
-            e.Handled = true;
-        }
-
-        /// <summary>Il campo sotto il puntatore, compreso il suo pulsante a sinistra.</summary>
-        private RecipientField? FieldAt(Point at) => Fields.FirstOrDefault(f =>
-            f.IsEffectivelyVisible && f.TranslatePoint(default, _top!) is { } p
-            && at.X >= p.X - 76 && at.X <= p.X + f.Bounds.Width && at.Y >= p.Y - 3 && at.Y <= p.Y + f.Bounds.Height + 3);
-
-        public void DragTo(Point at)
-        {
-            if (_from == null || _ghost == null) return;
-            var over = FieldAt(at);
-            if (over == _from) over = null;
-            if (over != _over)
-            {
-                if (_over != null) _over.Background = Brushes.Transparent;
-                if (over != null) over.Background = new SolidColorBrush(AppInfo.Accent, 0.2);
-                _over = over;
-            }
-            _where!.Text = over != null ? F("recipient.moveTo", over.Label) : T("recipient.dragHint");
-            MainWindow.PlaceDragCard(_ghost, at, _top!.Bounds.Size);
-        }
-
-        public void Drop(Point at)
-        {
-            if (_from is not { } from) return;
-            DragTo(at);
-            var (to, chips) = (_over, _chips);
-            End(to == _bcc);
-            if (to != null) Move(chips, from, to);
-        }
-
-        public void CancelDrag() { if (_from != null) End(false); }
-
-        private void End(bool keepBcc)
-        {
-            _top!.RemoveHandler(InputElement.KeyDownEvent, OnKey);
-            (_ghost?.Parent as Panel)?.Children.Remove(_ghost!);
-            if (_over != null) _over.Background = Brushes.Transparent;
-            (_from, _over, _ghost, _where) = (null, null, null, null);
-            if (_bccOpened && !keepBcc) _showBcc(false);
         }
     }
 }
